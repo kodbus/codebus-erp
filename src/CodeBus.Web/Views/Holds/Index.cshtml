@@ -1,0 +1,52 @@
+@model List<(CodeBus.Core.Services.HoldService.Hold Hold, string Trip, string Office, int OfficeId)>
+@{
+    ViewData["Title"] = "الحجوزات المؤقتة";
+    var now = ViewData["Now"] as DateTime? ?? DateTime.UtcNow;
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">الحجوزات المؤقتة</h3>
+            <div class="card-sub">كل حجز مؤقت سارٍ الآن — الكرسي محجوز لصاحبه حتى تنتهي المدة، ثم يعود متاحًا تلقائيًا</div>
+        </div>
+    </div>
+    @if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+    @if (TempData["Error"] is string err) { <div class="alert alert-danger">@err</div> }
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا توجد حجوزات مؤقتة سارية الآن.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>الرحلة</th><th>المكتب</th><th>الكرسي</th><th>الراكب</th><th>الهاتف</th><th>ينتهي</th><th>المتبقي</th><th></th></tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model)
+                {
+                    var left = row.Hold.ExpiresAtUtc - now;
+                    var mins = Math.Max(0, (int)Math.Round(left.TotalMinutes));
+                    <tr>
+                        <td>@row.Trip</td>
+                        <td>@row.Office</td>
+                        <td class="num">@row.Hold.SeatNumber</td>
+                        <td>@row.Hold.PassengerName</td>
+                        <td dir="ltr" style="text-align:left">@row.Hold.PassengerPhone</td>
+                        <td class="num">@Fmt.Time12(row.Hold.ExpiresAtUtc)</td>
+                        <td class="num">@mins دقيقة</td>
+                        <td>
+                            <form method="post" asp-controller="Holds" asp-action="Release" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@row.Hold.Id" />
+                                <button type="submit" class="btn btn-sm btn-ghost">تحرير</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

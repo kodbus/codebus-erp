@@ -1,0 +1,299 @@
+@using CodeBus.Core.Domain
+@using CodeBus.Core.Services
+@{
+    ViewData["Title"] = "فحص ما قبل الإقلاع";
+    var trips = ViewData["Trips"] as List<Trip> ?? new List<Trip>();
+    var trip = ViewData["Trip"] as Trip;
+    var bus = ViewData["Bus"] as Bus;
+    var check = ViewData["Check"] as PreTripCheckService.CheckRow;
+    var last = ViewData["LastCheck"] as PreTripCheckService.CheckRow;
+    var issues = ViewData["LastIssues"] as IReadOnlyList<(DateTime AtUtc, string Label, string Status, string? Note, string? By)>
+        ?? Array.Empty<(DateTime, string, string, string?, string?)>();
+    var catalog = PreTripCheckService.All;
+    string St(string? s) => PreTripCheckItem.StatusName(s);
+}
+<div class="ptop">
+    <div>
+        <h1>فحص ما قبل الإقلاع</h1>
+        <div class="sub">يملؤه السائق أو المشرف من الهاتف قبل الرحلة. لا يمنع الإقلاع ولا البيع — يوثّق وينبّه فقط.</div>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <form method="get" asp-action="Index" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <span style="flex:2;min-width:220px"><label class="sub small">الرحلة</label>
+            <select name="tripId" onchange="this.form.submit()" style="width:100%">
+                @if (trips.Count == 0)
+                {
+                    <option value="">لا رحلات قريبة</option>
+                }
+                @foreach (var t in trips)
+                {
+                    <option value="@t.Id" selected="@(trip is not null && t.Id == trip.Id)">
+                        @t.Code · @t.LineName · @CodeBus.Core.Services.Fmt.DateTime12(t.DepartureAtUtc)@CodeBus.Core.Services.TripLabel.BusSuffix(t)
+                    </option>
+                }
+            </select>
+        </span>
+        <span class="sub small">حافلة: <b>@(bus?.Number ?? "—")</b> · مكتب الرحلة</span>
+    </form>
+</div>
+
+@if (trip is null)
+{
+    <div class="card"><div class="sub">لا رحلة مفتوحة الآن.</div></div>
+}
+else
+{
+    <div class="card" style="margin-bottom:12px">
+        <h3 style="margin-top:0">نموذج الفحص — رحلة @trip.Code</h3>
+        <div class="sub small" style="margin-bottom:8px">
+            كل بند له ثلاث حالات: سليم · ملاحظة · تالف. لا يُعلَّم الفحص مكتملًا حتى تُملأ كل البنود.
+            ملاحظة أو تالف ⇒ تنبيه للإدارة وطلب صيانة تلقائي.
+        </div>
+        <form method="post" asp-action="Save" enctype="multipart/form-data">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="tripId" value="@trip.Id" />
+            <input type="hidden" name="busId" value="@(bus?.Id ?? 0)" />
+            <div class="field" style="margin-bottom:10px">
+                <label for="checkedByName">من يفحص (السائق أو المشرف)</label>
+                <input id="checkedByName" name="checkedByName" value="@(check?.CheckedByName ?? "")" required minlength="3" />
+            </div>
+            <div class="sub small" style="margin:10px 0 4px"><b>البنود الخمسة المصوّرة</b> — صورة لكل بند من جوالك قبل الإقلاع.</div>
+            @foreach (var (key, label) in catalog.Where(c => PreTripCheckService.IsPhotoKey(c.Key)))
+            {
+                var cur = check?.Items.FirstOrDefault(i => i.Key == key);
+                <div style="border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:8px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                        <b>@label</b>
+                        @if (PreTripCheckService.IsCritical(key))
+                        {
+                            <span class="tag" style="background:#fee2e2;color:#991b1b;font-size:11px">حرج — تنبيه فوري للمالك والمدير</span>
+                        }
+                        <span style="display:flex;gap:12px;flex-wrap:wrap">
+                            @foreach (var st in new[] { "ok", "note", "fault" })
+                            {
+                                <label style="display:flex;gap:4px;align-items:center;font-weight:400">
+                                    <input type="radio" name="item_@key" value="@st" style="width:auto;min-height:0"
+                                           checked="@(cur?.Status == st)" /> @St(st)
+                                </label>
+                            }
+                        </span>
+                    </div>
+                    <div class="pt-photo" data-key="@key" data-label="@label"
+                         data-saved="@(string.IsNullOrWhiteSpace(cur?.PhotoPath) ? "" : "1")" style="margin-top:8px">
+                        <input type="file" name="photo_@key" accept="image/*" capture="environment" hidden />
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                            <button type="button" class="btn pt-shoot">📷 صوّر البند</button>
+                            <span class="pt-thumbwrap" style="display:none">
+                                <img class="pt-thumb" alt="صورة البند" style="max-width:84px;max-height:64px;border-radius:8px;border:1px solid #cbd5e1;display:block" />
+                            </span>
+                            <button type="button" class="btn pt-change" style="display:none">تغيير</button>
+                            <button type="button" class="btn pt-del" style="display:none">حذف</button>
+                        </div>
+                        <div class="hint pt-state">@(string.IsNullOrWhiteSpace(cur?.PhotoPath) ? "لم تُلتقط صورة بعد" : "صورة محفوظة ✓")</div>
+                    </div>
+                    <input name="note_@key" value="@(cur?.Note ?? "")" placeholder="تفصيل (اختياري)" style="width:100%;margin-top:6px" />
+                </div>
+            }
+            <div class="sub small" style="margin:14px 0 4px"><b>بقية البنود</b> — العشرة القائمة كما هي.</div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>البند</th><th>سليم</th><th>ملاحظة</th><th>تالف</th><th>ملاحظة مكتوبة</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (key, label) in catalog.Where(c => !PreTripCheckService.IsPhotoKey(c.Key)))
+                        {
+                            var cur = check?.Items.FirstOrDefault(i => i.Key == key);
+                            <tr>
+                                <td><b>@label</b></td>
+                                @foreach (var st in new[] { "ok", "note", "fault" })
+                                {
+                                    <td style="text-align:center">
+                                        <input type="radio" name="item_@key" value="@st" style="width:auto;min-height:0"
+                                               checked="@(cur?.Status == st)" />
+                                    </td>
+                                }
+                                <td><input name="note_@key" value="@(cur?.Note ?? "")" placeholder="تفصيل (اختياري)" style="min-width:160px" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <div class="sub small" style="margin-top:8px">
+                @if (check is not null && check.Id > 0)
+                {
+                    <span>الحالة الحالية: <b>@check.StatusName</b> — مملوء @check.FilledCount من @check.TotalCount.</span>
+                }
+                else
+                {
+                    <span>لم يبدأ الفحص بعد.</span>
+                }
+            </div>
+            <div class="field" style="margin-top:12px">
+                <label>توقيع من فحصه من جواله (إلزامي لاكتمال الفحص)</label>
+                <canvas id="sigpad" data-saved="@(string.IsNullOrWhiteSpace(check?.SignaturePath) ? "" : "1")" width="600" height="180"
+                        style="border:1px dashed #94a3b8;border-radius:10px;width:100%;max-width:600px;background:#fff;touch-action:none;display:block"></canvas>
+                <input type="hidden" name="signatureData" id="signatureData" />
+                <div class="hint">وقّع بإصبعك داخل المربع. التوقيع يُحفظ مع الفحص، ولا يُعلَّم الفحص مكتملًا بلا توقيع.</div>
+                <button type="button" class="btn" id="sigclear" style="margin-top:6px">مسح التوقيع</button>
+            </div>
+            <div class="form-actions" style="margin-top:10px">
+            <div class="field" style="margin-top:10px">
+                <label>صورة الفحص (موصى بها)</label>
+                <div class="pt-photo" data-key="photo" data-label="صورة الفحص" data-optional="1"
+                     data-saved="@(string.IsNullOrWhiteSpace(check?.PhotoPath) ? "" : "1")">
+                    <input type="file" name="photo" accept="image/*" capture="environment" hidden />
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                        <button type="button" class="btn pt-shoot">📷 صوّر الفحص</button>
+                        <span class="pt-thumbwrap" style="display:none">
+                            <img class="pt-thumb" alt="صورة الفحص" style="max-width:84px;max-height:64px;border-radius:8px;border:1px solid #cbd5e1;display:block" />
+                        </span>
+                        <button type="button" class="btn pt-change" style="display:none">تغيير</button>
+                        <button type="button" class="btn pt-del" style="display:none">حذف</button>
+                    </div>
+                    <div class="hint pt-state">@(string.IsNullOrWhiteSpace(check?.PhotoPath) ? "لم تُلتقط صورة بعد — صورة واحدة حتى ٨ ميجا" : "صورة محفوظة ✓")</div>
+                </div>
+            </div>
+                <button type="submit" class="btn btn-primary" id="ptSave" disabled>حفظ الفحص</button>
+                <div class="hint" id="ptWhy" style="margin-top:6px"></div>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0">سجل الحافلة @(bus?.Number ?? "")</h3>
+        @if (last is null)
+        {
+            <div class="sub">لا فحص مسجَّل لهذه الحافلة بعد.</div>
+        }
+        else
+        {
+            <div class="sub">آخر فحص: <b>@last.StatusName</b> · @CodeBus.Core.Services.Fmt.DateTime12(last.CompletedAtUtc ?? last.StartedAtUtc) · فحصها <b>@(last.CheckedByName ?? "—")</b></div>
+            @if (issues.Count > 0)
+            {
+                <div class="table-wrap" style="margin-top:8px">
+                    <table>
+                        <thead><tr><th>التاريخ</th><th>البند</th><th>الحالة</th><th>التفصيل</th><th>من فحص</th></tr></thead>
+                        <tbody>
+                            @foreach (var i in issues)
+                            {
+                                <tr>
+                                    <td class="small">@CodeBus.Core.Services.Fmt.DateTime12(i.AtUtc)</td>
+                                    <td>@i.Label</td>
+                                    <td><span class="badge @(i.Status == "تالف" ? "badge-danger" : "badge-warn")">@i.Status</span></td>
+                                    <td class="small">@(i.Note ?? "—")</td>
+                                    <td class="small">@(i.By ?? "—")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="sub small" style="margin-top:6px">لا ملاحظات في آخر فحص.</div>
+            }
+        }
+    </div>
+}
+<script>
+(function () {
+    var c = document.getElementById('sigpad');
+    var saveBtn = document.getElementById('ptSave');
+    var why = document.getElementById('ptWhy');
+    var sigTouched = false;
+    var sigSaved = !!(c && c.getAttribute('data-saved') === '1');
+    var ctx = null;
+
+    if (c) {
+        ctx = c.getContext('2d');
+        var drawing = false;
+        function pos(e) {
+            var r = c.getBoundingClientRect();
+            var t = e.touches ? e.touches[0] : e;
+            return { x: (t.clientX - r.left) * (c.width / r.width), y: (t.clientY - r.top) * (c.height / r.height) };
+        }
+        function start(e) { drawing = true; sigTouched = true; var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); update(); e.preventDefault(); }
+        function move(e) { if (!drawing) return; var p = pos(e); ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.strokeStyle = '#0f172a'; ctx.lineTo(p.x, p.y); ctx.stroke(); e.preventDefault(); }
+        function end() { drawing = false; }
+        c.addEventListener('mousedown', start); c.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', end);
+        c.addEventListener('touchstart', start, { passive: false });
+        c.addEventListener('touchmove', move, { passive: false });
+        c.addEventListener('touchend', end);
+        var clr = document.getElementById('sigclear');
+        if (clr) clr.addEventListener('click', function () {
+            ctx.clearRect(0, 0, c.width, c.height); sigTouched = false; sigSaved = false;
+            var f = document.getElementById('signatureData'); if (f) f.value = '';
+            update();
+        });
+    }
+
+    function wire(w) {
+        var inp = w.querySelector('input[type=file]');
+        var shoot = w.querySelector('.pt-shoot');
+        var thumbWrap = w.querySelector('.pt-thumbwrap');
+        var thumb = w.querySelector('.pt-thumb');
+        var change = w.querySelector('.pt-change');
+        var del = w.querySelector('.pt-del');
+        var state = w.querySelector('.pt-state');
+        function showPreview(file) {
+            if (file) {
+                thumb.src = URL.createObjectURL(file);
+                thumbWrap.style.display = '';
+                change.style.display = '';
+                del.style.display = '';
+                shoot.style.display = 'none';
+                state.textContent = 'الصورة جاهزة — ستُحفظ مع الفحص';
+            }
+        }
+        shoot.addEventListener('click', function () { inp.click(); });
+        change.addEventListener('click', function () { inp.click(); });
+        del.addEventListener('click', function () {
+            inp.value = '';
+            w.setAttribute('data-saved', '');
+            thumbWrap.style.display = 'none'; change.style.display = 'none'; del.style.display = 'none';
+            shoot.style.display = '';
+            state.textContent = 'لم تُلتقط صورة بعد';
+            update();
+        });
+        inp.addEventListener('change', function () {
+            var f = inp.files && inp.files[0];
+            if (!f) { update(); return; }
+            showPreview(f);
+            update();
+        });
+        if (w.getAttribute('data-saved') === '1') {
+            thumbWrap.style.display = 'none'; change.style.display = ''; del.style.display = '';
+            shoot.style.display = 'none';
+        }
+    }
+    var blocks = document.querySelectorAll('.pt-photo');
+    for (var i = 0; i < blocks.length; i++) wire(blocks[i]);
+
+    function update() {
+        var missing = [];
+        for (var i = 0; i < blocks.length; i++) {
+            var w = blocks[i];
+            if (w.getAttribute('data-optional') === '1') continue;
+            var inp = w.querySelector('input[type=file]');
+            var has = (inp.files && inp.files.length > 0) || w.getAttribute('data-saved') === '1';
+            if (!has) missing.push(w.getAttribute('data-label'));
+        }
+        if (!sigTouched && !sigSaved) missing.push('توقيع من فحصه');
+        if (saveBtn) {
+            saveBtn.disabled = missing.length > 0;
+            if (why) why.textContent = missing.length ? 'قبل الحفظ: ' + missing.join(' · ') : 'كل الصور والتوقيع جاهزة.';
+        }
+    }
+
+    var f = document.querySelector('form[method=post]');
+    if (f) f.addEventListener('submit', function () {
+        var sig = document.getElementById('signatureData');
+        if (sig && c && sigTouched) sig.value = c.toDataURL('image/png');
+    });
+    update();
+})();
+</script>

@@ -1,0 +1,560 @@
+@model CodeBus.Web.Models.TicketScreenViewModel
+@{
+    var t = Model.Ticket;
+    var trip = Model.Trip;
+    var size = Model.Size;
+    ViewData["Title"] = "تذكرة · مقعد " + t.SeatNumber;
+    var moveTime = trip is null ? "—" : Fmt.Time12(trip.DepartureAtUtc);
+    var lineFrom = trip?.OriginCity ?? "—";
+    var lineTo = trip?.DestinationCity ?? "—";
+    var dayLine = trip is null ? "—" : $"{Fmt.DayName(trip.DepartureAtUtc)} · {Fmt.Date(trip.DepartureAtUtc)}";
+    var badgeBg = t.Status == CodeBus.Core.Domain.TicketStatus.Cancelled ? "#fee2e2"
+                : t.DueAmount > 0 ? "#fef3c7" : "#dcfce7";
+    var badgeFg = t.Status == CodeBus.Core.Domain.TicketStatus.Cancelled ? "#991b1b"
+                : t.DueAmount > 0 ? "#92400e" : "#166534";
+    var total = Model.GroupPrice;
+    var sizeLabel = size switch { "80" => "80مم", "58" => "58مم", "50" => "50مم", _ => "A4" };
+}
+<style>
+    .tk-wrap { max-width: 460px; margin: 0 auto; }
+    .tk-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px 10px; }
+    .tk-head h1 { font-size: 18px; font-weight: 800; margin: 0; color: #0f2a4a; }
+    .tk-close { width: 38px; height: 38px; border-radius: 10px; border: 1px solid #dbe3ee; background: #fff; font-size: 18px; line-height: 1; text-decoration: none; color: #0f2a4a; display: inline-flex; align-items: center; justify-content: center; }
+    .tk-sheet { background: #fff; border: 1px solid #e7ecf3; border-radius: 16px; padding: 16px 18px 20px; }
+    .tk-logo { display: block; margin: 2px auto 10px; width: 74px; height: 74px; object-fit: contain; }
+    .tk-name { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 17px; font-weight: 800; color: #0f2a4a; }
+    .tk-pill { font-size: 12px; font-weight: 800; padding: 2px 10px; border-radius: 999px; }
+    .tk-phone { direction: ltr; text-align: center; font-size: 15px; font-weight: 700; color: #0f2a4a; margin: 2px 0 8px; }
+    .tk-line { font-size: 14px; color: #1f2f45; margin: 3px 0; line-height: 1.7; text-align: center; }
+        .tk-mapqr { width:76px; height:76px; display:block; margin:6px 0; }
+        .tk-map a { color:#0b3b8c; word-break:break-all; font-size:12px; }
+    .tk-line b { color: #0f2a4a; }
+    .tk-sep { border: 0; border-top: 1px dashed #cbd5e1; margin: 12px 0; }
+    .tk-qrbox { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .tk-qrbox img { width: 132px; height: 132px; }
+    .tk-scan { font-size: 13px; font-weight: 800; color: #0f2a4a; }
+    .tk-no { direction: ltr; font-size: 12px; color: #64748b; margin-top: 4px; }
+    .tk-only { margin: 14px auto 0; width: fit-content; border: 2px solid #0f2a4a; border-radius: 10px; padding: 4px 22px; font-weight: 800; letter-spacing: 1px; color: #0f2a4a; }
+    .tk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px auto 0; max-width: 460px; }
+    .tk-paper { display: inline-flex; gap: 4px; align-items: center; }
+    @@media print {
+        .no-print, .sidebar, .topbar, .brand-card, nav, .buildstamp, #sideBuild { display: none !important; }
+        /* طلب المالك ٢٦ ديسمبر: شعار واحد في الورقة، بلا رموز إيموجي تُطبع مربّعات، وبلا سطر تحذيري للراكب */
+        .print-brand { display: none !important; }
+        .em, .callbox .callbtn { display: none !important; }
+        .tk-warn { display: none !important; }
+        /* عيب الطباعة ٨٠ مم (٢٦ ديسمبر): كانت الصفحة تحتفظ بعرض الشاشة (~١٢٠٠ بكسل)
+           فيُصغّرها المتصفح كلها لتناسب ٨٠ مم فتصير الحروف مجهرية ويبقى بياض هائل.
+           الحل: كل حاويات الصفحة بعرض الورقة ١٠٠٪، والورقة تملأ ٧٤ مم بلا تصغير. */
+        html, body { width: 100% !important; max-width: 100% !important; min-width: 0 !important; min-height: 0 !important; height: auto !important; overflow: visible !important; }
+        .shell, .main, .content { display: block !important; width: 100% !important; max-width: 100% !important;
+                                   min-width: 0 !important; min-height: 0 !important; height: auto !important; padding: 0 !important; margin: 0 !important; }
+        .tk-wrap { width: 100% !important; max-width: 100% !important; border: 0; margin: 0 !important; padding: 0 !important; }
+        .tk-sheet { width: 100% !important; max-width: 100% !important; border: 0; margin: 0 !important; padding: 0 0 0 3mm !important; }
+        .tk-sheet { font-size: 12.5pt !important; }
+        body { background: #fff; }
+    }
+@if (size == "80")
+{
+    <text>@@page { size: 80mm 200mm; margin: 0; } .tk-sheet { width: 100%; padding: 2mm; } .tk-qrbox img { width: 40mm; height: 40mm; }</text>
+}
+else if (size == "58")
+{
+    <text>@@page { size: 58mm 200mm; margin: 0; } .tk-sheet { width: 54mm; font-size: 11px; } .tk-qrbox img { width: 30mm; height: 30mm; } .tk-logo { width: 18mm; height: 18mm; }</text>
+}
+else if (size == "50")
+{
+    <text>@@page { size: 50mm 200mm; margin: 0; } .tk-sheet { width: 46mm; font-size: 10px; } .tk-qrbox img { width: 26mm; height: 26mm; } .tk-logo { width: 15mm; height: 15mm; }</text>
+}
+else
+{
+    <text>@@page { size: A4; margin: 10mm; } .tk-sheet { width: 100%; }</text>
+}
+</style>
+
+<div class="tk-wrap">
+    <div class="tk-head no-print">
+        <h1>تذكرة · مقعد @Fmt.Int(t.SeatNumber)</h1>
+        <a class="tk-close" asp-controller="Tickets" asp-action="Search" title="إغلاق">✕</a>
+@* البند ٨٠: بعد إنشاء رابط الدفع يظهر هنا جاهزًا للإرسال على واتساب. *@
+@if (TempData["PayLinkUrl"] is string payUrl && !string.IsNullOrWhiteSpace(payUrl))
+{
+    var custName = (t.PassengerName ?? "").Trim();
+    var custCall = custName.Length == 0 ? "أستاذ" : (custName.StartsWith("أستاذ") ? custName : "أستاذ " + custName);
+    var waText = $"{custCall} — كود باص: رابط دفع حجزك {payUrl}";
+    var payWaDigits = (CodeBus.Core.Services.WhatsAppNumber.Normalize(t.PassengerPhone ?? "") ?? "");
+    var payWaHref = payWaDigits.Length >= 8 ? $"https://wa.me/{payWaDigits}?text={Uri.EscapeDataString(waText)}" : $"https://wa.me/?text={Uri.EscapeDataString(waText)}";
+    <div class="card no-print" style="border-color:#bfe3c9;background:#f2fbf5;margin:10px 0">
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+            <b>🔗 رابط الدفع:</b>
+            <a href="@payUrl" target="_blank" dir="ltr" style="word-break:break-all">@payUrl</a>
+            <span class="sp"></span>
+            <button type="button" class="btn btn-sm" id="payLinkCopy" data-url="@payUrl">📋 نسخ الرابط</button>
+            <a class="btn btn-sm wa" href="@payWaHref" target="_blank" rel="noopener">📲 إرسال على واتساب</a>
+        </div>
+        <div class="small muted" style="margin-top:6px">العميل يفتح الرابط ويرى المبلغ وبيانات دفع المكتب، ويرفع صورة التحويل. المكتب يؤكّد الاستلام من شاشة «بانتظار تأكيد الدفع».</div>
+        @await Html.PartialAsync("_PaySend", new CodeBus.Web.Models.PaySendModel(payUrl, "حجزك",
+            new[] {
+                $"رقم التذكرة: {t.TicketNumber}",
+                $"الرحلة: {lineFrom} ← {lineTo} — {dayLine} {moveTime}",
+                $"المقعد: {t.SeatNumber}",
+                $"المبلغ المتبقي: {CodeBus.Core.Services.Fmt.Money(t.DueAmount)}"
+            }, t.PassengerName, t.PassengerPhone, t.OfficeId))
+    </div>
+    <script>
+    (function () {
+        var b = document.getElementById('payLinkCopy');
+        if (!b) return;
+        b.addEventListener('click', function () {
+            var u = b.getAttribute('data-url') || '';
+            var done = function () { b.textContent = 'تم النسخ ✓'; setTimeout(function () { b.textContent = '📋 نسخ الرابط'; }, 1600); };
+            if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(u).then(done).catch(function () { prompt('انسخ الرابط:', u); }); }
+            else { prompt('انسخ الرابط:', u); }
+        });
+    })();
+    </script>
+}
+    </div>
+
+    <div class="tk-sheet" id="ticket-sheet">
+        <img class="tk-logo" src="/Tickets/Logo" alt="KODBUS" />
+
+        <div class="tk-name">
+            <span>@t.PassengerName</span>
+            <span class="tk-pill" style="background:@badgeBg;color:@badgeFg">@Model.Badge</span>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(t.PassengerPhone))
+        {
+            <div class="tk-phone">
+                @await Html.PartialAsync("_CallButton", t.PassengerPhone)
+            </div>
+        }
+
+        <div class="tk-line">من: <b>@Model.BoardStationName</b> إلى: <b>@Model.AlightStationName</b></div>
+        @if (!string.IsNullOrWhiteSpace(Model.BoardMapUrl))
+        {
+            <div class="tk-line tk-map">موقع الصعود: <b>@(string.IsNullOrWhiteSpace(Model.BoardStationName) || Model.BoardStationName == "—" ? "—" : Model.BoardStationName)</b>
+                <img class="tk-mapqr" src="/Tickets/QrUrl?u=@Uri.EscapeDataString(Model.BoardMapUrl!)" alt="QR موقع الصعود" />
+                <a href="@Model.BoardMapUrl" target="_blank" rel="noopener" dir="ltr">@Model.BoardMapUrl</a>
+            </div>
+        }
+        else
+        {
+            <div class="tk-line tk-map">موقع الصعود: <b>@(string.IsNullOrWhiteSpace(Model.BoardStationName) || Model.BoardStationName == "—" ? "—" : Model.BoardStationName)</b> — <span class="tk-warn" style="color:#b45309">@(string.IsNullOrWhiteSpace(Model.BoardStationName) || Model.BoardStationName == "—" ? "الموقع غير مسجَّل (لا محطة صعود محددة)" : "الموقع غير مسجَّل")</span></div>
+        }
+        <div class="tk-line"><b>@Fmt.BoardingClock(t.BoardingTime, t.Trip?.DepartureAtUtc ?? default)</b></div>
+        <div class="tk-line"><b>@lineFrom ← @lineTo</b> · @dayLine</div>
+        <div class="tk-line">السعر <b>@Fmt.Money(Model.GroupPrice)</b> · المدفوع <b>@Fmt.Money(Model.GroupPaid)</b></div>
+        <div class="tk-line">الإجمالي <b>@Fmt.Money(total)</b> (@Fmt.Num(Model.GroupPrice / Math.Max(1, Model.GroupCount)) × @Fmt.Int(Model.GroupCount))</div>
+        <div class="tk-line"><span class="em">🎒</span> الشنط: <b>@Fmt.Int(t.BagCount)</b>@(t.BagAmount > 0 ? " · المبلغ المحصّل للشنط " + Fmt.Money(t.BagAmount) : "") (تكتات طباعة منفصلة)</div>
+        @if (!string.IsNullOrWhiteSpace(t.WalletLast4))
+        {
+            <div class="tk-line">آخر ٤ أرقام من رقم المُحوِّل: <b dir="ltr">@t.WalletLast4</b></div>
+        }
+        @if (t.Discount > 0)
+        {
+            <div class="tk-line">الخصم <b>@Fmt.Money(t.Discount)</b></div>
+        }
+        <div class="tk-line">طريقة الدفع <b>@Fmt.PaySplit(t.PaidCash, t.PaidWallet, t.PaidInsta, t.PaidSub)</b></div>
+        @if (!string.IsNullOrWhiteSpace(t.Note))
+        {
+            <div class="tk-line">ملاحظة: <b>@t.Note</b></div>
+        }
+        <div class="tk-line">بواسطة <b>@Model.ByName</b></div>
+        <div class="tk-line">تاريخ الإصدار <b>@Fmt.Date(t.IssuedAtUtc) @Fmt.Time12(t.IssuedAtUtc)</b></div>
+
+        <hr class="tk-sep" />
+
+        <div class="tk-qrbox">
+            <img src="/Tickets/Qr/@t.Id" alt="QR @t.TicketNumber" />
+            <div>
+                <div class="tk-scan">امسح هذا الرمز عند الصعود</div>
+                <div class="tk-no">@t.TicketNumber</div>
+            </div>
+        </div>
+
+        <div class="tk-only">ذهاب فقط</div>
+        <div class="tk-line" style="margin-top:10px;font-weight:800">@(t.BagCount > 1 ? Fmt.Int(t.BagCount) + " شنط" : "شنطة واحدة")</div>
+    </div>
+
+    <div class="card no-print" style="padding:10px;margin-top:10px">
+        <div class="ptop" style="margin-bottom:6px"><b style="font-size:13px">١ · طباعة وإرسال</b></div>
+        <div class="tk-actions" style="margin:0">
+        <button class="btn" type="button" onclick="window.print()">🖨️ طباعة</button>
+        <span class="tk-paper">
+            <span class="sub" style="font-size:12px">الورق:</span>
+            <a class="btn btn-sm @(size == "a4" ? "" : "btn-ghost")" asp-action="View" asp-route-id="@t.Id" asp-route-size="a4">A4</a>
+            <a class="btn btn-sm @(size == "80" ? "" : "btn-ghost")" asp-action="View" asp-route-id="@t.Id" asp-route-size="80">80مم</a>
+            <a class="btn btn-sm @(size == "58" ? "" : "btn-ghost")" asp-action="View" asp-route-id="@t.Id" asp-route-size="58">58مم</a>
+            <a class="btn btn-sm @(size == "50" ? "" : "btn-ghost")" asp-action="View" asp-route-id="@t.Id" asp-route-size="50">50مم</a>
+        </span>
+        <a class="btn btn-ghost" asp-controller="Tickets" asp-action="Pdf" asp-route-id="@t.Id" asp-route-size="@size">PDF</a>
+        </div>
+
+        @{
+            var waDigits = (CodeBus.Core.Services.WhatsAppNumber.Normalize(t.PassengerPhone ?? "") ?? "");
+            var waDate = trip is null ? "—" : Fmt.Date(trip.DepartureAtUtc);
+            var waTime = trip is null ? "—" : Fmt.Time12(trip.DepartureAtUtc);
+            // تذكير قبل الرحلة: الفرق بين موعد الرحلة ووقت الإرسال (بتوقيت القاهرة) — والرحلة الماضية بلا تذكير.
+            var nowLocal = Fmt.ToCairo(DateTime.UtcNow);
+            var departed = trip is not null && trip.DepartureAtUtc <= DateTime.UtcNow;
+            var daysAhead = trip is null ? 0 : (Fmt.ToCairo(trip.DepartureAtUtc).Date - nowLocal.Date).Days;
+            var whenPhrase = departed ? string.Empty : daysAhead switch
+            {
+                0 => "اليوم",
+                1 => "غدًا",
+                2 => "بعد يومين",
+                3 => "بعد ثلاثة أيام",
+                _ => "بعد " + Fmt.Int(daysAhead) + " يومًا"
+            };
+            var fullWhen = trip is null
+                ? "—"
+                : $"{Fmt.DayName(trip.DepartureAtUtc)} {Fmt.Date(trip.DepartureAtUtc)} — {Fmt.Time12(trip.DepartureAtUtc)}";
+            var waFrom = string.IsNullOrWhiteSpace(Model.BoardStationName) || Model.BoardStationName == "—" ? lineFrom : Model.BoardStationName;
+            var waTo = string.IsNullOrWhiteSpace(Model.AlightStationName) || Model.AlightStationName == "—" ? lineTo : Model.AlightStationName;
+            // رسالة تغيير الميعاد: الموعد السابق ثم الجديد ثم الفرق بالكلام. وبلا موعد سابق: تأكيد موعد بلا ادعاء تغيير.
+            var waLine = $"تذكرة {t.TicketNumber} · الكرسي {t.SeatNumber} · من {waFrom} إلى {waTo}";
+            string changeText;
+            if (departed)
+            {
+                changeText = "كود باص — انتهت الرحلة.\n" + waLine + "\nالموعد: " + fullWhen + "\nلم تعد الرحلة قائمة، فلا يمكن تأكيد موعدها.";
+            }
+            else if (t.PreviousDepartureAtUtc is null || trip is null)
+            {
+                changeText = "كود باص — تأكيد موعد رحلتك.\n" + waLine + "\nالموعد: " + fullWhen + "\nنتمنى لك رحلة سعيدة.";
+            }
+            else
+            {
+                var prev = t.PreviousDepartureAtUtc.Value;
+                var prevWhen = $"{Fmt.DayName(prev)} {Fmt.Date(prev)} — {Fmt.Time12(prev)}";
+                var diff = trip.DepartureAtUtc - prev;
+                var phrase = diff == TimeSpan.Zero
+                    ? "الموعد كما هو دون تغيير"
+                    : (diff > TimeSpan.Zero ? "تأخّرت " + Fmt.ArabicSpan(diff) : "تقدّمت " + Fmt.ArabicSpan(diff));
+                changeText = "كود باص — تغيير ميعاد الرحلة.\n" + waLine + "\nالموعد السابق: " + prevWhen
+                    + "\nالموعد الجديد: " + fullWhen + "\n" + phrase + ".";
+            }
+        }
+        @Html.AntiForgeryToken()
+        <span id="waBar" style="display:inline-flex;gap:6px;flex-wrap:wrap"
+              data-wa-phone="@waDigits" data-wa-ticket="@t.TicketNumber" data-wa-seat="@t.SeatNumber"
+              data-wa-ticketid="@t.Id" data-wa-tripid="@t.TripId" data-wa-name="@t.PassengerName"
+              data-wa-file="@(System.Text.RegularExpressions.Regex.Replace(((t.PassengerName ?? "").Trim() + " - " + (trip is null ? "" : trip.DepartureAtUtc.ToString("yyyy-MM-dd")) + " - " + t.TicketNumber).Trim(' ','-'), "[\\\\/:*?\"<>|]+", "-") + ".pdf")"
+              data-wa-from="@waFrom" data-wa-to="@waTo"
+              data-wa-change="@changeText"
+              data-wa-seats="@Model.GroupSeats" data-wa-count="@Model.GroupCount"
+              data-wa-board="@Fmt.BoardingTime12(t.BoardingTime, trip?.DepartureAtUtc ?? default)"
+              data-wa-date="@waDate" data-wa-time="@waTime" data-wa-price="@Fmt.Money(Model.GroupPrice)"
+              data-wa-when="@whenPhrase" data-wa-fullwhen="@fullWhen" data-wa-departed="@(departed ? "1" : "0")">
+            @if (waDigits.Length >= 8)
+            {
+                <button class="btn" type="button" data-wa-kind="sold" style="background:#25d366;color:#fff" title="يرسل ملف التذكرة PDF وحده بلا نص إلى رقم الراكب">📲 إشعار التذكرة (PDF)</button>
+                @* زرّا «تغيير الموعد» و«تذكير قبل الرحلة» انتقلا إلى صفحة الرحلة (طلب المالك ٢٦ ديسمبر) لأن مكانهما الطبيعي هناك. *@
+                <button class="btn btn-ghost btn-sm" type="button" id="waShare" title="إرسال ملف التذكرة PDF وحده على رقم الراكب، بلا أي كلام">📎 مشاركة الملف</button>
+                <button class="btn btn-ghost btn-sm" type="button" id="waImage" onclick="waTicketImage(this)" title="إرسال التذكرة كما هي بالألوان كصورة، بلا أي كلام">🖼️ إرسال صورة</button>
+                <button class="btn btn-ghost btn-sm" type="button" id="waCopyText" title="نسخ نص الرسالة كنص فقط — لا يفتح واتساب ولا يرسل شيئًا">📋 نسخ نص الرسالة</button>
+                var telRaw = (CodeBus.Core.Services.WhatsAppNumber.Normalize(t.PassengerPhone ?? "") ?? "");
+                var telIntl = telRaw.StartsWith("0") ? "20" + telRaw[1..] : (telRaw.Length == 10 && telRaw.StartsWith("1") ? "20" + telRaw : telRaw);
+                var smsBody = "كود باص — تذكرة " + t.TicketNumber + " · الكرسي " + t.SeatNumber + " · " + fullWhen;
+                @if (telRaw.Length >= 8)
+                {
+                    <a class="btn btn-ghost btn-sm" href="tel:+@telIntl" title="اتصال هاتفي بالراكب">📞 اتصال بالراكب</a>
+                    <a class="btn btn-ghost btn-sm" href="sms:+@telIntl?body=@Uri.EscapeDataString(smsBody)" title="رسالة SMS جاهزة على رقم الراكب">✉️ رسالة SMS</a>
+                }
+            }
+            else
+            {
+                <button class="btn" type="button" disabled style="background:#25d366;color:#fff" title="لا يوجد رقم هاتف للراكب — أضِفه من «تعديل بيانات التذكرة»">📲 إشعار التذكرة</button>
+                <button class="btn btn-ghost" type="button" disabled title="@(departed ? "انتهت الرحلة — لا يمكن إرسال رسالة ميعاد" : "لا يوجد رقم هاتف للراكب — أضِفه من «تعديل بيانات التذكرة»")">🔁 تغيير الميعاد</button>
+                <button class="btn btn-ghost" type="button" disabled title="لا يوجد رقم هاتف للراكب — أضِفه من «تعديل بيانات التذكرة»">⏰ تذكير قبل الرحلة</button>
+            }
+        </span>
+        @if (departed)
+        {
+            <div class="alert alert-err no-print" style="margin-top:8px">
+                ⏰ انتهى موعد هذه الرحلة (@fullWhen) — أُقفل إرسال التذكير وتغيير الميعاد، ولا تُصدر عليها تذاكر جديدة.
+            </div>
+        }
+        <div class="sub no-print" style="font-size:12px;margin-top:6px" id="waHint">
+            أزرار واتساب ترسل <b>ملف التذكرة PDF وحده بلا أي كلام</b> (قاعدة ثابتة). «📋 نسخ نص الرسالة» خيار نصي منفصل لا يُرسله أي زر. وعلى الأجهزة التي لا تدعم مشاركة الملفات يُنزَّل الملف وتُفتح محادثة الراكب لتُرفقه بـ 📎.
+        </div>
+    </div>
+
+    <div class="card no-print" style="padding:10px;margin-top:10px">
+        <div class="ptop" style="margin-bottom:6px"><b style="font-size:13px">٢ · تعديل البيانات</b></div>
+        <div class="tk-actions" style="margin:0">
+            <a class="btn btn-ghost" asp-action="Edit" asp-route-id="@t.Id">✏️ تعديل بيانات التذكرة</a>
+            @* ضمان التحويلة (قرار ٣١ ديسمبر): راكب لم يلحق برحلته — تحويله إلى رحلة قادمة بسبب مكتوب. *@
+            @if (t.Status == CodeBus.Core.Domain.TicketStatus.Issued && departed)
+            {
+                <a class="btn btn-ghost" asp-controller="Trips" asp-action="MoveOptions"
+                   asp-route-ticketId="@t.Id" asp-route-tripId="@t.TripId" asp-route-guarantee="true"
+                   title="تحويل الراكب إلى رحلة قادمة على نفس الخط بسبب مكتوب">🛟 ضمان التحويلة (لم يلحق)</a>
+            }
+            @* البند (نقل التذكرة): زر واضح باسمها، بسبب مكتوب إلزامي، ولا نقل بعد انطلاق الرحلة. *@
+            @if (t.Status == CodeBus.Core.Domain.TicketStatus.Issued && !departed)
+            {
+                <details style="display:inline-block;vertical-align:middle;margin-inline-start:6px">
+                    <summary class="btn btn-ghost" style="cursor:pointer;display:inline-block">🔁 نقل التذكرة إلى راكب آخر</summary>
+                    <form method="post" asp-action="Transfer" asp-route-id="@t.Id" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
+                        @Html.AntiForgeryToken()
+                        <div class="field"><label>اسم الراكب الجديد</label><input name="newName" required minlength="3" /></div>
+                        <div class="field"><label>رقم هاتفه</label><input name="newPhone" dir="ltr" placeholder="01xxxxxxxxx" /></div>
+                        <div class="field" style="min-width:220px"><label>سبب النقل (إلزامي)</label><input name="reason" required minlength="3" /></div>
+                        <button class="btn btn-primary" type="submit" onclick="return confirm('نقل التذكرة إلى راكب آخر؟ المقعد والسعر كما هما، والسبب يُسجَّل في التدقيق.')">نقل التذكرة</button>
+                    </form>
+                </details>
+            }
+            @* البند ٨٠: رابط دفع للحجز التليفوني — يظهر إن كان على التذكرة مبلغ متبقٍّ. *@
+            @if (t.Status == CodeBus.Core.Domain.TicketStatus.Issued && t.DueAmount > 0)
+            {
+                <form method="post" asp-controller="Tickets" asp-action="PayLink" asp-route-id="@t.Id" style="display:inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-ghost">🔗 رابط دفع للعميل</button>
+                </form>
+            }
+            @if (ViewData["PayLink"] is CodeBus.Core.Domain.PaymentLink pl)
+            {
+                <form method="post" asp-controller="Payments" asp-action="SetCustomerForTicket" class="no-print" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ticketId" value="@t.Id" />
+                    <span class="small" style="font-weight:700">كود الدفع: <span dir="ltr">@(string.IsNullOrWhiteSpace(pl.Code) ? "—" : pl.Code)</span></span>
+                    <input name="name" value="@pl.CustomerName" placeholder="اسم العميل"
+                           style="padding:6px 8px;border:1px solid #d7dee8;border-radius:8px;font:inherit;font-size:13px;max-width:150px" />
+                    <input name="wallet" value="@pl.CustomerWallet" placeholder="رقم محفظة العميل" dir="ltr"
+                           style="padding:6px 8px;border:1px solid #d7dee8;border-radius:8px;font:inherit;font-size:13px;max-width:170px" />
+                    <input name="insta" value="@pl.CustomerInsta" placeholder="رقم إنستاباي" dir="ltr"
+                           style="padding:6px 8px;border:1px solid #d7dee8;border-radius:8px;font:inherit;font-size:13px;max-width:170px" />
+                    <button type="submit" class="btn btn-sm btn-ghost">حفظ الأرقام</button>
+                </form>
+            }
+            @if (t.DueAmount > 0)
+            {
+                <form method="post" asp-controller="Tickets" asp-action="Settle" style="display:inline-flex;gap:6px;align-items:center">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="idem" value="@Guid.NewGuid().ToString("N")" />
+                    <input type="hidden" name="id" value="@t.Id" />
+                    <input type="hidden" name="tripId" value="@t.TripId" />
+                    <input name="amount" type="number" step="0.5" min="0.5" max="@t.DueAmount" value="@t.DueAmount.ToString("0.##")" style="max-width:110px" />
+                    <button type="submit" class="btn btn-primary">استلام المتبقي</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    @{
+        var backUrl = Context.Request.Path + Context.Request.QueryString;
+        var boarded = t.BoardedAtUtc is not null && t.BoardUndoneAtUtc is null;
+    }
+    @if (t.Status == CodeBus.Core.Domain.TicketStatus.Issued)
+    {
+        <div class="card no-print" style="margin-top:12px;padding:10px">
+            <div class="ptop" style="margin-bottom:8px"><b style="font-size:13px">٣ · الصعود</b>
+                <span class="sub small">@(boarded ? "صعد في " + Fmt.DateTime12(t.BoardedAtUtc!.Value) + " بواسطة " + t.BoardedBy : "لم يصعد بعد")</span>
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+                <form method="post" asp-controller="Scan" asp-action="BoardConfirm" style="margin:0">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ticketId" value="@t.Id" />
+                    <input type="hidden" name="back" value="@backUrl" />
+                    <button class="btn btn-primary" type="submit" disabled="@(boarded)">✅ تأكيد الصعود</button>
+                </form>
+                <form method="post" asp-controller="Scan" asp-action="BoardUndo" class="row" style="margin:0;gap:6px;flex-wrap:wrap;align-items:flex-end">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ticketId" value="@t.Id" />
+                    <input type="hidden" name="back" value="@backUrl" />
+                    <div class="field" style="margin:0">
+                        <label class="small" for="undoReason">سبب الرجوع (مطلوب)</label>
+                        <input id="undoReason" name="reason" placeholder="مثال: صعد راكب آخر بالمقعد" disabled="@(!boarded)" />
+                    </div>
+                    <button class="btn btn-ghost" type="submit" disabled="@(!boarded)">↩️ إلغاء التأكيد</button>
+                </form>
+            </div>
+            @if (boarded)
+            {
+                <div class="sub small" style="margin-top:6px">الرجوع عن الصعود قيد عكسي يُحفظ سببه — التذكرة تبقى ولا تُحذف.</div>
+            }
+        </div>
+    }
+
+    <div class="card no-print" style="padding:10px;margin-top:10px">
+        <div class="ptop" style="margin-bottom:6px"><b style="font-size:13px">٤ · الشنط والشحن</b></div>
+        <div class="tk-actions" style="margin:0">
+        <a class="btn btn-ghost" href="/Tickets/Bags?tripId=@t.TripId" title="كل الشنط المسجَّلة على رحلة هذه التذكرة">🧳 تكتات الشنط</a>
+        <a class="btn btn-ghost" href="/Shipments" title="بوليصات الشحن — الشاشة الموجودة نفسها">📦 شحن</a>
+        </div>
+    </div>
+
+    <script>
+        var PDF_SIZE = '@(size ?? "a4")';
+        (function () {
+            var bar = document.getElementById('waBar');
+            if (!bar) return;
+            function norm(raw) {
+                var d = (raw || '').replace(/\D/g, '');
+                if (!d) return '';
+                if (d.charAt(0) === '0') d = '20' + d.slice(1);
+                else if (d.length === 10 && d.charAt(0) === '1') d = '20' + d;
+                return d;
+            }
+            function msg(kind) {
+                var p = bar.dataset;
+                var many = parseInt(p.waCount || '1', 10) > 1;
+                // الحجز المتعدد: كل الكراسي والإجمالي الكامل، لا كرسي واحد وسعر واحد.
+                var seats = many ? ('المقاعد: ' + p.waSeats + ' (' + p.waCount + ' مقاعد)') : ('الكرسي: ' + p.waSeat);
+                var line = 'تذكرة ' + p.waTicket + ' · ' + seats + ' · من ' + p.waFrom + ' إلى ' + p.waTo;
+                if (kind === 'sold') {
+                    var money = many
+                        ? '\nالإجمالي: ' + p.waPrice + ' (' + p.waCount + ' تذاكر)'
+                        : '\nالسعر: ' + p.waPrice;
+                    return 'كود باص — تذكرتك جاهزة.\n' + line + '\nالموعد: ' + p.waDate + ' — التحرك ' + p.waTime + ' · الحضور ' + p.waBoard + money + '\nشكرًا لاختيارك كود باص.';
+                }
+                if (kind === 'change') return p.waChange || ('كود باص — تأكيد موعد رحلتك.\n' + line + '\nالموعد: ' + p.waFullwhen);
+                return 'كود باص — تذكير برحلتك ' + (p.waWhen || '') + '.\n' + line + '\nالموعد: ' + (p.waFullwhen || (p.waDate + ' — ' + p.waTime)) + '\nكن عند المحطة قبل التحرك بـ 15 دقيقة.';
+            }
+            function logWa(kind, text, ph) {
+                try {
+                    var tok = document.querySelector('input[name=__RequestVerificationToken]');
+                    var body = new URLSearchParams({
+                        kind: kind,
+                        ticketId: bar.getAttribute('data-wa-ticketid') || '',
+                        tripId: bar.getAttribute('data-wa-tripid') || '',
+                        name: bar.getAttribute('data-wa-name') || '',
+                        phone: ph || '',
+                        message: text || '',
+                        status: 'opened'
+                    });
+                    if (tok) body.append('__RequestVerificationToken', tok.value);
+                    fetch('/Notifications/Log', { method: 'POST', body: body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }).catch(function () { });
+                } catch (e) { }
+            }
+            function saveBlob(b, name) {
+                try {
+                    var u = URL.createObjectURL(b);
+                    var a = document.createElement('a');
+                    a.href = u; a.download = name;
+                    document.body.appendChild(a); a.click(); a.remove();
+                    setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
+                } catch (e) { }
+            }
+            function pdfName() {
+                // اسم الملف: اسم الراكب - تاريخ الرحلة - رقم التذكرة (طلب المالك ٢٦ ديسمبر).
+                var f = bar.getAttribute('data-wa-file');
+                if (f) return f;
+                var id = bar.getAttribute('data-wa-ticketid');
+                return 'ticket-' + (bar.getAttribute('data-wa-ticket') || id) + '.pdf';
+            }
+            // المسار الأساسي: تنزيل الملف فقط. لا نفتح نافذة المشاركة تلقائيًا لأنها لا تحمل رقم الراكب.
+            // تنزيل مباشر بلا fetch ولا blob: بعض متصفحات الهاتف تمنع الـblob فيظهر الزر كأنه لا يصدر شيئًا.
+            function directDownload(url, name) {
+                var a = document.createElement('a');
+                a.href = url; a.download = name; a.rel = 'noopener';
+                a.style.display = 'none';
+                document.body.appendChild(a); a.click();
+                // لا تُزل الرابط في نفس اللحظة: الإزالة الفورية تُلغي التنزيل في كروم فيظهر الزر كأنه لم يصدر شيئًا.
+                setTimeout(function () { a.remove(); }, 10000);
+            }
+            function deliverPdf() {
+                var id = bar.getAttribute('data-wa-ticketid');
+                if (!id) return;
+                // تنزيل PDF يحترم المقاس المختار في الشاشة (A4 أو ٨٠/٥٨/٥٠ مم).
+                function pdfUrl(tid) { return '/Tickets/Pdf/' + tid + '?size=' + encodeURIComponent(PDF_SIZE); }
+                directDownload(pdfUrl(id), pdfName());
+            }
+            // خيار ثانوي صريح: مشاركة الملف عبر نافذة النظام (إن دعمها الجهاز).
+            function sharePdf() {
+                var id = bar.getAttribute('data-wa-ticketid');
+                if (!id) return;
+                var name = pdfName();
+                fetch(pdfUrl(id)).then(function (r) { return r.blob(); }).then(function (b) {
+                    try {
+                        var f = new File([b], name, { type: 'application/pdf' });
+                        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+                            navigator.share({ files: [f] }).catch(function () { saveBlob(b, name); });
+                            return;
+                        }
+                    } catch (e) { }
+                    saveBlob(b, name);
+                }).catch(function () { });
+            }
+            // قاعدة المالك: زر واتساب يرسل ملف الـPDF وحده، بلا أي نص في المحادثة.
+            function sendPdfOnly(ph, kind) {
+                var id = bar.getAttribute('data-wa-ticketid');
+                if (!id) return;
+                var name = pdfName();
+                var url = pdfUrl(id);
+                logWa(kind, '', ph);
+                function chat() { if (ph) window.open('https://wa.me/' + ph, '_blank', 'noopener'); }
+                // الأداة الأساسية على الكمبيوتر: نزّل الملف مباشرة، ثم افتح محادثة واتساب.
+                directDownload(url, name);
+                chat();
+                return;
+                fetch(url).then(function (r) { return r.blob(); }).then(function (b) {
+                    try {
+                        var f = new File([b], name, { type: 'application/pdf' });
+                        if (navigator.canShare && navigator.canShare({ files: [f] })) {
+                            navigator.share({ files: [f] }).catch(function (e) {
+                                if (!e || e.name !== 'AbortError') { saveBlob(b, name); chat(); }
+                            });
+                            return;
+                        }
+                    } catch (e) { }
+                    saveBlob(b, name); chat();
+                }).catch(function () {
+                    var a = document.createElement('a');
+                    a.href = url; a.download = name;
+                    document.body.appendChild(a); a.click(); a.remove();
+                    chat();
+                });
+            }
+            // الخيار النصي المنفصل: نسخ النص فقط، ولا يفتح واتساب ولا يرسل شيئًا.
+            var copyBtn = document.getElementById('waCopyText');
+            if (copyBtn) copyBtn.addEventListener('click', function () {
+                var txt = msg('sold');
+                var old = copyBtn.textContent;
+                function okMsg() {
+                    copyBtn.textContent = '✓ تم نسخ النص';
+                    setTimeout(function () { copyBtn.textContent = old; }, 2000);
+                }
+                function legacyCopy() {
+                    try {
+                        var ta = document.createElement('textarea');
+                        ta.value = txt; ta.setAttribute('readonly', '');
+                        ta.style.position = 'fixed'; ta.style.opacity = '0';
+                        document.body.appendChild(ta); ta.select();
+                        var ok = document.execCommand('copy');
+                        document.body.removeChild(ta);
+                        if (ok) { okMsg(); return; }
+                    } catch (e) { }
+                    copyBtn.textContent = '✗ تعذّر النسخ — انسخ يدويًا';
+                    setTimeout(function () { copyBtn.textContent = old; }, 2600);
+                }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(txt).then(okMsg).catch(legacyCopy);
+                } else { legacyCopy(); }
+            });
+            var shareBtn = document.getElementById('waShare');
+            if (shareBtn) shareBtn.addEventListener('click', sharePdf);
+            var btns = bar.querySelectorAll('[data-wa-kind]');
+            for (var i = 0; i < btns.length; i++) {
+                btns[i].addEventListener('click', function () {
+                    var ph = norm(bar.getAttribute('data-wa-phone'));
+                    if (!ph) return;
+                    sendPdfOnly(ph, this.getAttribute('data-wa-kind'));
+                });
+            }
+        })();
+    </script>
+
+    @if (t.Status == CodeBus.Core.Domain.TicketStatus.Issued)
+    {
+        <div class="ptop no-print" style="margin:0 0 6px"><b style="font-size:13px">٥ · إلغاء التذكرة</b></div>
+        <form method="post" asp-controller="Trips" asp-action="Cancel" class="no-print" style="margin-top:0">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="ticketId" value="@t.Id" />
+            <input type="hidden" name="tripId" value="@t.TripId" />
+            <input type="hidden" name="reason" value="إلغاء من شاشة التذكرة" />
+            <button class="btn btn-danger" type="submit">إلغاء التذكرة</button>
+        </form>
+    }
+</div>

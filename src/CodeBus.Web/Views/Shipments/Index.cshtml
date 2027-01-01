@@ -1,0 +1,292 @@
+@model ShipmentsViewModel
+@{
+    ViewData["Title"] = "بوليصات الشحن";
+    var q = (string?)ViewData["Query"] ?? "";
+    var st = (string?)ViewData["StatusFilter"] ?? "";
+    var tripById = Model.Trips.GroupBy(t => t.Id).ToDictionary(g => g.Key, g => g.First());
+}
+<div class="ptop">
+    <div>
+        <h1>بوليصات الشحن</h1>
+        <div class="sub">قائمة كل بوليصات الشحن</div>
+    </div>
+    <div class="row">
+        @* البند ٧٩: نقاط استلام وتسليم الشحن في المدن — شاشة مستقلة تُفتح من هنا. *@
+        <a class="btn btn-ghost" asp-controller="Shipments" asp-action="Points">📍 نقاط الشحن</a>
+        <button type="button" class="btn btn-primary" onclick="shipOpen()">＋ بوليصة جديدة</button>
+    </div>
+</div>
+@{ var late = (ViewData["LateShipments"] as System.Collections.Generic.IReadOnlyList<CodeBus.Core.Domain.Shipment>) ?? new System.Collections.Generic.List<CodeBus.Core.Domain.Shipment>(); }
+@if (late.Count > 0)
+{
+    <div class="card" style="margin-bottom:12px;border-color:#f2d489;background:#fff7e0">
+        <b style="color:#6b4b06">تنبيه: @late.Count طردًا حُمّل ولم يُسلَّم بعد، ورحلته انطلقت بالفعل.</b>
+        <div class="sub" style="color:#6b4b06">
+            @foreach (var l in late.Take(8))
+            {
+                <span style="margin-inline-end:10px">@l.Code · @l.ReceiverName</span>
+            }
+        </div>
+    </div>
+}
+<div class="card">
+    <form method="get" asp-controller="Shipments" asp-action="Index" class="row" style="margin-bottom:10px">
+        <input name="q" value="@q" placeholder="ابحث برقم البوليصة أو اسم الراسل أو المرسل إليه أو الموبايل" style="flex:1" />
+        <button type="submit" class="btn btn-sm btn-primary">بحث</button>
+    </form>
+    <div class="row" style="gap:6px;margin-bottom:10px;flex-wrap:wrap">
+        @foreach (var tab in new[] { ("", "الكل"), ("registered", "في الفرع"), ("loaded", "على الرحلة"), ("arrived", "وصلت"), ("delivered", "سُلّمت"), ("problem", "مشكلة") })
+        {
+            <a class="btn btn-sm @(st == tab.Item1 ? "btn-primary" : "btn-ghost")"
+               asp-action="Index" asp-route-q="@(q.Length > 0 ? q : null)" asp-route-status="@(tab.Item1.Length > 0 ? tab.Item1 : null)">@tab.Item2</a>
+        }
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الكود</th><th>المرسل</th><th>المستلم</th><th>الطرود</th><th>الأجرة</th><th>الدفع</th><th>من يدفع الشحن</th><th>الرحلة</th><th>الحالة</th><th>الوقت</th><th>البوليصة</th><th>إجراءات</th></tr></thead>
+            <tbody>
+            @if (Model.Shipments.Count == 0)
+            {
+                <tr><td colspan="12" style="text-align:center;padding:26px 10px">
+                    <div style="width:56px;height:56px;border-radius:50%;background:#fff7ed;border:1px solid #fed7aa;display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:22px;color:#f59e0b">!</div>
+                    <div class="muted">لا توجد بوليصات بعد.</div>
+                </td></tr>
+            }
+            @foreach (var s in Model.Shipments)
+            {
+                <tr>
+                    <td class="mono small"><a asp-action="Details" asp-route-id="@s.Id" title="متابعة الشحنة وتاريخها">@s.Code</a></td>
+                    <td>@s.SenderName<div class="small muted">@s.SenderPhone</div></td>
+                    <td>@s.ReceiverName<div class="small muted">@s.ReceiverPhone</div></td>
+                    <td class="num">@Fmt.Int(s.Pieces)</td>
+                    <td class="num">@Fmt.Money(s.Amount)</td>
+                    <td><span class="badge @(s.IsPaid ? "badge-green" : "")">@(s.IsPaid ? "مدفوعة" : "غير مدفوعة")</span></td>
+                    <td class="small">
+                        @if (s.PayerKind == "receiver") { <span>المستلم</span> }
+                        else if (s.PayerKind == "sender") { <span>المرسل</span> }
+                        else { <span class="muted">—</span> }
+                        @if (s.Fare is not null && s.Fare != s.Amount) { <div class="small muted">تعريفة @Fmt.Money(s.Fare.Value)</div> }
+                    </td>
+                    <td class="small">
+                        @if (s.TripId is not null)
+                        {
+                            if (tripById.TryGetValue(s.TripId.Value, out var rt))
+                            {
+                                <a asp-controller="Trips" asp-action="Details" asp-route-id="@rt.Id" title="الرحلة التي تحمل الشحنة">@rt.Code</a>
+                                <div class="small muted">@Fmt.DateTime12(rt.DepartureAtUtc)</div>
+                            }
+                            else
+                            {
+                                <span>رحلة #@s.TripId</span>
+                            }
+                        }
+                        else if (s.LoadTripId is not null)
+                        {
+                            <span>تحميل #@s.LoadTripId</span>
+                        }
+                        else { <span class="muted">—</span> }
+                    </td>
+                    <td>
+                        <span class="badge @(s.StatusCode == "delivered" ? "badge-green" : s.StatusCode is "loaded" or "arrived" ? "badge-warn" : s.StatusCode == "problem" ? "badge-danger" : "")">@CodeBus.Core.Domain.Shipment.StatusName(s.Status)</span>
+                        @if (s.LoadedAtUtc is not null) { <div class="small muted">تحميل @Fmt.DateTime12(s.LoadedAtUtc.Value)</div> }
+                        @if (s.ArrivedAtUtc is not null) { <div class="small muted">وصول @Fmt.DateTime12(s.ArrivedAtUtc.Value)</div> }
+                        @if (s.DeliveredAtUtc is not null) { <div class="small muted">تسليم @Fmt.DateTime12(s.DeliveredAtUtc.Value)</div> }
+                        @if (s.StatusCode == "problem" && !string.IsNullOrWhiteSpace(s.ProblemNote)) { <div class="small" style="color:#7f1d1d">@s.ProblemNote</div> }
+                    </td>
+                    <td class="small">@Fmt.DateTime12(s.AtUtc)</td>
+                    <td>
+                        @if (s.StatusCode == "registered")
+                        {
+                            <form method="post" asp-action="Load" style="display:inline-flex;gap:4px;margin:0;align-items:center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="code" value="@s.Code" />
+                                <input name="tripId" type="number" min="1" placeholder="رقم الرحلة" style="max-width:110px" title="رحلة التحميل — تُستخدم لتنبيه الطرود التي لم تُسلَّم بعد وصولها" />
+                                <button type="submit" class="btn btn-sm btn-ghost">تحميل</button>
+                            </form>
+                        }
+                        @if (s.StatusCode is "loaded" or "registered")
+                        {
+                            <form method="post" asp-action="Arrive" style="display:inline-flex;gap:4px;margin:0;align-items:center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <button type="submit" class="btn btn-sm btn-ghost" title="سجّل وصول الشحنة إلى موقف الوصول">وصلت</button>
+                            </form>
+                        }
+                        @if (s.StatusCode == "problem")
+                        {
+                            <form method="post" asp-action="ResolveProblem" style="display:inline-flex;gap:4px;margin:0;align-items:center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <button type="submit" class="btn btn-sm btn-ghost" title="حل المشكلة وإعادة الشحنة إلى حالتها السابقة">حل المشكلة</button>
+                            </form>
+                        }
+                        else if (s.StatusCode != "delivered")
+                        {
+                            <form method="post" asp-action="Problem" style="display:inline-flex;gap:4px;margin:0;align-items:center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <input name="note" required minlength="3" placeholder="سبب المشكلة" style="max-width:130px" />
+                                <button type="submit" class="btn btn-sm btn-ghost" style="color:#7f1d1d">مشكلة</button>
+                            </form>
+                        }
+                        @if (s.StatusCode != "delivered")
+                        {
+                            <form method="post" asp-action="Deliver" style="display:inline-flex;gap:4px;margin:0;align-items:center;flex-wrap:wrap">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <input name="receivedByName" placeholder="اسم المستلم" style="max-width:130px" />
+                                <input name="receivedByPhone" placeholder="رقم المستلم" dir="ltr" style="max-width:120px" />
+                                @if (!s.IsPaid)
+                                {
+                                    <span class="small muted" style="display:inline-flex;gap:4px;align-items:center">
+                                        تحصيل:
+                                        <input name="collectCash" type="number" step="0.5" min="0" placeholder="نقدي" style="max-width:90px" title="المبلغ المحصَّل نقدًا عند التسليم" />
+                                        <input name="collectWallet" type="number" step="0.5" min="0" placeholder="محفظة" style="max-width:90px" />
+                                        <input name="collectInsta" type="number" step="0.5" min="0" placeholder="إنستاباي" style="max-width:90px" />
+                                    </span>
+                                }
+                                <button type="submit" class="btn btn-sm btn-ghost">تسليم</button>
+                            </form>
+                        }
+                        @if (s.StatusCode != "registered")
+                        {
+                            <form method="post" asp-action="UndoStatus" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <input name="reason" required placeholder="سبب الرجوع" style="max-width:120px" />
+                                <button type="submit" class="btn btn-sm btn-ghost">رجوع</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+                <tr class="actstrip">
+                    <td colspan="10">
+                        <div class="actcol">
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="waShipment(@s.Id, '@System.Text.RegularExpressions.Regex.Replace(s.ReceiverPhone ?? "", "[^0-9]", "")', '@s.Code')"
+                                title="يرسل البوليصة PDF كملف وحده بلا أي نص">📲 واتساب (PDF)</button>
+                        <a class="btn btn-ghost btn-sm" asp-action="TrackLink" asp-route-id="@s.Id" target="_blank"
+                           title="رابط تتبع عام يفتحه المستلم بلا تسجيل دخول — بلا اسم أو رقم">🔗 رابط التتبع</a>
+                        <a class="btn btn-ghost btn-sm" asp-action="TrackWhatsApp" asp-route-id="@s.Id" target="_blank"
+                           title="يفتح واتساب برسالة جاهزة: رقم البوليصة واسم المستلم ورابط التتبع — على رقمه إن كان مسجّلًا">📲 إرسال رابط التتبع واتساب</a>
+                        @if (s.VoidedAtUtc is null)
+                        {
+                            <a class="btn btn-ghost btn-sm" asp-action="Edit" asp-route-id="@s.Id"
+                               title="تعديل بيانات البوليصة — كل تعديل يُسجَّل باسمك ووقته">✏️ تعديل</a>
+                            <a class="btn btn-primary btn-sm" asp-action="Label" asp-route-id="@s.Id" target="_blank"
+                               title="ملصق ٥٠×٧٠ مم يُلصق على الشحنة — نفس ما يفتحه زر البوليصة">🏷️ ملصق الشحنة</a>
+                            <a class="btn btn-ghost btn-sm" asp-action="Label" asp-route-id="@s.Id" asp-route-format="a4" target="_blank"
+                               title="نفس الملصق على ورقة A4">ملصق A4</a>
+                            <a class="btn btn-ghost btn-sm" asp-action="Pdf" asp-route-id="@s.Id"
+                               title="بوليصة الشحن PDF كاملة">البوليصة PDF</a>
+                        }
+                        @if (User.IsInRole("Owner"))
+                        {
+                            <form method="post" asp-action="Delete" style="margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <input name="reason" required minlength="3" placeholder="سبب الحذف" title="الحذف للمالك وحده — لبوليصة بلا حركة مالية ولا قيد فقط؛ ما عليه مال يُبطل بقيد عكسي" />
+                                <button type="submit" class="btn btn-sm btn-ghost" style="color:#7f1d1d"
+                                        onclick="return confirm('الحذف مسموح فقط لبوليصة بلا حركة مالية ولا قيد — وما عليه مال يُبطل بقيد عكسي. متابعة؟')">🗑️ حذف</button>
+                            </form>
+                        }
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.CanAdd)
+{
+    <div class="modal" id="shipModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:720px;width:100%;margin:0">
+        <div class="card-head"><div><h3 class="card-title">بوليصة شحن جديدة</h3><div class="card-sub">المرسل والمستلم والطرود مطلوبة.</div></div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="shipClose()">✕</button></div>
+        <form method="post" asp-controller="Shipments" asp-action="Add">
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="field"><label for="senderName">اسم المرسل</label><input id="senderName" name="senderName" required /></div>
+                <div class="field"><label for="senderPhone">هاتف المرسل</label><input id="senderPhone" name="senderPhone" inputmode="tel" /></div>
+                <div class="field"><label for="receiverName">اسم المستلم</label><input id="receiverName" name="receiverName" required /></div>
+                <div class="field"><label for="receiverPhone">هاتف المستلم</label><input id="receiverPhone" name="receiverPhone" inputmode="tel" /></div>
+                <div class="field">
+                    <label for="fromStationId">من موقف</label>
+                    <select id="fromStationId" name="fromStationId">
+                        <option value="">—</option>
+                        @foreach (var s in Model.Stations)
+                        {
+                            <option value="@s.Id">@s.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="toStationId">إلى موقف</label>
+                    <select id="toStationId" name="toStationId">
+                        <option value="">—</option>
+                        @foreach (var s in Model.Stations)
+                        {
+                            <option value="@s.Id">@s.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label for="pieces">عدد الطرود</label><input id="pieces" name="pieces" type="number" min="1" value="1" /></div>
+                <div class="field"><label for="amount">أجرة الشحن (ج.م)</label><input id="amount" name="amount" type="number" step="0.5" min="0" value="0" /></div>
+                <div class="field">
+                    <label for="tripId">الرحلة</label>
+                    <select id="tripId" name="tripId" title="الرحلة التي تحمل الشحنة — تُدرج أجرتها في إيراد الرحلة">
+                        <option value="">— بلا رحلة —</option>
+                        @foreach (var t in Model.Trips)
+                        {
+                            <option value="@t.Id">@t.Code · @Fmt.DateTime12(t.DepartureAtUtc) · @t.LineName</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="payerKind">من يدفع الشحن</label>
+                    <select id="payerKind" name="payerKind">
+                        <option value="">—</option>
+                        <option value="sender">المرسل</option>
+                        <option value="receiver">المستلم</option>
+                    </select>
+                </div>
+                <div class="field"><label for="fare">تعريفة الشحن (ج.م)</label><input id="fare" name="fare" type="number" step="0.5" min="0" placeholder="اتركها فارغة إن كانت الأجرة هي التعريفة" /></div>
+                <div class="field"><label>الدفع</label><label class="small"><input type="checkbox" name="paid" value="true" checked /> مدفوعة الآن (تُدخل الخزينة)</label></div>
+                <div class="field"><label for="note">ملاحظة</label><input id="note" name="note" /></div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">تسجيل الشحنة</button><button type="button" class="btn btn-ghost" onclick="shipClose()">رجوع</button></div>
+        </form>
+    </div>
+    </div>
+}
+<script>
+(function () {
+    var m = document.getElementById('shipModal');
+    window.shipOpen = function () { if (m) { m.classList.add('show'); var n = document.getElementById('senderName'); if (n) setTimeout(function(){n.focus();}, 120); } };
+    window.shipClose = function () { if (m) m.classList.remove('show'); };
+    if (m) m.addEventListener('click', function (e) { if (e.target === m) window.shipClose(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') window.shipClose(); });
+})();
+</script>
+<script>
+// قاعدة المالك: زر واتساب يرسل ملف الـPDF وحده، بلا أي نص في المحادثة.
+async function waShipment(id, phone, code) {
+  const url = '/Shipments/Pdf/' + id;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('pdf');
+    const blob = await res.blob();
+    const file = new File([blob], 'shipment-' + code + '.pdf', { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file] });
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+    var n = window.waNum ? window.waNum(phone) : phone;
+    if (!n) { alert('رقم الهاتف غير صالح.'); return; }
+    window.open('https://wa.me/' + n, '_blank', 'noopener');
+  } catch (e) { window.open(url, '_blank', 'noopener'); }
+}
+</script>

@@ -1,0 +1,45 @@
+@{
+    var sessionOn = ViewData["SessionPathEnabled"] is true;
+    var bookmarklet = ViewData["PushBookmarklet"] as string;
+    var hasKey = ViewData["HasApiKey"] is true;
+    var isOwner = ViewData["IsOwner"] is true;
+}
+<div class="card" style="margin-top:12px;border:1px solid #bfdbfe;background:#f8fbff">
+    <h3 class="card-title" style="margin-top:0">دفع جلسة بتروآب من المتصفح</h3>
+    <div class="sub" style="margin-bottom:8px">
+        الحالة الآن: <b>@(sessionOn ? "مفعّل" : "معطّل")</b> — وطريق ملف التعبئات (JSON) يعمل دائمًا كخطة بديلة.
+    </div>
+    @if (isOwner)
+    {
+        <form method="post" asp-action="SessionPath" style="margin-bottom:12px">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="on" value="@(sessionOn ? "0" : "1")" />
+            <button class="btn @(sessionOn ? "" : "or")" type="submit">@(sessionOn ? "إيقاف دفع الجلسة" : "تفعيل دفع الجلسة")</button>
+        </form>
+    }
+    @if (!hasKey)
+    {
+        <div class="empty">قبل الأداة: اضبط «مفتاح الدفع (X-Api-Key)» في الأعلى واحفظه، فبدونه لا تُقبل الجلسة.</div>
+    }
+    else if (bookmarklet is null)
+    {
+        <div class="empty">الأداة تظهر للمالك وحده.</div>
+    }
+    else
+    {
+        <div style="line-height:2">
+            <div><b>١.</b> اسحب الزر التالي إلى شريط المفضلة في متصفحك (مرة واحدة):</div>
+            <div style="margin:8px 0">
+                <a class="btn" href="@Html.Raw(System.Net.WebUtility.HtmlEncode(bookmarklet))"
+                   onclick="alert('اسحبني إلى شريط المفضلة، لا تضغطني هنا.');return false;"
+                   style="text-decoration:none;cursor:grab"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3"/><path d="M17 6l2 2"/></svg> ادفع جلسة بتروآب</a>
+            </div>
+            <div><b>٢.</b> افتح بوابة بتروآب <span dir="ltr">app.petroappeg.com</span> وسجّل الدخول، وافتح صفحة الفواتير.</div>
+            <div><b>٣.</b> اضغط الزر من شريط المفضلة، وستظهر رسالة: «تم دفع الجلسة» أو سبب الفشل.</div>
+            <div><b>٤.</b> ارجع إلى البرنامج واضغط «جلب الآن» في تبويب «٣. الجلب».</div>
+        </div>
+        <div class="sub small" style="margin-top:8px">
+            الأداة تقرأ رمز الجلسة من صفحة البوابة لحظة الضغط وترسله إلى برنامجك، ولا تحفظه ولا تكتبه في أي صفحة.
+        </div>
+    }
+</div>

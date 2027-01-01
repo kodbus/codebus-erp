@@ -1,0 +1,163 @@
+@model IReadOnlyList<CodeBus.Core.Services.LineProfitService.Row>
+@{
+    ViewData["Title"] = "ترتيب الخطوط بالأرباح";
+    var from = ViewData["From"] as string ?? "";
+    var to = ViewData["To"] as string ?? "";
+    var offices = ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Domain.Office> ?? Array.Empty<CodeBus.Core.Domain.Office>();
+    var officeId = ViewData["OfficeId"] as int?;
+    var canChoose = ViewData["CanChooseOffice"] is true;
+    var agentRows = ViewData["AgentRows"] as IReadOnlyList<CodeBus.Core.Services.LineProfitService.AgentRow>
+        ?? Array.Empty<CodeBus.Core.Services.LineProfitService.AgentRow>();
+    var byAgent = agentRows.GroupBy(r => r.AgentName)
+        .Select(g => new { Agent = g.Key, Tickets = g.Sum(x => x.Tickets), Revenue = g.Sum(x => x.Revenue) })
+        .OrderByDescending(x => x.Revenue).ToList();
+    var agentTotal = agentRows.Sum(r => r.Revenue);
+    var q = $"?from={from}&to={to}" + (officeId is int o ? $"&officeId={o}" : "");
+}
+<div class="page-head">
+    <div>
+        <h1>📈 ترتيب الخطوط بالأرباح</h1>
+        <div class="sub">لكل خط: إيراد التذاكر المحصَّل − مصروفات رحلاته المسجّلة في الخزينة = صافي الربح، ثم الترتيب من الأعلى للأقل.</div>
+    </div>
+    <a class="btn btn-ghost" href="/ReportsCenter">مركز التقارير</a>
+</div>
+
+<div class="card">
+    <form method="get" asp-controller="Reports" asp-action="LinesProfit" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <div class="field"><label for="from">من تاريخ</label><input id="from" name="from" type="date" lang="en-GB" value="@from" /></div>
+        <div class="field"><label for="to">إلى تاريخ</label><input id="to" name="to" type="date" lang="en-GB" value="@to" /></div>
+        @if (canChoose)
+        {
+            <div class="field"><label for="officeId">المكتب</label>
+                <select id="officeId" name="officeId">
+                    <option value="">كل المكاتب</option>
+                    @foreach (var o in offices)
+                    {
+                        <option value="@o.Id" selected="@(officeId == o.Id)">@o.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        <button type="submit" class="btn or">اعرض</button>
+        <a class="btn btn-ghost" href="/Reports/LinesProfit@(q)&format=xls">تصدير إكسل</a>
+        <a class="btn btn-ghost" href="/Reports/LinesProfit@(q)&format=csv">تصدير CSV</a>
+        <a class="btn btn-ghost" href="/Reports/LinesProfit@(q)&format=xls-agents">إكسل (بالوكيل)</a>
+    </form>
+</div>
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا رحلات في هذه الفترة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr>
+                    <th>#</th><th>الخط</th><th>الرحلات</th><th>المقاعد</th><th>المباع</th><th>الإشغال</th><th>الإيراد المحصَّل</th>
+                    <th>السعر المقترح</th><th>المصروفات</th><th>صافي الربح</th><th>الهامش</th>
+                </tr></thead>
+                <tbody>
+                @{ var n = 0; }
+                @foreach (var r in Model)
+                {
+                    n++;
+                    <tr>
+                        <td class="num">@n</td>
+                        <td class="small">@r.LineName</td>
+                        <td class="num">@Fmt.Int(r.Trips)</td>
+                        <td class="num">@Fmt.Int(r.Seats)</td>
+                        <td class="num">@Fmt.Int(r.Tickets)</td>
+                        <td class="num"><b>@r.OccupancyPercent%</b></td>
+                        <td class="num">@Fmt.Money(r.Revenue)</td>
+                        <td class="num">@(r.SuggestedPrice > 0 ? Fmt.Money(r.SuggestedPrice) : "—")</td>
+                        <td class="num">@Fmt.Money(r.Expenses)</td>
+                        <td class="num"><b>@Fmt.Money(r.Profit)</b></td>
+                        <td class="num">@r.MarginPercent%</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="sub small" style="margin-top:8px">المصروفات = حركات خزينة «صادر» مربوطة برحلات الخط. الخط الذي لا مصروفات مسجّلة له يظهر بصفر — لا تُخترع أرقام.</p>
+    }
+</div>
+
+@* البند ٣٤ (طلب المالك ٣٠ ديسمبر): إيراد كل خط بحسب الوكيل — بجانب أرباح الخطوط لا بدلًا منها. *@
+<div class="card">
+    <div class="card-head"><h3 class="card-title">إيراد كل خط بحسب الوكيل</h3></div>
+    @if (agentRows.Count == 0)
+    {
+        <p class="muted">لا تذاكر في هذه الفترة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr>
+                    <th>الخط</th><th>الوكيل</th><th>التذاكر</th><th>المحصَّل</th><th>النسبة من إجمالي المحصَّل</th>
+                </tr></thead>
+                <tbody>
+                @foreach (var g in agentRows.GroupBy(r => r.LineName))
+                {
+                    var lineTotal = g.Sum(x => x.Revenue);
+                    foreach (var r in g)
+                    {
+                        <tr>
+                            <td class="small">@r.LineName</td>
+                            <td class="small">@r.AgentName</td>
+                            <td class="num">@Fmt.Int(r.Tickets)</td>
+                            <td class="num">@Fmt.Money(r.Revenue)</td>
+                            <td class="num">@(agentTotal <= 0 ? "—" : (r.Revenue * 100m / agentTotal).ToString("0.#") + "%")</td>
+                        </tr>
+                    }
+                    <tr>
+                        <td class="small"><b>إجمالي @g.Key</b></td>
+                        <td></td>
+                        <td class="num"><b>@Fmt.Int(g.Sum(x => x.Tickets))</b></td>
+                        <td class="num"><b>@Fmt.Money(lineTotal)</b></td>
+                        <td></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="sub small" style="margin-top:8px">المحصَّل = ما دُفع فعلًا على التذكرة السارية، لا سعرها. التذكرة التي لا وكيل لها تُنسب إلى «بيع مباشر (بلا وكيل)».</p>
+    }
+</div>
+
+<div class="card">
+    <div class="card-head"><h3 class="card-title">إجمالي كل وكيل على كل الخطوط</h3></div>
+    @if (byAgent.Count == 0)
+    {
+        <p class="muted">لا تذاكر في هذه الفترة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>#</th><th>الوكيل</th><th>التذاكر</th><th>المحصَّل</th></tr></thead>
+                <tbody>
+                @{ var k = 0; }
+                @foreach (var a in byAgent)
+                {
+                    k++;
+                    <tr>
+                        <td class="num">@k</td>
+                        <td class="small">@a.Agent</td>
+                        <td class="num">@Fmt.Int(a.Tickets)</td>
+                        <td class="num"><b>@Fmt.Money(a.Revenue)</b></td>
+                    </tr>
+                }
+                <tr>
+                    <td></td>
+                    <td class="small"><b>الإجمالي</b></td>
+                    <td class="num"><b>@Fmt.Int(byAgent.Sum(x => x.Tickets))</b></td>
+                    <td class="num"><b>@Fmt.Money(agentTotal)</b></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

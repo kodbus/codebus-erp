@@ -1,0 +1,1004 @@
+@inject CodeBus.Core.Services.MenuCountersService MenuCounters
+@inject CodeBus.Core.Services.FavoritesService Favorites
+@inject CodeBus.Core.Services.UiPrefsService UiPrefs
+@{
+    var role = User.ToRole() ?? Role.BookingClerk;
+    // «مسؤول الصيانة» (أمر المالك ٢٨ ديسمبر): يفتح شاشات الصيانة في القائمة نفسها، فوق صلاحيات الدور.
+    var canMaint = CodeBus.Core.Services.PermissionService.Can(role, User.ToPermOverrides(), Capability.ManageMaintenance);
+    var canViewTrips = CodeBus.Core.Services.PermissionService.Can(role, User.ToPermOverrides(), Capability.ViewTrips);
+    var controller = (string?)ViewContext.RouteData.Values["controller"] ?? "Home";
+    string Active(string name) => string.Equals(controller, name, StringComparison.OrdinalIgnoreCase) ? "nav-link active" : "nav-link";
+    // البند ٧١: عدّادات بنود القائمة — تختفي إذا كانت صفرًا.
+    var menuCounts = await MenuCounters.GetAsync(User.ToActor(Machine.Describe(Context)));
+    string Badge(int n) => n > 0 ? "<span class=\"nav-badge\">" + n + "</span>" : string.Empty;
+    // طلب المالك ٢٦ ديسمبر: الشاشات المعلَّمة بنجمة، محفوظة في حسابه.
+    var favs = await Favorites.GetAsync(User.ToActor(Machine.Describe(Context)));
+    // طلب المالك ٢٦ ديسمبر: حجم خط الواجهة محفوظ في الحساب.
+    var fontLevel = await UiPrefs.GetLevelAsync(User.ToActor(Machine.Describe(Context)));
+    var navClosed = await UiPrefs.GetNavClosedAsync(User.ToActor(Machine.Describe(Context)));
+    var fontScale = CodeBus.Core.Services.UiPrefsService.ScaleOf(fontLevel).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    string FavKey(string c, string a) => (c + "/" + a).ToLowerInvariant();
+    var favKeys = new HashSet<string>(favs.Select(f => FavKey(f.Controller, f.Action)));
+    const string StarSvg = "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17l-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z'/></svg>";
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" style="--ui-scale:@fontScale">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>@ViewData["Title"] · كود باص</title>
+    <link rel="preload" href="~/fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="~/fonts/cairo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+        /* CSS حرج (أمر المالك ٢٩ ديسمبر): يُرسم الهيكل قبل وصول site.css، فلا شاشة بيضاء. */
+        html { background: #eef2f7; }
+        body { margin: 0; background: #eef2f7; color: #0b1f3a; font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif; }
+        #cbBoot { position: fixed; inset: 0; background: #eef2f7; z-index: 99999; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; transition: opacity .18s ease; }
+        #cbBoot.off { opacity: 0; pointer-events: none; }
+        #cbBoot .cbSpin { width: 34px; height: 34px; border: 3px solid #d7e0ec; border-top-color: #f5a623; border-radius: 50%; animation: cbSpin .8s linear infinite; }
+        #cbBoot .cbTxt { font-size: 13px; color: #5b6b80; }
+        @@keyframes cbSpin { to { transform: rotate(360deg); } }
+        #cbTabLoad { position: absolute; inset: 0; background: rgba(238,242,247,.88); display: flex; align-items: center; justify-content: center; z-index: 5; }
+        #cbTabLoad .cbSpin { width: 30px; height: 30px; border: 3px solid #d7e0ec; border-top-color: #f5a623; border-radius: 50%; animation: cbSpin .8s linear infinite; }
+    </style>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <style>
+        /* البند ٧١: عدّاد أحمر صغير بجانب بند القائمة، يختفي إذا كان صفرًا */
+        .nav-badge {
+            display: inline-block; min-width: 18px; padding: 0 6px; margin-inline-start: 6px;
+            border-radius: 10px; background: #dc2626; color: #fff; font-size: 11px;
+            font-weight: 800; line-height: 18px; text-align: center; vertical-align: middle;
+        }
+        .nav-link .nav-badge, .nav-link.active .nav-badge { background: #dc2626; color: #fff; }
+        .nav-sec { margin: 2px 0; }
+        .nav-sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+        .nav-sec > summary::-webkit-details-marker { display: none; }
+        .nav-sec > summary::after { content: '◀'; font-size: 11px; opacity: .7; }
+        .nav-sec[open] > summary::after { content: '▼'; opacity: .9; }
+    </style>
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <link rel="icon" href="~/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" sizes="512x512" href="~/img/icon-512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="~/img/apple-touch-icon.png" />
+    <meta name="theme-color" content="#0f2a4a" />
+    <link rel="apple-touch-icon" href="~/img/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="كود باص" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    
+<script>
+// الوضع الليلي (بند ١٧): يُحترم إعداد الجهاز، ويُحفظ اختيار المستخدم لكل جهاز.
+        (function () {
+            try {
+                var saved = localStorage.getItem('codebus-theme');
+                var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+                document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+            } catch (e) { }
+        })();
+</script>
+</head>
+@{
+    // تاريخ اليوم بتوقيت القاهرة يُمرَّر للعميل (رأس الصفحة الموحّد) — لا نأخذ التاريخ من نص الصفحة.
+    string cbTodayLine;
+    try
+    {
+        var tz = TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo");
+        var nowCairo = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+        var arDays = new[] { "الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" };
+        cbTodayLine = arDays[(int)nowCairo.DayOfWeek] + " " + nowCairo.ToString("dd/MM/yyyy");
+    }
+    catch { cbTodayLine = DateTime.UtcNow.ToString("dd/MM/yyyy"); }
+}
+@{
+    // الإعلان الإداري (أمر المالك ٢٩ ديسمبر): أحدث إعلان نشط يظهر شريطًا أعلى كل شاشة عند كل المكاتب.
+    CodeBus.Core.Services.AnnouncementService.ActiveRow? cbAnn = null;
+    if (User.Identity?.IsAuthenticated == true)
+    {
+        try
+        {
+            var cbSvc = new CodeBus.Core.Services.AnnouncementService(
+                Context.RequestServices.GetRequiredService<CodeBus.Core.Data.CodeBusDbContext>(),
+                Context.RequestServices.GetRequiredService<CodeBus.Core.Services.IAppClock>(),
+                Context.RequestServices.GetRequiredService<CodeBus.Core.Services.AuditService>());
+            cbAnn = await cbSvc.ActiveForAsync(User.ToActor(Machine.Describe(Context)));
+        }
+        catch { cbAnn = null; }
+    }
+}
+<body class="@(ViewData["BodyClass"] as string)@(Context.Request.Query["embed"] == "1" ? " embed" : "")" data-uid="@(User.Identity?.Name ?? "anon")" data-today="@cbTodayLine">
+@if (User.HasClaim(c => c.Type == "trainer_exp"))
+{
+    <div class="trainer-bar" style="background:#b45309;color:#fff;padding:8px 14px;text-align:center;font-weight:700;font-size:13px;position:sticky;top:0;z-index:70">
+        ⏳ جلسة تدريب مؤقتة — تنتهي في @(User.FindFirst("trainer_exp")?.Value)
+    </div>
+}
+<script>
+// إصلاح ١ يناير ٢٠٢٧: الأرقام العربية (٠-٩) والفارسية (۰-۹) في خانات الأرقام.
+// متصفح كروم يرفض كتابة ٤٠ داخل input[type=number] فتُرسل الخانة فارغة ويقول الخادم «لا تغيير».
+// هنا تُحوَّل إلى 0-9 أثناء الكتابة واللصق، بلا تغيير شكل أي خانة.
+(function () {
+    function lat(d) { return String(d); }
+    function norm(v) {
+        return v.replace(/[\u0660-\u0669]/g, function (c) { return lat(c.charCodeAt(0) - 0x0660); })
+                .replace(/[\u06F0-\u06F9]/g, function (c) { return lat(c.charCodeAt(0) - 0x06F0); })
+                .replace(/\u066B/g, '.');
+    }
+    function isNum(el) {
+        if (!el || !el.tagName) return false;
+        var t = (el.getAttribute('type') || '').toLowerCase();
+        var im = (el.getAttribute('inputmode') || '').toLowerCase();
+        return t === 'number' || t === 'tel' || im === 'numeric' || im === 'decimal' || el.dataset.num === '1';
+    }
+    document.addEventListener('keydown', function (e) {
+        var el = e.target;
+        if (!isNum(el) || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (!e.key || e.key.length !== 1) return;
+        var c = e.key.charCodeAt(0), d = null;
+        if (c >= 0x0660 && c <= 0x0669) d = c - 0x0660;
+        else if (c >= 0x06F0 && c <= 0x06F9) d = c - 0x06F0;
+        else if (c === 0x066B) d = '.';
+        if (d === null) return;
+        e.preventDefault();
+        try {
+            var s = el.selectionStart == null ? (el.value || '').length : el.selectionStart;
+            var t2 = el.selectionEnd == null ? s : el.selectionEnd;
+            el.setRangeText(String(d), s, t2, 'end');
+        } catch (_) { el.value = (el.value || '') + String(d); }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, true);
+    document.addEventListener('input', function (e) {
+        var el = e.target;
+        if (!isNum(el) || !el.value) return;
+        var n = norm(el.value);
+        if (n !== el.value) el.value = n;
+    }, true);
+    // كروم يرفض إدخال الأرقام العربية داخل input[type=number] (تُرسل الخانة فارغة)،
+    // ويلصق الأرقام من لوحة المفاتيح العربية كنص مباشر بلا حدث مفتاح. لذا تُحوَّل خانات الأرقام
+    // إلى نصّية مع inputmode، ويبقى شكلها كما هو — والحساب يقرأ الرقم كما كان.
+    function toText(el) {
+        if (!el || el.type !== 'number') return;
+        var step = (el.getAttribute('step') || '').trim();
+        el.type = 'text';
+        el.setAttribute('inputmode', step === '1' ? 'numeric' : 'decimal');
+        if (!el.getAttribute('dir')) el.setAttribute('dir', 'ltr');
+        el.dataset.num = '1';
+    }
+    function scan(root) {
+        if (!root || !root.querySelectorAll) return;
+        Array.prototype.forEach.call(root.querySelectorAll('input[type=number]'), toText);
+        if (root.tagName === 'INPUT') toText(root);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { scan(document); });
+    else scan(document);
+    try {
+        new MutationObserver(function (list) {
+            list.forEach(function (m) {
+                Array.prototype.forEach.call(m.addedNodes || [], function (n) { if (n && n.nodeType === 1) scan(n); });
+            });
+        }).observe(document.documentElement, { childList: true, subtree: true });
+    } catch (_) { }
+})();
+</script>
+<script>
+(function () {
+        function off() { var e = document.getElementById('cbBoot'); if (!e) return; e.classList.add('off'); setTimeout(function () { if (e.parentNode) e.parentNode.removeChild(e); }, 220); }
+        // أمر المالك ٣٠ ديسمبر: لا شاشة بيضاء تنتظر تحميل الصور والملفات — يُرفع الغطاء بمجرد جهوزية
+        // الصفحة (DOM) لأن المحتوى صار مرسومًا، وما تبقّى (صور) يكمل في مكانه بلا حجب.
+        if (document.readyState !== 'loading') off();
+        else document.addEventListener('DOMContentLoaded', off);
+        setTimeout(off, 2500);
+    })();
+</script>
+<script>
+(function () {
+        function ready(fn) { if (document.readyState !== 'loading') fn(); else document.addEventListener('DOMContentLoaded', fn); }
+        ready(function () {
+            var side = document.getElementById('sideNav');
+            var btn = document.getElementById('navToggle');
+            var closeBtn = document.getElementById('navClose');
+            var overlay = document.getElementById('navOverlay');
+            if (!side || !btn) return;
+            function open() {
+                side.classList.add('open');
+                if (overlay) { overlay.hidden = false; overlay.classList.add('show'); }
+                btn.setAttribute('aria-expanded', 'true');
+                document.body.classList.add('nav-open');
+            }
+            function shut() {
+                side.classList.remove('open');
+                if (overlay) { overlay.classList.remove('show'); overlay.hidden = true; }
+                btn.setAttribute('aria-expanded', 'false');
+                document.body.classList.remove('nav-open');
+            }
+            btn.addEventListener('click', function () { side.classList.contains('open') ? shut() : open(); });
+            if (closeBtn) closeBtn.addEventListener('click', shut);
+            if (overlay) overlay.addEventListener('click', shut);
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
+            // ضغطة على أي رابط في القائمة تغلق الدرج
+            side.addEventListener('click', function (e) {
+                var a = e.target.closest ? e.target.closest('a') : null;
+                if (a) shut();
+            });
+        });
+    })();
+    // طلب المالك ٢٦ ديسمبر: نجمة المفضلة — تعليم وإلغاء بلا انتقال ولا إعادة تحميل.
+    (function () {
+        function token() { var t = document.querySelector('input[name=__RequestVerificationToken]'); return t ? t.value : ''; }
+        function key(c, a) { return ((c || '') + '/' + (a || '')).toLowerCase(); }
+        function starSvg() { return "<svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17l-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z'/></svg>"; }
+        function render(list) {
+            var box = document.getElementById('favList'); if (!box) return;
+            box.innerHTML = '';
+            if (!list || !list.length) {
+                var d = document.createElement('div'); d.className = 'fav-empty'; d.textContent = 'اضغط النجمة بجوار أي شاشة';
+                box.appendChild(d); return;
+            }
+            list.forEach(function (x) {
+                var c = x.Controller || x.controller, a = x.Action || x.action, l = x.Label || x.label || c;
+                var link = document.createElement('a');
+                link.className = 'nav-link';
+                link.href = '/' + c + '/' + a;
+                var ic = document.createElement('span');
+                ic.className = 'fav fav-lead on';
+                ic.setAttribute('role', 'button'); ic.setAttribute('tabindex', '0');
+                ic.setAttribute('data-c', c); ic.setAttribute('data-a', a); ic.setAttribute('data-l', l);
+                ic.setAttribute('title', 'إزالة من المفضلة');
+                ic.innerHTML = starSvg();
+                var tx = document.createElement('span');
+                tx.textContent = l;
+                link.appendChild(ic); link.appendChild(tx);
+                box.appendChild(link);
+            });
+        }
+        function apply(list) {
+            var on = {};
+            (list || []).forEach(function (x) { on[key(x.Controller || x.controller, x.Action || x.action)] = 1; });
+            var all = document.querySelectorAll('.fav');
+            for (var i = 0; i < all.length; i++) {
+                var el = all[i];
+                if (on[key(el.getAttribute('data-c'), el.getAttribute('data-a'))]) el.classList.add('on');
+                else el.classList.remove('on');
+            }
+            render(list);
+        }
+        // أمر المالك ٢٩ ديسمبر (301008371): نجمة بجوار كل شاشة في القائمة — تُضيفها إلى «المفضلة» وتُزيلها.
+        function ensureStars() {
+            var links = document.querySelectorAll('#mainNav a.nav-link');
+            for (var i = 0; i < links.length; i++) {
+                var a = links[i];
+                if (a.closest('#favList')) continue;
+                if (a.querySelector('.fav')) continue;
+                var href = (a.getAttribute('href') || '').replace(/^\//, '');
+                var parts = href.split('/').filter(function (x) { return !!x; });
+                var cName = parts.length ? parts[0] : 'Home';
+                var aName = (parts.length > 1) ? parts[1] : 'Index';
+                if (!cName) continue;
+                var label = (a.textContent || '').replace(/\s+/g, ' ').trim();
+                var sp = document.createElement('span');
+                sp.className = 'fav';
+                sp.setAttribute('role', 'button');
+                sp.setAttribute('tabindex', '0');
+                sp.setAttribute('data-c', cName);
+                sp.setAttribute('data-a', aName);
+                sp.setAttribute('data-l', label);
+                sp.setAttribute('title', 'إضافة إلى المفضلة');
+                sp.setAttribute('aria-label', 'إضافة إلى المفضلة');
+                sp.innerHTML = starSvg();
+                a.appendChild(sp);
+            }
+        }
+        // ملاحظة: هذا السكربت يسبق بناء القائمة في الصفحة، فلا نبحث عن الروابط قبل جهوزية DOM.
+        function bootFavs() {
+            ensureStars();
+            fetch('/Favorites/List', { credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(apply).catch(function () { });
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootFavs);
+        else bootFavs();
+        function toggle(el) {
+            var body = new URLSearchParams({
+                controller: el.getAttribute('data-c') || '', action: el.getAttribute('data-a') || '',
+                label: el.getAttribute('data-l') || ''
+            });
+            fetch('/Favorites/Toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-TOKEN': token() },
+                body: body
+            }).then(function (r) { return r.json(); }).then(apply).catch(function () { });
+        }
+        document.addEventListener('click', function (e) {
+            var el = e.target.closest ? e.target.closest('.fav') : null;
+            if (!el) return;
+            e.preventDefault(); e.stopPropagation();
+            toggle(el);
+        }, true);
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            var el = e.target.closest ? e.target.closest('.fav') : null;
+            if (!el) return;
+            e.preventDefault(); toggle(el);
+        });
+    })();
+    // حجم خط الواجهة: يتغيّر فورًا ويُحفظ في الحساب.
+    window.cbSetFontScale = function (level, scale) {
+        document.documentElement.style.setProperty('--ui-scale', scale);
+        var all = document.querySelectorAll('.fontsize-opt');
+        for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i].getAttribute('data-level') === String(level));
+    };
+    window.cbSaveFontScale = function (level) {
+        var t = document.querySelector('input[name=__RequestVerificationToken]');
+        var body = new URLSearchParams({ level: String(level) });
+        fetch('/Ui/FontScale', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-TOKEN': t ? t.value : '' }, body: body })
+            .then(function (r) { return r.json(); })
+            .then(function (d) { window.cbSetFontScale(d.level, d.scale); })
+            .catch(function () { });
+    };
+    // حالة فتح/طوي الأقسام: تُقرأ من الحساب وتُحفظ فيه (طلب المالك ٢٦ ديسمبر).
+    (function () {
+        var nav = document.getElementById('mainNav'); if (!nav) return;
+        function titleOf(d) { var t = d.querySelector('.gtx'); return t ? t.textContent.trim() : ''; }
+        var closed = (nav.getAttribute('data-closed') || '').split('|').filter(Boolean);
+        var secs = nav.querySelectorAll('details.nav-sec');
+        for (var i = 0; i < secs.length; i++) {
+            if (closed.indexOf(titleOf(secs[i])) >= 0) secs[i].open = false;
+        }
+        var timer = null;
+        function save() {
+            var list = [];
+            var all = nav.querySelectorAll('details.nav-sec');
+            for (var k = 0; k < all.length; k++) if (!all[k].open) list.push(titleOf(all[k]));
+            var t = document.querySelector('input[name=__RequestVerificationToken]');
+            fetch('/Ui/NavState', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-TOKEN': t ? t.value : '' },
+                body: new URLSearchParams({ closed: list.join('|') })
+            }).catch(function () { });
+        }
+        nav.addEventListener('toggle', function () { clearTimeout(timer); timer = setTimeout(save, 600); }, true);
+    })();
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/sw.js').catch(function () { });
+        });
+    }
+</script>
+<div id="cbTopBar" aria-hidden="true" style="position:fixed;top:0;right:0;left:0;height:3px;z-index:99998;background:transparent;pointer-events:none"><div style="height:100%;width:0;background:#f5a623;transition:width .6s ease"></div></div>
+<script>
+// أمر المالك ٣٠ ديسمبر: مؤشر تحميل رفيع أعلى الصفحة أثناء الانتقال إلى شاشة أخرى —
+// الصفحة الحالية تبقى ظاهرة كما هي حتى يجهز الجديد، بلا شاشة بيضاء.
+(function () {
+    var bar = document.getElementById('cbTopBar');
+    if (!bar) return;
+    var fill = bar.firstElementChild;
+    var resetTimer = null;
+    function clear() { clearTimeout(resetTimer); fill.style.width = '0'; bar.style.background = 'transparent'; }
+    function start() {
+        clearTimeout(resetTimer);
+        fill.style.transition = 'width .6s ease';
+        fill.style.width = '35%';
+        setTimeout(function () { fill.style.width = '75%'; }, 400);
+        bar.style.background = 'rgba(245,166,35,.15)';
+        // نقر لا يُغيّر الصفحة (فتح تبويب داخلي، زر، رابط مُعالج) — يُطفأ المؤشر تلقائيًا
+        // حتى لا يبقى ظاهرًا بلا تحميل حقيقي.
+        resetTimer = setTimeout(clear, 2600);
+    }
+    document.addEventListener('click', function (e) {
+        var a = e.target && e.target.closest ? e.target.closest('a') : null;
+        if (!a) return;
+        var href = a.getAttribute('href') || '';
+        if (!href || href.charAt(0) === '#' || a.target === '_blank' || a.hasAttribute('download')) return;
+        if (a.host && a.host !== window.location.host) return;
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        start();
+    }, true);
+    document.addEventListener('submit', function () { start(); }, true);
+    window.addEventListener('pageshow', clear);
+})();
+</script>
+<script>
+// أمر المالك ٣٠ ديسمبر: أي جدول أعرض من الشاشة يظهر على حافته تدرّج يدل أن هناك أعمدة أخرى،
+// ويختفي التدرّج عند الوصول إلى نهاية التمرير. لا يغيّر أي عمود ولا مقاس.
+(function () {
+    function upd(el) {
+        var max = el.scrollWidth - el.clientWidth;
+        if (max < 3) { el.classList.remove('hs-more-left', 'hs-more-right'); return; }
+        var rtl = getComputedStyle(el).direction === 'rtl';
+        // في العربية يبدأ المحتوى من اليمين ويزيد scrollLeft بالسالب؛ نحسب الباقي على كل جهة بصرية.
+        var fromStart = rtl ? Math.abs(el.scrollLeft) : el.scrollLeft;
+        var moreLeft = max - fromStart;      // محتوى مخفي على اليسار
+        var moreRight = fromStart;           // محتوى مخفي على اليمين
+        el.classList.toggle('hs-more-left', moreLeft > 2);
+        el.classList.toggle('hs-more-right', moreRight > 2);
+    }
+    function scan() {
+        var list = document.querySelectorAll('.tblwrap, .tw, .tablewrap, .table-wrap, .table-responsive, [class*="table-wrap"], [class*="tblwrap"], [class*="scrollx"], [class*="scroll-x"]');
+        for (var i = 0; i < list.length; i++) {
+            var el = list[i];
+            if (!el.dataset.hsBound) {
+                el.dataset.hsBound = '1';
+                el.addEventListener('scroll', function () { upd(this); }, { passive: true });
+            }
+            upd(el);
+        }
+    }
+    function ready(fn) { if (document.readyState !== 'loading') fn(); else document.addEventListener('DOMContentLoaded', fn); }
+    ready(function () { scan(); setTimeout(scan, 400); setTimeout(scan, 1200); });
+    var t = null;
+    window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(scan, 250); });
+    window.addEventListener('pageshow', function () { setTimeout(scan, 300); });
+})();
+</script>
+<div id="cbBoot" aria-hidden="true"><div class="cbSpin"></div><div class="cbTxt">كود باص — لحظة…</div></div>
+
+<div class="print-brand" aria-hidden="true"><img src="~/img/kodbus-1ink.png" alt="كود باص" /></div>
+
+<div class="nav-overlay" id="navOverlay" hidden></div>
+<div class="shell">
+    <aside class="sidebar" id="sideNav">
+        <button type="button" class="nav-close" id="navClose" aria-label="إغلاق القائمة"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></span></button>
+        <div class="brand-card">
+            <div class="brand-logo">
+                <img src="~/img/kodbus-logo.png" alt="كود باص" style="width:100%;max-width:190px;height:auto;display:block;margin:0 auto 4px" />
+            </div>
+            <div class="brand-tag">كود باص — إدارة شركة النقل الجماعي</div>
+        </div>
+
+        <form method="get" asp-controller="Search" asp-action="Index" class="nav-global-search" role="search">
+            <input id="globalSearch" class="nav-search" type="search" name="q" placeholder="رقم تذكرة أو اسم أو موبايل…"
+                   autocomplete="off" aria-label="بحث شامل" minlength="2" />
+        </form>
+        <input id="navSearch" class="nav-search" type="search" placeholder="ابحث عن صفحة…" autocomplete="off" aria-label="بحث في القائمة" />
+        <nav class="nav" id="mainNav" data-closed="@string.Join("|", navClosed)">
+            <details class="nav-sec sec-1" open><summary class="nav-group"><span class="gic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17l-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/></svg></span><span class="gtx">المفضلة</span></summary>
+                <div id="favList">
+                    @if (favs.Count == 0)
+                    {
+                        <div class="fav-empty">اضغط النجمة بجوار أي شاشة</div>
+                    }
+                    @foreach (var f in favs.Where(x => x.Controller != "Today"))
+                    {
+                        <a class="nav-link" href="/@f.Controller/@f.Action">
+                            <span class="fav fav-lead on" role="button" tabindex="0" data-c="@f.Controller" data-a="@f.Action" data-l="@f.Label" title="إزالة من المفضلة" aria-label="إزالة من المفضلة">@Html.Raw(StarSvg)</span>
+                            <span>@f.Label</span>
+                        </a>
+                    }
+                </div>
+                <a class="@Active("Home")" asp-controller="Home" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.7 12 3.5l9 7.2V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>الرئيسية</a>
+                <a class="@Active("Operations")" asp-controller="Operations" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a1 1 0 0 1 1 1v11H4V5a1 1 0 0 1 1-1z"/><path d="M4 9h16"/><circle cx="7.5" cy="18.5" r="1.6"/><circle cx="16.5" cy="18.5" r="1.6"/></svg></span>التشغيل اليومي</a>
+                <a class="@Active("ExternalTrips")" asp-controller="ExternalTrips" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 3 2.5 15 0 18"/></svg></span>الرحلات الخارجية</a>
+                <a class="@Active("Tickets")" asp-controller="Tickets" asp-action="Search"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M9 7v10"/></svg></span>البيع والتذاكر</a>
+                <a class="@Active("Routes")" asp-controller="Routes" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 8.5h6l1.5 3.5-4.5 8-4.5-8z"/><path d="M7 6.5h10"/><path d="M12 12v4"/></svg></span>الخطوط والمحطات</a>
+                <a class="@(CodeBus.Core.Services.NavActive.IsFleet(controller, (string?)ViewContext.RouteData.Values["action"]) ? "nav-link active" : "nav-link")" asp-controller="Fleet" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6.5a4 4 0 1 0 4.2 5.4L21 14.4 14.4 21l-2.5-2.5a4 4 0 1 1-5.4-4.2z"/></svg></span>الأسطول</a>
+                @if (Permissions.Has(role, Capability.ViewFleet))
+                {
+                <a class="@(CodeBus.Core.Services.NavActive.IsMaintenance(controller, (string?)ViewContext.RouteData.Values["action"]) ? "nav-link active" : "nav-link")" asp-controller="Fleet" asp-action="Maintenance"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>الصيانة</a>
+                }
+                @if (canMaint)
+                {
+                }
+                @if (canViewTrips)
+                {
+                }
+                @if (role == CodeBus.Core.Domain.Role.Owner)
+                {
+                <a class="@Active("ETrack")" asp-controller="ETrack" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg></span>تتبّع الحافلات</a>
+}
+@* عيب ١ يناير: هذه البنود كانت محشورة داخل شرط «المالك وحده»، فالمدير والمشرف لا يريان
+   «الحجوزات الإلكترونية» مع أن قرار المالك ٣١ ديسمبر ينص أنهما يؤكدانها. أُخرجت من الشرط. *@
+@if (role is Role.Owner or Role.Manager or Role.Supervisor)
+{
+    <a class="nav-link" asp-controller="OnlineBookings" asp-action="Index"><span class="ico">🌐</span><span>الحجوزات الإلكترونية</span></a>
+}
+@* أمر المالك ١ يناير ٢٠٢٧: شاشة «بانتظار تأكيد الدفع» لتحويلات العملاء عبر رابط الدفع. *@
+@if (role is Role.Owner or Role.Manager or Role.Accountant or Role.BookingClerk)
+{
+    <a class="nav-link" asp-controller="Payments" asp-action="Pending"><span class="ico">💳</span><span>بانتظار تأكيد الدفع</span></a>
+    <a class="nav-link" asp-controller="Payments" asp-action="Links"><span class="ico">💳</span><span>روابط الدفع</span></a>
+}
+@* أمر المالك ١ يناير: «تصفير الحركات» — للمالك وحده، والحجب في الخادم لا في الشاشة. *@
+@if (role == Role.Owner)
+{
+    <a class="nav-link" asp-controller="Reset" asp-action="Index"><span class="ico">🧹</span><span>تصفير الحركات</span></a>
+}
+@* أمر المالك ٣١ ديسمبر ٢٠٢٦ («أين محفظة راكب؟»): كانت الشاشتان تعملان لكن لا بند لهما في القائمة،
+   فيصل إليهما المالك بالمسار المباشر أو من داخل شاشات العملاء فقط. أُضيف البندان هنا بشكل ظاهر. *@
+@if (role is Role.Owner or Role.Manager or Role.Accountant)
+{
+    <a class="@Active("Wallet")" asp-controller="Wallet" asp-action="Index"><span class="ico">💳</span><span>محفظة الراكب</span></a>
+    <a class="@Active("Loyalty")" asp-controller="Loyalty" asp-action="Index"><span class="ico">⭐</span><span>نقاط الركاب</span></a>
+}
+@* قرار المالك ٣١ ديسمبر: الكاميرات للمالك والمديرين فقط — البند لا يظهر لغيرهما. *@
+@if (CodeBus.Core.Services.PermissionService.Can(role, User.ToPermOverrides(), Capability.ViewCameras))
+{
+    <a class="nav-link" asp-controller="Cameras" asp-action="Index"><span class="ico">📹</span><span>الكاميرات</span></a>
+}
+                <a class="@Active("Chat")" asp-controller="Chat" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-6.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8z"/><path d="M9 11h8M9 14.5h5"/></svg></span>الدردشة العامة <span id="chBadge" style="display:none;background:#dc2626;color:#fff;border-radius:10px;font-size:11px;padding:0 6px;margin-inline-start:4px"></span></a>
+                <a class="@Active("OfficeChat")" asp-controller="OfficeChat" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V6.5L12 3l8 3.5V21"/><path d="M9 21v-4h6v4M8 9h1.5M14.5 9H16M8 12.5h1.5M14.5 12.5H16"/></svg></span>المكاتب والتواصل</a>
+                <a class="@Active("Treasury")" asp-controller="Treasury" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/></svg></span>المال والخزينة</a>
+                <a class="@Active("Users")" asp-controller="Users" asp-action="Staff"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/><path d="M18.5 6.5h3M20 5v3"/></svg></span>حسابات الموظفين</a>
+                <a class="@Active("Employees")" asp-controller="Employees" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.3 2.5-5.5 5.5-5.5S14.5 16.7 14.5 20"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.6c2.6.3 4.5 2.3 4.5 5.4"/></svg></span>الموظفون والرواتب</a>
+                <a class="@Active("ReportsCenter")" asp-controller="ReportsCenter" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12.5 16V8M17 16v-6"/></svg></span>التقارير</a>
+                <a class="@Active("Settings")" asp-controller="Settings" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></svg></span>الإدارة والإعدادات</a>
+                @* أمر المالك ٣١ ديسمبر: «تغيير كلمة مرور المالك» لا يظهر إلا للمالك، ومحجوب في الخادم لغيره. *@
+                @if (role == CodeBus.Core.Domain.Role.Owner)
+                {
+                    <a class="@Active("Account")" asp-controller="Account" asp-action="OwnerPassword"><span class="ico">🔐</span>تغيير كلمة مرور المالك</a>
+                }
+                <a class="@Active("Verify")" asp-controller="Verify" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 3.5a7 7 0 1 0 4.2 12.6L21 22.5"/><path d="M7.5 10.5l2.2 2.2 4-4.4"/></svg></span>تحقّق من مستند</a>
+                @if (!User.HasClaim(c => c.Type == "trainer_token"))
+                {
+    <a class="@Active("Alerts")" asp-controller="Alerts" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></span>تنبيهات المالك <span id="alBadge" style="display:none;background:#dc2626;color:#fff;border-radius:10px;font-size:11px;padding:0 6px;margin-inline-start:4px"></span></a>
+                }
+                <a class="@Active("MyDay")" asp-controller="MyDay" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M8 14h3M8 17.5h6"/></svg></span>يوميّتي</a>
+                <a class="@Active("DayLock")" asp-controller="DayLock" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>قفل اليوم</a>
+                @* أمر المالك ٢٩ ديسمبر (298506140): لوحة الأعمال وخريطة البرنامج والإعلان الإداري أسفل القائمة — ترتيب فقط، لا حذف ولا صلاحية تغيّرت. *@
+                @if (User.IsInRole("Owner") || User.IsInRole("Manager"))
+                {
+                    <a class="@(string.Equals(controller, "Board", StringComparison.OrdinalIgnoreCase) ? "nav-link active" : "nav-link")" asp-controller="Board" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 9v11"/></svg></span>لوحة الأعمال</a>
+                }
+                @if (User.IsInRole("Owner") || User.IsInRole("Manager"))
+                {
+                    <a class="@(string.Equals(controller, "Map", StringComparison.OrdinalIgnoreCase) ? "nav-link active" : "nav-link")" asp-controller="Map" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></span>خريطة البرنامج</a>
+                }
+                @if (User.IsInRole("Owner") || User.IsInRole("Manager"))
+                {
+                    <a class="@(string.Equals(controller, "Announcements", StringComparison.OrdinalIgnoreCase) ? "nav-link active" : "nav-link")" asp-controller="Announcements" asp-action="Index"><span class="ico" style="font-size:15px;line-height:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l4 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 8a5 5 0 0 1 0 8"/></svg></span>الإعلان الإداري</a>
+                }
+
+        </nav>
+<script>
+(function(){
+(function(){
+  function loadChat(){ fetch('/Chat/Unread',{headers:{'X-Requested-With':'XMLHttpRequest'}}).then(function(r){return r.ok?r.json():null;}).then(function(d){
+    var b=document.getElementById('chBadge'); if(!b) return;
+    if(d && d.unread>0){ b.textContent=d.unread; b.style.display='inline-block'; } else { b.style.display='none'; }
+  }).catch(function(){}); }
+  loadChat(); setInterval(loadChat, 10000);
+})();
+  function load(){ fetch('/OfficeChat/UnreadJson',{headers:{'X-Requested-With':'XMLHttpRequest'}}).then(function(r){return r.json();}).then(function(d){
+    var b=document.getElementById('ocBadge'); if(!b) return;
+    if(d && d.count>0){ b.textContent=d.count; b.style.display='inline-block'; } else { b.style.display='none'; }
+  }).catch(function(){}); }
+  load(); setInterval(load, 60000);
+})();
+(function(){
+  function loadAlerts(){ fetch('/Alerts/UnreadJson',{headers:{'X-Requested-With':'XMLHttpRequest'}}).then(function(r){return r.ok?r.json():null;}).then(function(d){
+    var b=document.getElementById('alBadge'); if(!b) return;
+    if(d && d.count>0){ b.textContent=d.count; b.style.display='inline-block'; } else { b.style.display='none'; }
+  }).catch(function(){}); }
+  loadAlerts(); setInterval(loadAlerts, 60000);
+})();
+</script>
+<script>
+(function () {
+        if (window.self !== window.top) { document.body.classList.add('in-tab'); return; }
+    })();
+</script>
+
+        <button type="button" class="theme-toggle" id="themeToggle" onclick="cbToggleTheme()" aria-label="تبديل الوضع الليلي والنهاري">
+            <span id="themeIcon" class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></span><span id="themeLabel">الوضع الليلي</span>
+        </button>
+        <div class="sidebar-exit" style="padding:10px 14px 4px">
+            <form asp-controller="Account" asp-action="Logout" method="post" style="margin:0">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-ghost btn-sm" style="width:100%">خروج</button>
+            </form>
+        </div>
+
+        <div class="sidebar-foot">
+            نسخة الويب · إصدار ٨<br />
+            قاعدة البيانات: @(new Func<string>(() => {
+                var prov = Context.RequestServices.GetService<IConfiguration>()?["Database:Provider"] ?? "Sqlite";
+                return prov.Contains("SqlServer", StringComparison.OrdinalIgnoreCase) ? "سكول سيرفر"
+                     : prov.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) ? "سكولايت"
+                     : prov;
+            })())
+            <div id="sideBuild" style="margin-top:6px;font-weight:700;color:#0b1f3a">@CodeBus.Web.BuildInfo.Label</div>
+        </div>
+    </aside>
+
+    <div class="main">
+        @if (cbAnn is not null)
+        {
+            <div id="cbAnnBar" data-id="@cbAnn.Id" style="background:linear-gradient(90deg,#0f2a4a,#1c5a9e);color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a1 1 0 0 0 1 1h2l4 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 8a5 5 0 0 1 0 8"/></svg>
+                <div style="flex:1;min-width:200px">
+                    <div style="font-weight:800">@cbAnn.Title</div>
+                    <div style="font-size:13px;line-height:1.6;opacity:.95">@cbAnn.Body</div>
+                    <div style="font-size:11.5px;opacity:.8;margin-top:3px">@cbAnn.AuthorName · @Fmt.DateTime12(cbAnn.CreatedAtUtc)</div>
+                </div>
+            </div>
+            
+        }
+        <header class="topbar">
+            <button type="button" class="nav-toggle" id="navToggle" aria-label="فتح القائمة" aria-expanded="false" aria-controls="sideNav">
+                <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="nav-toggle-txt">القائمة</span>
+            </button>
+            <div class="user-box">
+                <span class="pill-online" id="netPill" data-state="checking" hidden>● متصل</span>
+                @* زر «أحتاج مساعدة» (أمر المالك ٢٨ ديسمبر): ضغطة واحدة بلا كتابة شرح — يصل المدير اسم الموظف ومكتبه والشاشة والساعة. *@
+                <form method="post" asp-controller="Support" asp-action="QuickHelp" id="helpForm" style="display:inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="screen" id="helpScreen" value="" />
+                    <input type="hidden" name="returnUrl" id="helpReturn" value="" />
+                    <button type="submit" class="btn btn-ghost btn-sm" title="أحتاج مساعدة — يُبلَّغ المدير باسمك والشاشة التي أنت فيها">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px"><circle cx="12" cy="12" r="9" /><path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.3-2.8 4" /><circle cx="12" cy="17.2" r="0.9" fill="currentColor" stroke="none" /></svg>
+                        أحتاج مساعدة
+                    </button>
+                </form>
+            </div>
+        </header>
+
+        <div class="cbtabs no-print" id="cbTabs" role="tablist" aria-label="تبويبات الشاشات">
+    <div class="cbtabs-strip" id="cbTabStrip"></div>
+    <div class="cbtabs-menu" id="cbTabMenu" hidden="">
+        <button type="button" data-act="close">إغلاق</button>
+        <button type="button" data-act="others">إغلاق الآخرين</button>
+        <button type="button" data-act="all">إغلاق الكل</button>
+    </div>
+</div>
+<style>
+    .cbtabs { display: flex; align-items: center; gap: 8px; background: #eef2f7; border-bottom: 1px solid #d7dee8;
+        padding: 6px 10px; position: sticky; top: 0; z-index: 40; min-height: 46px; direction: rtl;
+        /* أمر المالك ٣٠ ديسمبر: الشريط لا يمدّ الصفحة أبدًا مهما كثرت التبويبات — يتمدّد داخليًا فقط. */
+        max-width: 100%; width: 100%; box-sizing: border-box; overflow: hidden; overflow: clip; }
+    /* أمر المالك ٣٠ ديسمبر: [hidden] يجب أن يغلب أي display، والشريط لا يظهر داخل إطار تبويب. */
+    #offlineBanner[hidden], #netQueueCount[hidden], #staleBar[hidden] { display: none !important; }
+    body.in-tab #offlineBanner, body.in-tab #staleBar { display: none !important; }
+    /* أمر المالك ٣٠ ديسمبر: السحب الأفقي يبقى داخل الشريط ولا ينتقل إلى الصفحة إطلاقًا. */
+    .cbtabs { overscroll-behavior: none; }
+    .cbtabs-strip { display: flex; flex: 1 1 auto; min-width: 0; gap: 6px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: thin; overscroll-behavior-x: contain; overscroll-behavior-y: none; touch-action: pan-x;
+        scroll-behavior: smooth; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; padding: 2px 0 4px; direction: rtl; }
+    .cbtabs-strip::-webkit-scrollbar { height: 6px; }
+    .cbtab { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; white-space: nowrap; scroll-snap-align: center;
+        background: #fff; border: 1px solid #d7dee8; border-radius: 10px; padding: 7px 10px; font-size: 13px; font-weight: 700;
+        color: #3b4a60; cursor: pointer; max-width: 220px; }
+    .cbtab .ico { font-size: 14px; line-height: 1; }
+    .cbtab .t { overflow: hidden; text-overflow: ellipsis; }
+    .cbtab.active { background: #0f2a4a; color: #fff; border-color: #0f2a4a; box-shadow: 0 2px 6px rgba(15,42,74,.25); }
+    .cbtab .x { border: none; background: transparent; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; opacity: .8; padding: 0 4px; min-width: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+    .cbtab .x:hover { opacity: 1; }
+    /* أمر المالك ٣٠ ديسمبر: شريط التبويبات على الموبايل — مساحة أوسع للنص، حشو أقل، بلا ازدحام. */
+    @@media (max-width: 640px) {
+        .cbtabs { padding: 4px 6px; gap: 6px; min-height: 44px; }
+        .cbtabs-strip { gap: 5px; padding: 2px 0 3px; }
+        .cbtab { padding: 6px 8px; font-size: 12.5px; gap: 4px; max-width: 62vw; }
+        .cbtab .ico { font-size: 12px; }
+        .cbtab .x { font-size: 16px; min-width: 24px; min-height: 24px; padding: 0 2px; }
+    }
+    .cbtabs-menu { position: fixed; background: #fff; border: 1px solid #d7dee8; border-radius: 10px; box-shadow: 0 8px 20px rgba(15,42,74,.15); padding: 4px; z-index: 90; display: flex; flex-direction: column; min-width: 150px; }
+    .cbtabs-menu button { background: transparent; border: none; text-align: right; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; color: #1f2b3d; }
+    .cbtabs-menu[hidden] { display: none !important; }
+    .cbtabs-menu button:hover { background: #eef2f8; }
+    .tab-frames { flex: 1 1 auto; display: flex; min-height: 0; }
+    .tab-frames iframe { flex: 1; width: 100%; border: none; min-height: calc(100vh - 110px); background: #f6f8fb; }
+    .tab-frames iframe[hidden] { display: none; }
+    /* داخل الإطار: لا شريط جانبي ولا هيدر — الشاشة وحدها */
+    body.in-tab .sidebar, body.in-tab .topbar, body.in-tab .buildstamp, body.in-tab .nav-overlay { display: none !important; }
+    body.in-tab .shell { display: block !important; }
+    body.in-tab .main { margin: 0 !important; padding: 0 !important; }
+    body.in-tab .content { padding: 10px !important; }
+    body.in-tab .cbtabs { display: none !important; }
+</style>
+
+
+        <partial name="_Tabs" />
+
+        <div id="offlineBanner" class="net-banner" role="alert" hidden><span>لا يوجد اتصال بالشبكة — يمكنك الحجز على مقاعد مكتبك، وستُزامن تلقائيًا عند عودة الشبكة</span><span id="netQueueCount" class="net-count" hidden>تذاكر لم تُزامن بعد: 0</span></div>
+        <div id="staleBar" class="net-stale" hidden>بيانات محفوظة — قد لا تكون محدّثة</div>
+        <main class="content">
+            @{
+                var sectionNav = CodeBus.Web.Infrastructure.SectionTabs.For(controller, (string?)ViewContext.RouteData.Values["action"]);
+                var sectionTabList = CodeBus.Web.Infrastructure.SectionTabs.TabsFor(controller, (string?)ViewContext.RouteData.Values["action"]);
+            }
+            @if (sectionNav is not null && sectionTabList.Count > 1)
+            {
+                <div class="bigtabs" data-section="@sectionNav.Key" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
+                    @foreach (var tab in sectionTabList)
+                    {
+                        var isOn = string.Equals(controller, tab.Controller, StringComparison.OrdinalIgnoreCase)
+                                   && string.Equals((string?)ViewContext.RouteData.Values["action"], tab.Action, StringComparison.OrdinalIgnoreCase);
+                        <a class="@(isOn ? "on" : "")" asp-controller="@tab.Controller" asp-action="@tab.Action">@tab.Label</a>
+                    }
+                </div>
+            }
+            @if (TempData["Success"] is string success)
+            {
+                <div class="alert alert-ok" data-tone="ok"><span class="tone-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span> @success</div>
+            }
+            @if (TempData["Error"] is string error)
+            {
+                <div class="alert alert-err" data-tone="err"><span class="tone-badge" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M6.5 6.5l11 11"/></svg></span> @error</div>
+            }
+            @if (TempData["Info"] is string info)
+            {
+                <div class="alert alert-info">@info</div>
+            }
+            @RenderBody()
+        </main>
+        <div class="tab-frames" id="tabFrames"></div>
+    </div>
+</div>
+<div class="buildstamp no-print" style="text-align:center;font-size:11px;color:#8a93a3;padding:10px 0 16px">
+    @CodeBus.Web.BuildInfo.Label
+</div>
+<script>
+// فتح وإغلاق النوافذ: كانت مطلوبة في شاشات (المخزون، الأسطول، الاشتراكات، فواتير المشتريات، الموردون، العملاء)
+// وغير معرَّفة في أي ملف، فكانت أزرارها ميتة. تعريف واحد هنا يخدمها كلها.
+window.openBox = function (id) {
+    var b = document.getElementById(id); if (!b) return;
+    b.hidden = false;
+    if (b.classList.contains('box')) b.classList.add('modal');
+    b.classList.add('show');
+    var f = b.querySelector('input:not([type=hidden]),select,textarea');
+    if (f) setTimeout(function () { try { f.focus(); } catch (e) { } }, 120);
+};
+window.closeBox = function (id) {
+    var b = document.getElementById(id); if (!b) return;
+    b.classList.remove('show');
+    if (b.classList.contains('box')) { b.hidden = true; b.classList.remove('modal'); }
+};
+document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('.modal.show').forEach(function (m) { m.classList.remove('show'); });
+    document.querySelectorAll('.box:not([hidden])').forEach(function (m) { m.hidden = true; });
+});
+document.addEventListener('click', function (e) {
+    if (!e.target.classList || !e.target.classList.contains('modal')) return;
+    e.target.classList.remove('show');
+});
+</script>
+<script src="~/js/site.js" asp-append-version="true"></script>
+
+<script src="~/js/signalr.min.js"></script>
+<script>
+// التحديث الفوري (طلب المالك: «قاعدة البيانات تسمع في نفس الثانية»):
+// بثّ SignalR من السيرفر بعد كل كتابة (أقل من نصف ثانية)، والاستقصاء كل ثانيتين احتياطًا إن انقطع البثّ.
+(function () {
+    var lastRev = null;
+    var busy = false;
+    function refreshBoxes() {
+        if (busy) return;
+        var boxes = document.querySelectorAll('[data-live-refresh]');
+        if (!boxes.length) return;
+        busy = true;
+        fetch(location.href, { headers: { 'X-Live': '1' }, credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.text() : null; })
+            .then(function (html) {
+                if (!html) return;
+                var doc = new DOMParser().parseFromString(html, 'text/html');
+                boxes.forEach(function (box) {
+                    var key = box.getAttribute('data-live-refresh');
+                    var fresh = doc.querySelector('[data-live-refresh="' + key + '"]');
+                    if (fresh) box.innerHTML = fresh.innerHTML;
+                });
+                var st = document.getElementById('liveStamp');
+                if (st) st.textContent = 'حُدِّث ' + new Date().toLocaleTimeString('en-GB');
+            })
+            .catch(function () { })
+            .then(function () { busy = false; });
+    }
+    window.__liveChanged = function (rev, hint) {
+        if (lastRev !== null && rev === lastRev) return;
+        lastRev = rev;
+        refreshBoxes();
+        document.dispatchEvent(new CustomEvent('live-changed', { detail: { rev: rev, hint: hint || '' } }));
+    };
+    function pollOnce() {
+        fetch('/Sync/Revision', { headers: { 'X-Requested-With': 'fetch' }, credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) { if (!d) return; if (lastRev === null) { lastRev = d.rev; return; } if (d.rev !== lastRev) window.__liveChanged(d.rev); })
+            .catch(function () { });
+    }
+    // الاستقصاء يعمل كل ثانية من أول لحظة، ولا يتوقف إلا بعد أن يتصل البثّ فعليًا،
+    // ويعود إذا انقطع الاتصال — فلا تتأخر الشاشة في الدقيقة الأولى بعد النشر.
+    var pollTimer = null;
+    function startPoll() { if (pollTimer === null) pollTimer = setInterval(pollOnce, 1000); }
+    function stopPoll() { if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; } }
+    window.__liveMode = 'poll';
+    if (window.signalR) {
+        var conn = new signalR.HubConnectionBuilder()
+            .withUrl('/hubs/sync')
+            .withAutomaticReconnect()
+            .configureLogging(signalR.LogLevel.None)
+            .build();
+        conn.on('changed', function (rev, hint) { window.__liveChanged(rev, hint); });
+        conn.onreconnected(function () { window.__liveMode = 'stream'; stopPoll(); });
+        conn.onclose(function () { window.__liveMode = 'poll'; startPoll(); });
+        conn.start().then(function () {
+            window.__liveMode = 'stream';
+            stopPoll();
+            pollOnce();
+        }).catch(function () { window.__liveMode = 'poll'; startPoll(); });
+    }
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') pollOnce();
+    });
+    startPoll();
+    pollOnce();
+})();
+</script>
+
+@await RenderSectionAsync("Scripts", required: false)
+<script src="~/js/chrome.js" asp-append-version="true"></script>
+<script src="~/js/tabs.js" asp-append-version="true"></script>
+<script>
+// ═══ توحيد صيغة التاريخ (طلب المالك ٢٥ ديسمبر): كل حقول التاريخ تُعرض يوم/شهر/سنة بلا استثناء.
+// المتصفح يعرض صيغته المحلية (شهر/يوم/سنة) ولا تُغيّرها سمة lang، فنُظهر نصًا منسّقًا فوق الحقل
+// ونُخفي الحقل الأصلي بصريًا فقط: الإدخال والتحقق والإرسال تبقى كما هي، والقيمة تُرسل yyyy-MM-dd.
+(function () {
+  var CSS = '.cb-date-wrap{position:relative;display:inline-block;vertical-align:middle}' +
+            '.cb-date-fmt{display:inline-block;direction:ltr;unicode-bidi:isolate;min-width:110px;padding:6px 10px;' +
+            'border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer;font-variant-numeric:tabular-nums}' +
+            '.cb-date-fmt:empty:before{content:"يوم/شهر/سنة";color:#94a3b8}' +
+            '.cb-date-native{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;pointer-events:none}' +
+            '.cb-date-wrap{cursor:pointer}';
+  var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+
+  function fmt(v) {
+    if (!v) return '';
+    var p = v.split('-');
+    return p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : v;
+  }
+
+  function enhance(inp) {
+    if (inp.dataset.cbDate) return;
+    inp.dataset.cbDate = '1';
+    var wrap = document.createElement('span'); wrap.className = 'cb-date-wrap';
+    var shown = document.createElement('span'); shown.className = 'cb-date-fmt';
+    shown.textContent = fmt(inp.value);
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(shown);
+    inp.classList.add('cb-date-native');
+    wrap.appendChild(inp);
+    // النقر على أي مكان في الصندوق يفتح التقويم. الحقل الأصلي شفاف ومُعطَّل استقبال النقر
+    // (pointer-events:none) فلا يبتلع النقرة ولا يفتح شيئًا، ويبقى قابلًا للتركيز من الكيبورد.
+    // مُستمع واحد فقط: استماعان كانا يستدعيان showPicker مرتين فيفتح التقويم ويُغلق.
+    function openPicker(ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      try { inp.focus(); } catch (e) { }
+      try { inp.showPicker(); } catch (e) { try { inp.click(); } catch (e2) { } }
+    }
+    wrap.setAttribute('role', 'button');
+    wrap.setAttribute('tabindex', '-1');
+    wrap.title = 'اضغط لاختيار التاريخ';
+    wrap.addEventListener('click', openPicker);
+    inp.addEventListener('change', function () { shown.textContent = fmt(inp.value); });
+    inp.addEventListener('input', function () { shown.textContent = fmt(inp.value); });
+    // القيمة تُكتب أحيانًا من الكود (فتح نافذة تعديل) فلا يصل حدث change — نراقب سمة value ونحدّث العرض.
+    new MutationObserver(function () { shown.textContent = fmt(inp.value); })
+      .observe(inp, { attributes: true, attributeFilter: ['value'] });
+    // ودالة عامة تناديها الشاشات بعد تعبئة النموذج.
+    window.cbDateRefresh = function (el) {
+      var i = el || inp;
+      var f = i.parentNode && i.parentNode.querySelector('.cb-date-fmt');
+      if (f) f.textContent = fmt(i.value);
+    };
+  }
+
+  function scan(root) {
+    (root || document).querySelectorAll('input[type="date"]').forEach(enhance);
+  }
+
+  document.addEventListener('DOMContentLoaded', function () { scan(document); });
+  // الجداول والنماذج التي تُضاف بعد التحميل.
+  new MutationObserver(function (muts) {
+    muts.forEach(function (m) {
+      m.addedNodes && m.addedNodes.forEach(function (n) {
+        if (n.nodeType === 1) { if (n.matches && n.matches('input[type="date"]')) enhance(n); scan(n); }
+      });
+    });
+  }).observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
+<script>
+function cbApplyTheme(dark) {
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        try { localStorage.setItem('codebus-theme', dark ? 'dark' : 'light'); } catch (e) { }
+        var i = document.getElementById('themeIcon'), l = document.getElementById('themeLabel');
+        if (i) i.innerHTML = dark ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
+        if (l) l.textContent = dark ? 'الوضع النهاري' : 'الوضع الليلي';
+    }
+    function cbToggleTheme() {
+        cbApplyTheme(document.documentElement.getAttribute('data-theme') !== 'dark');
+    }
+    (function () {
+        var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        var i = document.getElementById('themeIcon'), l = document.getElementById('themeLabel');
+        if (i) i.innerHTML = dark ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>';
+        if (l) l.textContent = dark ? 'الوضع النهاري' : 'الوضع الليلي';
+    })();
+</script>
+<script>
+// أمر المالك ٢٨ ديسمبر: تأكيد واضح عند نجاح التذكرة أو فشلها — شارة ملوّنة وصوت مختلف لكل حالة،
+// حتى لا يشك الموظف وهو أمام العميل. الصوت قصير ولا يعمل إن كان الجهاز صامتًا.
+(function () {
+    var f = document.getElementById('helpForm');
+    if (f) f.addEventListener('submit', function () {
+        var sc = document.getElementById('helpScreen'), rt = document.getElementById('helpReturn');
+        if (sc) sc.value = (document.querySelector('h1') ? document.querySelector('h1').innerText.trim() : '') + ' — ' + location.pathname;
+        if (rt) rt.value = location.pathname + location.search;
+    });
+    var banner = document.querySelector('.alert-ok[data-tone=ok], .alert-err[data-tone=err]');
+    if (!banner) return;
+    var ok = banner.getAttribute('data-tone') === 'ok';
+    banner.setAttribute('role', ok ? 'status' : 'alert');
+    try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        var ctx = new Ctx();
+        var notes = ok ? [[880, 0], [1320, 0.12]] : [[320, 0], [200, 0.16]];
+        notes.forEach(function (n) {
+            var o = ctx.createOscillator(), g = ctx.createGain();
+            o.type = ok ? 'sine' : 'square';
+            o.frequency.value = n[0];
+            g.gain.value = 0.05;
+            o.connect(g); g.connect(ctx.destination);
+            var t0 = ctx.currentTime + n[1];
+            o.start(t0); o.stop(t0 + (ok ? 0.1 : 0.16));
+        });
+        setTimeout(function () { try { ctx.close(); } catch (e) { } }, 700);
+    } catch (e) { }
+})();
+</script>
+<script>
+(function () {
+  var box = document.getElementById('navSearch');
+  var nav = document.getElementById('mainNav');
+  if (!box || !nav) return;
+
+  // الترشيح يمر على أبناء القائمة كلهم: العناوين (nav-group) والروابط، لا الأبناء المباشرين وحدهم،
+  // فيعمل مع الروابط الداخلية تحت العناوين. العنوان يظهر فقط إن ظهر رابط من روابطه.
+  function apply() {
+    var q = (box.value || '').trim();
+    var group = null, groupHasMatch = false;
+    function closeGroup() { if (group) group.style.display = groupHasMatch ? '' : 'none'; }
+    Array.prototype.forEach.call(nav.children, function (el) {
+      if (el.classList.contains('nav-group')) {
+        closeGroup();
+        group = el; groupHasMatch = false;
+        if (!q) el.style.display = '';
+        return;
+      }
+      if (el.tagName !== 'A') { return; }
+      var text = (el.textContent || '').trim();
+      var ok = !q || text.indexOf(q) >= 0;
+      el.style.display = ok ? '' : 'none';
+      if (ok && q) groupHasMatch = true;
+    });
+    closeGroup();
+  }
+
+  box.addEventListener('input', apply);
+  box.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') { box.value = ''; apply(); }
+    if (ev.key === 'Enter') {
+      var first = null;
+      Array.prototype.forEach.call(nav.querySelectorAll('a'), function (a) {
+        if (!first && a.style.display !== 'none') first = a;
+      });
+      if (first && first.href) { box.value = ''; apply(); window.location.href = first.href; }
+    }
+  });
+})();
+</script>
+
+
+
+
+<script>
+// أمر المالك ١ يناير: تطبيع رقم الهاتف قبل أي رابط واتساب (0→20، 00→حذف، بلا رمز→20).
+window.waNum = function (p) {
+    var d = (p || '').replace(/\D/g, '');
+    if (d.indexOf('00') === 0) d = d.slice(2);
+    if (d.indexOf('20') === 0) { } else if (d.charAt(0) === '0') { d = '20' + d.slice(1); }
+    else if (d.length <= 10) { d = '20' + d; } else { return ''; }
+    return (d.length === 12 && d.indexOf('20') === 0 && d.charAt(2) === '1') ? d : '';
+};
+</script>
+</body>
+</html>
+
+

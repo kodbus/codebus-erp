@@ -1,0 +1,482 @@
+@model FleetViewModel
+@{
+    ViewData["Title"] = "الأسطول";
+    var tab = Model.Tab;
+    var today = DateTime.UtcNow.Date;
+}
+<button type="button" class="side-toggle no-print" title="القائمة" aria-label="القائمة"
+        onclick="document.body.classList.toggle('side-open')">☰</button>
+@if (Model.Alerts.Count == 0)
+{
+    <div class="card" style="border:2px solid #16a34a;background:#f0fdf4;margin-bottom:10px">
+        <b class="pos">لا تنبيهات صيانة أو مستندات الآن</b>
+        <div class="sub">كل الصيانات في موعدها، ولا رخصة أو مستند قريب من الانتهاء.</div>
+    </div>
+}
+else
+{
+    var late = Model.Alerts.Count(a => a.Late);
+    <div class="card" style="border:2px solid @(late > 0 ? "#dc2626" : "#f59e0b");background:@(late > 0 ? "#fef2f2" : "#fffbeb");margin-bottom:10px">
+        <div class="row" style="justify-content:space-between">
+            <b>@(late > 0 ? "🔴 تنبيهات عاجلة" : "🟡 تنبيهات قريبة")</b>
+            <span class="sub">@Model.Alerts.Count بند@(late > 0 ? " · " + late + " متأخر" : "")</span>
+        </div>
+        <div class="tw" style="margin-top:6px">
+            <table>
+                <tr><th>النوع</th><th>الحافلة/السجل</th><th>البند</th><th>الحالة</th><th>التاريخ</th></tr>
+                @foreach (var a in Model.Alerts.Take(40))
+                {
+                    <tr style="background:@(a.Late ? "#fef2f2" : "#fffbeb")">
+                        <td style="color:@(a.Late ? "#b91c1c" : "#b45309");font-weight:700">@a.Kind</td>
+                        <td>@a.Bus</td>
+                        <td>@a.Item</td>
+                        <td style="color:@(a.Late ? "#b91c1c" : "#b45309");font-weight:800">@a.StateText</td>
+                        <td dir="ltr">@a.DueText</td>
+                    </tr>
+                }
+            </table>
+        </div>
+    </div>
+}
+<div class="ptop">
+    <div>
+        <h1>🚌 الأسطول</h1>
+        <div class="sub">الحافلات والصيانة واستهلاك الوقود</div>
+    </div>
+    <div class="row">
+        @if (Model.CanManage)
+        {
+            if (tab == "buses")
+            {
+                <button type="button" class="btn or" onclick="openBox('busBox')">＋ حافلة</button>
+            }
+            @* البند ١٨: لوحة الأسطول — نظرة واحدة على المركبات والرخص والتأمين *@
+        @if (tab == "buses")
+        {
+            <div class="card" style="margin-bottom:12px">
+                <div class="card-head"><div>
+                    <h3 class="card-title">🚌 لوحة الأسطول</h3>
+                    <div class="card-sub">نظرة واحدة: المركبات، المستندات والرخص والتأمين، الصيانة، المخزون، وطلبات التجديد.</div>
+                </div></div>
+                <div class="row" style="gap:10px;flex-wrap:wrap">
+                    <div class="kpi"><span>الحافلات (نشطة / كلها)</span><b>@Fmt.Int(Model.BusesActive) / @Fmt.Int(Model.Buses.Count)</b></div>
+                    <div class="kpi"><span>تنبيهات متأخرة</span><b style="color:@(Model.AlertsLate > 0 ? "#b42318" : "#0f7a3d")">@Fmt.Int(Model.AlertsLate)</b></div>
+                    <div class="kpi"><span>مستندات ورخص وتأمين</span><b>@Fmt.Int(Model.DocAlerts)</b></div>
+                    <div class="kpi"><span>صيانة مستحقة</span><b>@Fmt.Int(Model.MaintAlerts)</b></div>
+                    <div class="kpi"><span>قطع غيار تحت الحد</span><b>@Fmt.Int(Model.PartsAlerts)</b></div>
+                    <div class="kpi"><span>طلبات تجديد مفتوحة</span><b>@Fmt.Int(Model.RenewalsOpen)</b></div>
+                </div>
+                <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+                    <a class="btn sm gray" asp-action="Documents">مستندات الأسطول</a>
+                    <a class="btn sm gray" asp-action="Maintenance">الصيانة وتذاكرها</a>
+                    <a class="btn sm gray" asp-action="Tracking">حالة الربط</a>
+                    <a class="btn sm" asp-action="Preventive">🛠️ الصيانة الوقائية</a>
+                    <a class="btn sm" asp-action="Tires">🛞 الإطارات</a>
+                    <a class="btn sm gray" asp-controller="Parts" asp-action="Index">المخزون وقطع الغيار</a>
+                </div>
+            </div>
+        }
+
+            else
+            {
+                <button type="button" class="btn or" onclick="openBox('fuelBox')">＋ تعبئة وقود</button>
+            }
+        }
+    </div>
+</div>
+
+<div class="row" style="margin-bottom:10px">
+    <a class="btn sm @(tab == "buses" ? "" : "gray")" asp-action="Index" asp-route-tab="buses">الحافلات</a>
+    <a class="btn sm @(tab == "fuel" ? "" : "gray")" asp-action="Index" asp-route-tab="fuel">الوقود</a>
+</div>
+
+<div class="card">
+    <div class="tw">
+        @if (tab == "buses")
+        {
+            if (Model.Buses.Count == 0)
+            {
+                <p class="sub">لا توجد حافلات.</p>
+            }
+            else
+            {
+                <div class="table-wrap" style="max-width:100%;overflow-x:auto">
+                <table class="fleet-t">
+                    <thead>
+                        <tr>
+                            <th>اللوحة</th><th>مركز التكلفة</th><th>رقم التتبع</th><th>الطراز</th><th>المقاعد</th><th>الرخصة</th><th>التأمين</th>
+                            <th>المتبقي</th><th>تكلفة الصيانة</th><th>الوقود</th><th>الحالة</th>
+                            @if ((Model.CanManage || Model.CanManageMaint)) { <th></th> }
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var bus in Model.Buses)
+                    {
+                        var dates = new[] { bus.LicenceExpiry, bus.InsuranceExpiry }.Where(d => d.HasValue).Select(d => d!.Value).ToList();
+                        var nearest = dates.Count > 0 ? dates.Min() : (DateTime?)null;
+                        var left = nearest is null ? (int?)null : (nearest.Value.Date - today).Days;
+                        var leftText = left is null ? "—" : left < 0 ? "منتهية" : Fmt.Int(left.Value) + " يوم";
+                        var leftClass = left is null ? "" : left <= 0 ? "neg" : left <= 30 ? "warn" : "";
+                        <tr>
+                            <td data-l="اللوحة"><b>@bus.Number</b></td>
+                            <td data-l="مركز التكلفة">@(string.IsNullOrWhiteSpace(bus.CostCenter) ? "غير مسجّل" : bus.CostCenter)</td>
+                            <td data-l="رقم التتبع">@if (string.IsNullOrWhiteSpace(bus.TrackingProviderId)) { <span class="tag">غير مسجّل</span> } else { <span class="tag ok">@bus.TrackingProviderId · @bus.TrackingProvider</span> }</td>
+                            <td data-l="الطراز">@(string.IsNullOrWhiteSpace(bus.Model) ? "—" : bus.Model)</td>
+                            <td data-l="المقاعد">@Fmt.Int(bus.SeatCapacity)</td>
+                            <td data-l="الرخصة" class="@(bus.LicenceExpiry is not null && bus.LicenceExpiry.Value.Date <= today.AddDays(30) ? "neg" : "")">@(bus.LicenceExpiry is null ? "—" : Fmt.Date(bus.LicenceExpiry.Value))</td>
+                            <td data-l="التأمين" class="@(bus.InsuranceExpiry is not null && bus.InsuranceExpiry.Value.Date <= today.AddDays(30) ? "neg" : "")">@(bus.InsuranceExpiry is null ? "—" : Fmt.Date(bus.InsuranceExpiry.Value))</td>
+                            <td data-l="المتبقي" class="@leftClass">@leftText</td>
+                            <td data-l="تكلفة الصيانة">@Fmt.Money(Model.MaintenanceCostOf(bus.Id))</td>
+                            <td data-l="الوقود">@Fmt.Money(Model.FuelCostOf(bus.Id))</td>
+                            <td data-l="الحالة">@if (bus.IsActive) { <span class="tag ok">تعمل</span> } else { <span class="tag">موقوفة</span> }</td>
+                            @if ((Model.CanManage || Model.CanManageMaint))
+                            {
+                                <td>
+                                    <button type="button" class="btn sm gray"
+                                            data-id="@bus.Id" data-number="@bus.Number" data-model="@bus.Model"
+                                            data-plate="@bus.PlateNumber" data-cc="@bus.CostCenter" data-track="@bus.TrackingProviderId" data-trackprovider="@bus.TrackingProvider" data-petroapp="@bus.PetroappBusId"
+                                            data-capacity="@bus.SeatCapacity" data-type="@bus.BusType"
+                                            data-lic="@(bus.LicenceExpiry?.ToString("yyyy-MM-dd"))"
+                                            data-ins="@(bus.InsuranceExpiry?.ToString("yyyy-MM-dd"))"
+                                            data-km="@bus.OdometerKm" data-kmlast="@bus.KmLastMaintenance" data-office="@bus.OfficeId"
+                                            onclick="editBus(this)">تعديل</button>
+                                </td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+                </div>
+            }
+        }
+        else
+        {
+            @if (Model.FuelPer100.Count > 0)
+            {
+                <div class="card" style="margin-bottom:12px">
+                    <div class="card-head"><div><h3 class="card-title">⛽ استهلاك الوقود — لتر لكل ١٠٠ كم</h3>
+                        <div class="card-sub">يُحسب من عدّاد الكيلومترات في تعبئات كل حافلة. التنبيه يظهر عندما تتجاوز آخر تعبئة معدل الحافلة بـ ٢٠٪ أو أكثر.</div></div></div>
+                    <table>
+                        <thead><tr><th>الحافلة</th><th>اللترات</th><th>المسافة (كم)</th><th>لتر / ١٠٠ كم</th><th>آخر تعبئة</th><th>الحالة</th></tr></thead>
+                        <tbody>
+                        @foreach (var r in Model.FuelPer100)
+                        {
+                            <tr>
+                                <td><b>@r.Bus</b></td>
+                                <td class="num">@Fmt.Num(r.Litres)</td>
+                                <td class="num">@Fmt.Int(r.Km)</td>
+                                <td class="num"><b>@r.Per100</b></td>
+                                <td class="num">@(r.LastPer100 is null ? "—" : r.LastPer100.Value.ToString("0.0"))</td>
+                                <td>
+                                    @if (r.Alert)
+                                    {
+                                        <span style="background:#fee2e2;color:#b3261e;border-radius:999px;padding:2px 10px;font-weight:800;font-size:12px">تجاوز المعدل</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="background:#dcfce7;color:#166534;border-radius:999px;padding:2px 10px;font-weight:800;font-size:12px">طبيعي</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <p class="sub">لا توجد تعبّئتان على الأقل بعدّاد كيلومترات لحافلة واحدة، فلا يمكن حساب لتر/١٠٠ كم بعد.</p>
+            }
+            if (Model.Fuel.Count == 0)
+            {
+                <p class="sub">لا توجد تعبئات وقود.</p>
+            }
+            else
+            {
+                <table>
+                    <thead><tr><th>التاريخ</th><th>الحافلة</th><th>اللترات</th><th>التكلفة</th><th>سعر اللتر</th><th>العداد</th><th>الرحلة</th>@if (Model.CanManage) { <th></th> }</tr></thead>
+                    <tbody>
+                    @foreach (var f in Model.Fuel)
+                    {
+                        var bus = Model.Buses.FirstOrDefault(b => b.Id == f.BusId);
+                        var trip = f.TripId is null ? null : Model.Trips.FirstOrDefault(t => t.Id == f.TripId);
+                        <tr style="@(f.IsVoided ? "opacity:.55" : "")">
+                            <td data-l="التاريخ">@Fmt.Date(f.Date)@if (f.IsVoided) { <span class="badge red" style="margin-inline-start:6px">ملغاة</span> }</td>
+                            <td data-l="الحافلة">@(bus?.Number ?? "—")</td>
+                            <td data-l="اللترات">@Fmt.Num(f.Litres)</td>
+                            <td data-l="التكلفة">@Fmt.Money(f.Cost)</td>
+                            <td data-l="سعر اللتر">@(f.Litres > 0 ? Fmt.Money(f.PricePerLitre) : "—")</td>
+                            <td data-l="العداد">@(f.OdometerKm is null ? "—" : Fmt.Int(f.OdometerKm.Value))</td>
+                            <td data-l="الرحلة">@(trip is null ? "—" : trip.LineName + " " + Fmt.Date(trip.DepartureAtUtc))</td>
+                            @if (Model.CanManage)
+                            {
+                                <td>
+                                    <button type="button" class="btn sm gray"
+                                            data-id="@f.Id" data-bus="@f.BusId" data-date="@f.Date.ToString("yyyy-MM-dd")"
+                                            data-litres="@f.Litres.ToString("0.##")" data-cost="@f.Cost.ToString("0.##")"
+                                            data-odo="@f.OdometerKm" data-trip="@f.TripId" data-note="@f.Note"
+                                            onclick="editFuel(this)">تعديل</button>
+                                    @if (f.IsVoided)
+                                    {
+                                        <form method="post" asp-action="UnvoidFuel" style="display:inline">
+                                            <input type="hidden" name="id" value="@f.Id" />
+                                            <button type="submit" class="btn sm">إرجاع</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-action="VoidFuel" style="display:inline"
+                                              onsubmit="return askVoid(this,'إبطال التعبئة؟ السجل يبقى محفوظًا ويخرج من المجاميع. اكتب السبب:')">
+                                            <input type="hidden" name="id" value="@f.Id" />
+                                            <input type="hidden" name="reason" />
+                                            <button type="submit" class="btn sm gray">إبطال</button>
+                                        </form>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        }
+    </div>
+</div>
+
+@if (Model.CanManage)
+{
+    var busOptions = Model.Buses;
+    <div class="modal" id="mtypeBox">
+        <div class="mbox" style="background:#fff;max-width:420px;width:100%;padding:16px">
+            <form method="post" asp-action="SaveMaintType">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="index" id="mtIndex" value="-1" />
+                <h3 style="margin:0 0 10px">نوع صيانة</h3>
+                <label>النوع<input name="name" id="mtName" required /></label>
+                <label style="margin-top:8px">كل (يوم)<input name="days" id="mtDays" type="number" min="1" value="30" required /></label>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('mtypeBox')">إلغاء</button>
+                    <button type="submit" class="btn or">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="busBox">
+        <div class="mbox" style="background:#fff;max-width:560px;width:100%;padding:16px">
+            <form method="post" asp-action="SaveBus" onsubmit="return busFormCheck(this)">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="busId" value="0" />
+                <h3 style="margin:0 0 10px">حافلة</h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label>اللوحة<input name="number" id="busNumber" required /></label>
+                    <label>رقم اللوحة المعدنية<input name="plateNumber" id="busPlate" placeholder="مثال: 1234 أ ب" /></label>
+                    <label>مركز التكلفة<input name="costCenter" id="busCostCenter" placeholder="مركز تكلفة الحافلة" /></label>
+                    <label>مزوّد التتبع (GPS)<input name="trackingProvider" id="busTrackProvider" placeholder="اسم مزوّد التتبع" /></label>
+                    <label>رقم جهاز التتبع<input name="trackingProviderId" id="busTrackId" placeholder="فارغ = غير مسجَّل" dir="ltr" style="text-align:left" /></label>
+                    <label>رقم الأتوبيس عند بتروآب (تفويل السولار)<input name="petroappBusId" id="busPetroapp" placeholder="فارغ = غير مسجَّل" dir="ltr" style="text-align:left" /></label>
+                    <label>الطراز<input name="model" id="busModel" /></label>
+                    <label>المقاعد<input name="capacity" id="busCapacity" type="number" min="1" max="80" value="50" required /></label>
+                    <label>النوع
+                        <select name="busType" id="busType">
+                            @foreach (var t in CodeBus.Core.Domain.Bus.Types) { <option value="@t">@t</option> }
+                        </select>
+                    </label>
+                    <label>انتهاء الرخصة<input name="licenceExpiry" id="busLic" type="date" lang="en-GB" />
+                        <span class="small muted" id="busLicStored">—</span></label>
+                    <label>انتهاء التأمين<input name="insuranceExpiry" id="busIns" type="date" lang="en-GB" />
+                        <span class="small muted" id="busInsStored">—</span></label>
+                    <label>عداد الكيلومترات الحالي (كم)<input name="odometerKm" id="busKm" type="number" min="0" /></label>
+                    <label>قراءة العداد عند آخر صيانة (كم)<input name="kmLastMaintenance" id="busKmLast" type="number" min="0" /></label>
+                    <label>المكتب
+                        <select name="officeId">
+                            @foreach (var o in Model.Offices) { <option value="@o.Id">@o.Name</option> }
+                        </select>
+                    </label>
+                </div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('busBox')">إلغاء</button>
+                    <button type="submit" class="btn or">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="docBox">
+        <div class="mbox" style="background:#fff;max-width:620px;width:100%;padding:16px">
+            <form method="post" asp-action="TicketDoc">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ticketId" id="dcTicketId" value="0" />
+                <input type="hidden" name="busId" id="dcBusId" value="0" />
+                <h3 style="margin:0 0 10px">فاتورة صيانة / مصروف آخر — <span id="dcTitle" dir="ltr"></span></h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label>النوع
+                        <select name="kind" id="dcKind">
+                            <option value="invoice">فاتورة صيانة</option>
+                            <option value="expense">مصروف آخر</option>
+                        </select>
+                    </label>
+                    <label>التاريخ<input name="docDate" id="dcDate" type="date" lang="en-GB" value="@today.ToString("yyyy-MM-dd")" /></label>
+                    <label>المبلغ (ج.م)<input name="amount" id="dcAmount" type="number" step="0.5" min="0.5" required /></label>
+                    <label>حساب المصروف
+                        <select name="accountCode" id="dcAcc">
+                            @foreach (var a in CodeBus.Core.Domain.MaintenanceCostDoc.Accounts) { <option value="@a.Code">@a.Code — @a.Name</option> }
+                        </select>
+                    </label>
+                    <label>المورد (اختياري)<input name="supplierName" id="dcSup" /></label>
+                    <label>الدفع
+                        <select name="paidNow" id="dcPaid">
+                            <option value="true">مدفوع الآن من خزينة المكتب</option>
+                            <option value="false">آجل على الموردين (2010)</option>
+                        </select>
+                    </label>
+                    <label style="grid-column:1/-1">ملاحظة<input name="note" id="dcNote" /></label>
+                </div>
+                <div class="sub" style="margin-top:8px">يُرحَّل قيدًا متوازنًا: مدين حساب المصروف / دائن خزينة المكتب أو الموردين، وتُضاف القيمة إلى تكلفة التذكرة.</div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('docBox')">إلغاء</button>
+                    <button type="submit" class="btn or">حفظ وترحيل</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="fuelBox">
+        <div class="mbox" style="background:#fff;max-width:560px;width:100%;padding:16px">
+            <form method="post" asp-action="SaveFuel">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="fId" value="0" />
+                <h3 style="margin:0 0 10px">تعبئة وقود</h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label>الحافلة
+                        <select name="BusId" id="fBus">
+                            @foreach (var b in busOptions) { <option value="@b.Id">@b.Number</option> }
+                        </select>
+                    </label>
+                    <label>التاريخ<input name="Date" id="fDate" type="date" lang="en-GB" value="@today.ToString("yyyy-MM-dd")" required /></label>
+                    <label>اللترات<input name="Litres" id="fLitres" type="number" step="0.01" min="0" required /></label>
+                    <label>التكلفة<input name="Cost" id="fCost" type="number" step="0.01" min="0" required /></label>
+                    <label>العداد (كم)<input name="OdometerKm" id="fOdo" type="number" min="0" /></label>
+                    <label>الرحلة
+                        <select name="TripId" id="fTrip">
+                            <option value="">بدون رحلة</option>
+                            @foreach (var t in Model.Trips) { <option value="@t.Id">@t.LineName — @Fmt.Date(t.DepartureAtUtc)@CodeBus.Core.Services.TripLabel.BusSuffix(t)</option> }
+                        </select>
+                    </label>
+                    <label>ملاحظة<input name="Note" id="fNote" /></label>
+                </div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('fuelBox')">إلغاء</button>
+                    <button type="submit" class="btn or">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+<script>
+// الإبطال بدل الحذف: السبب مطلوب، ولا يُرسَل النموذج بلا سبب.
+function askVoid(form, msg) {
+    var r = prompt(msg);
+    if (!r || !r.trim()) return false;
+    form.reason.value = r.trim();
+    return true;
+}
+    function openBox(id) { document.getElementById(id).classList.add('show'); }
+    function openDoc(btn) {
+        document.getElementById('dcTicketId').value = btn.dataset.tid;
+        document.getElementById('dcBusId').value = btn.dataset.bus;
+        document.getElementById('dcTitle').textContent = btn.dataset.tnum || '';
+        openBox('docBox');
+    }
+    function openPart(btn) {
+        document.getElementById('ptTicketId').value = btn.dataset.tid;
+        document.getElementById('ptTitle').textContent = btn.dataset.tnum || '';
+        openBox('partBox');
+    }
+    function closeBox(id) { document.getElementById(id).classList.remove('show'); }
+    function mtypeForm(b) {
+        if (b === -1) {
+            document.getElementById('mtIndex').value = '-1';
+            document.getElementById('mtName').value = '';
+            document.getElementById('mtDays').value = 30;
+        } else {
+            document.getElementById('mtIndex').value = b.dataset.index;
+            document.getElementById('mtName').value = b.dataset.name || '';
+            document.getElementById('mtDays').value = b.dataset.days || 30;
+        }
+        openBox('mtypeBox');
+    }
+    function busFormCheck(form) {
+        var lic = document.getElementById('busLic');
+        var stored = document.getElementById('busLicStored');
+        if (lic && !lic.value && stored && /\d/.test(stored.textContent)) {
+            return confirm('خانة «انتهاء الرخصة» فارغة وسيُمحى التاريخ المحفوظ. أتريد المتابعة؟');
+        }
+        return true;
+    }
+    function editBus(b) {
+        document.getElementById('busId').value = b.dataset.id;
+        document.getElementById('busNumber').value = b.dataset.number || '';
+        document.getElementById('busModel').value = b.dataset.model || '';
+        document.getElementById('busPlate').value = b.dataset.plate || '';
+        document.getElementById('busCostCenter').value = b.dataset.cc || '';
+        document.getElementById('busTrackId').value = b.dataset.track || '';
+        document.getElementById('busTrackProvider').value = b.dataset.trackprovider || '';
+        document.getElementById('busPetroapp').value = b.dataset.petroapp || '';
+        document.getElementById('busCapacity').value = b.dataset.capacity || 50;
+        document.getElementById('busType').value = b.dataset.type || 'عادية';
+        // المكتب: كانت النافذة تعرض المكتب الأول دائمًا ولا تُظهر مكتب الحافلة الحقيقي.
+        var off = document.querySelector('#busBox form [name="officeId"]');
+        if (off && b.dataset.office) off.value = b.dataset.office;
+        setDate('busLic', b.dataset.lic);
+        setDate('busIns', b.dataset.ins);
+        document.getElementById('busKm').value = b.dataset.km || '';
+        document.getElementById('busKmLast').value = b.dataset.kmlast || '';
+        openBox('busBox');
+        // بعد فتح النافذة يعيد المتصفح رسم حقل التاريخ؛ نؤكد القيمة في الإطار التالي حتى لا يظهر فارغًا.
+        requestAnimationFrame(() => { setDate('busLic', b.dataset.lic); setDate('busIns', b.dataset.ins); });
+        setTimeout(() => { setDate('busLic', b.dataset.lic); setDate('busIns', b.dataset.ins); }, 60);
+    }
+
+    // تعبئة حقل تاريخ بشكل موثوق: القيمة والسمة معًا، ونص «المحفوظ» بجانبه بالعربية.
+    function setDate(id, iso) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        var v = iso || '';
+        el.value = v;
+        if (v) el.setAttribute('value', v); else el.removeAttribute('value');
+        if (window.cbDateRefresh) window.cbDateRefresh(el);
+        var out = document.getElementById(id + 'Stored');
+        if (out) out.textContent = v ? 'المحفوظ حاليًا: ' + fmtDate(v) : 'لا تاريخ محفوظ';
+    }
+    function fmtDate(iso) {
+        var p = (iso || '').split('-');
+        return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
+    }
+    function editMaint(b) {
+        document.getElementById('mId').value = b.dataset.id;
+        document.getElementById('mBus').value = b.dataset.bus;
+        document.getElementById('mDate').value = b.dataset.date || '';
+        document.getElementById('mType').value = b.dataset.type || 'عام';
+        document.getElementById('mCost').value = b.dataset.cost || '';
+        document.getElementById('mOdo').value = b.dataset.odo || '';
+        document.getElementById('mNext').value = b.dataset.next || '';
+        document.getElementById('mNextKm').value = b.dataset.nextkm || '';
+        document.getElementById('mNote').value = b.dataset.note || '';
+        openBox('maintBox');
+    }
+    function editFuel(b) {
+        document.getElementById('fId').value = b.dataset.id;
+        document.getElementById('fBus').value = b.dataset.bus;
+        document.getElementById('fDate').value = b.dataset.date || '';
+        document.getElementById('fLitres').value = b.dataset.litres || '';
+        document.getElementById('fCost').value = b.dataset.cost || '';
+        document.getElementById('fOdo').value = b.dataset.odo || '';
+        document.getElementById('fTrip').value = b.dataset.trip || '';
+        document.getElementById('fNote').value = b.dataset.note || '';
+        openBox('fuelBox');
+    }
+</script>
+}

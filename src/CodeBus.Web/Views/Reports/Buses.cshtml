@@ -1,0 +1,77 @@
+@model CodeBus.Core.Services.EntityReportService.Report<CodeBus.Core.Services.EntityReportService.BusRow>
+@{
+    ViewData["Title"] = "تقرير الحافلات";
+    decimal Sum(Func<CodeBus.Core.Services.EntityReportService.BusRow, decimal> f)
+        => Model.Rows.Sum(f) + (Model.Unallocated is { } u ? f(u) : 0m);
+}
+<div class="page-head">
+    <div>
+        <h2>🚌 تقرير الحافلات — الإيراد والمصروفات وصافي الربح</h2>
+        <div class="sub">@ViewData["PeriodLabel"] · الإيراد = تذاكر رحلات الحافلة + إيراد شحنها · الوقود من سجل الوقود · الصيانة من سجل الصيانة · الأجور من أجر السائق والمشرف في الرحلة · مصروفات الرحلة من مستندات المصروف المربوطة بالرحلة أو الحافلة. ما ليس مربوطًا بحافلة يظهر في «غير موزّع».</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Offices">🏢 تقرير المكاتب</a>
+        <a class="btn btn-ghost" asp-action="Drivers">تقرير السائقين</a>
+        <a class="btn btn-ghost" asp-action="Export" asp-route-kind="buses" asp-route-mode="@ViewData["Mode"]" asp-route-month="@ViewData["Month"]" asp-route-year="@ViewData["Year"]" asp-route-from="@ViewData["From"]" asp-route-to="@ViewData["To"]">⬇️ تصدير CSV</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Buses" class="filters" style="margin:0">
+        <div class="field"><label>الفترة</label>
+            <select name="mode">
+                <option value="month" selected="@((string?)ViewData["Mode"] == "month")">شهر</option>
+                <option value="year" selected="@((string?)ViewData["Mode"] == "year")">سنة مالية</option>
+                <option value="range" selected="@((string?)ViewData["Mode"] == "range")">من تاريخ إلى تاريخ</option>
+            </select>
+        </div>
+        <div class="field"><label>الشهر</label><input name="month" type="month" value="@ViewData["Month"]" dir="ltr" /></div>
+        <div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="@ViewData["Year"]" dir="ltr" style="max-width:110px" /></div>
+        <div class="field"><label>من</label><input name="from" type="date" lang="en-GB" value="@ViewData["From"]" dir="ltr" /></div>
+        <div class="field"><label>إلى</label><input name="to" type="date" lang="en-GB" value="@ViewData["To"]" dir="ltr" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">عرض</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">@ViewData["PeriodLabel"]</h3>
+        <div class="card-sub">@Model.Rows.Count حافلة · الإيراد @CodeBus.Core.Services.Fmt.Money(Sum(r => r.Revenue)) · إيراد الشحن @CodeBus.Core.Services.Fmt.Money(Sum(r => r.ShipmentRevenue)) · المصروفات @CodeBus.Core.Services.Fmt.Money(Sum(r => r.Expenses)) · صافي الربح @CodeBus.Core.Services.Fmt.Money(Sum(r => r.Net))</div></div></div>
+    <div class="tw">
+    <table class="table">
+        <thead><tr><th>الحافلة</th><th>إيراد التذاكر</th><th>إيراد الشحن</th><th>وقود</th><th>أجر سائق</th><th>أجر مشرف</th><th>صيانة</th><th>مصروفات الرحلة</th><th>إجمالي المصروفات</th><th>صافي الربح</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td>@r.Name</td><td>@CodeBus.Core.Services.Fmt.Money(r.Revenue)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(r.ShipmentRevenue)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(r.Fuel)</td><td>@CodeBus.Core.Services.Fmt.Money(r.DriverPay)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(r.SupervisorPay)</td><td>@CodeBus.Core.Services.Fmt.Money(r.Maintenance)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(r.TripExpenses)</td><td>@CodeBus.Core.Services.Fmt.Money(r.Expenses)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(r.Net)</td>
+            </tr>
+        }
+        @if (Model.Unallocated is { } u)
+        {
+            <tr style="background:#fff7ed">
+                <td>@u.Name</td><td>@CodeBus.Core.Services.Fmt.Money(u.Revenue)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(u.ShipmentRevenue)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(u.Fuel)</td><td>@CodeBus.Core.Services.Fmt.Money(u.DriverPay)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(u.SupervisorPay)</td><td>@CodeBus.Core.Services.Fmt.Money(u.Maintenance)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(u.TripExpenses)</td><td>@CodeBus.Core.Services.Fmt.Money(u.Expenses)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(u.Net)</td>
+            </tr>
+        }
+        </tbody>
+        <tfoot><tr style="font-weight:800">
+            <td>الإجمالي</td><td>@CodeBus.Core.Services.Fmt.Money(Sum(r => r.Revenue))</td>
+            <td>@CodeBus.Core.Services.Fmt.Money(Sum(r => r.ShipmentRevenue))</td>
+            <td>@CodeBus.Core.Services.Fmt.Money(Sum(r => r.Fuel))</td><td>@CodeBus.Core.Services.Fmt.Money(Sum(r => r.DriverPay))</td>
+            <td>@CodeBus.Core.Services.Fmt.Money(Sum(r => r.SupervisorPay))</td><td>@CodeBus.Core.Services.Fmt.Money(Sum(r => r.Maintenance))</td>
+            <td>@CodeBus.Core.Services.Fmt.Money(Sum(r => r.TripExpenses))</td><td>@CodeBus.Core.Services.Fmt.Money(Sum(r => r.Expenses))</td>
+            <td>@CodeBus.Core.Services.Fmt.Money(Sum(r => r.Net))</td>
+        </tr></tfoot>
+    </table>
+    </div>
+</div>

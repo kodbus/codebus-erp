@@ -1,0 +1,84 @@
+@model object
+@{
+    ViewData["Title"] = "تقرير الشيكات";
+    var rows = ViewData["Rows"] as IReadOnlyList<CodeBus.Core.Domain.Cheque> ?? new List<CodeBus.Core.Domain.Cheque>();
+    var today = (DateTime)(ViewData["Today"] ?? DateTime.Today);
+    var incoming = rows.Where(c => c.Direction == CodeBus.Core.Domain.ChequeDirection.Incoming).ToList();
+    var outgoing = rows.Where(c => c.Direction == CodeBus.Core.Domain.ChequeDirection.Outgoing).ToList();
+    var openIn = incoming.Where(c => c.Status is CodeBus.Core.Domain.ChequeStatus.Registered or CodeBus.Core.Domain.ChequeStatus.UnderCollection).ToList();
+    var openOut = outgoing.Where(c => c.Status is CodeBus.Core.Domain.ChequeStatus.Registered or CodeBus.Core.Domain.ChequeStatus.UnderCollection).ToList();
+    var overdue = rows.Where(c => c.DueDate.Date < today && c.Status is CodeBus.Core.Domain.ChequeStatus.Registered or CodeBus.Core.Domain.ChequeStatus.UnderCollection).ToList();
+}
+<div class="page-head">
+    <div>
+        <h2>تقرير الشيكات — الوارد والصادر</h2>
+        <div class="sub">@ViewData["PeriodLabel"] · بحسب تاريخ الاستحقاق. الشيك المسجَّل أو تحت التحصيل لم يُقبض بعد؛ المحصَّل دخل الخزينة؛ المرتجع والملغى لا أثر لهما. الترحيل المحاسبي عند التحصيل موقوف على قرارك بالحساب الذي يُقبض فيه.</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Export" asp-route-kind="cheques" asp-route-mode="@ViewData["Mode"]" asp-route-month="@ViewData["Month"]" asp-route-year="@ViewData["Year"]" asp-route-from="@ViewData["From"]" asp-route-to="@ViewData["To"]">⬇️ تصدير CSV</a>
+        <a class="btn btn-ghost" asp-controller="Setup" asp-action="Cheques">شاشة الشيكات</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Cheques" class="filters" style="margin:0">
+        <div class="field"><label>الفترة</label>
+            <select name="mode">
+                <option value="month" selected="@((string?)ViewData["Mode"] == "month")">شهر</option>
+                <option value="year" selected="@((string?)ViewData["Mode"] == "year")">سنة مالية</option>
+                <option value="range" selected="@((string?)ViewData["Mode"] == "range")">من تاريخ إلى تاريخ</option>
+            </select>
+        </div>
+        <div class="field"><label>الشهر</label><input name="month" type="month" value="@ViewData["Month"]" dir="ltr" /></div>
+        <div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="@ViewData["Year"]" dir="ltr" style="max-width:110px" /></div>
+        <div class="field"><label>من</label><input name="from" type="date" lang="en-GB" value="@ViewData["From"]" dir="ltr" /></div>
+        <div class="field"><label>إلى</label><input name="to" type="date" lang="en-GB" value="@ViewData["To"]" dir="ltr" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">عرض</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">الملخص</h3>
+        <div class="card-sub">
+            وارد مفتوح @openIn.Count (@CodeBus.Core.Services.Fmt.Money(openIn.Sum(c => c.Amount))) ·
+            صادر مفتوح @openOut.Count (@CodeBus.Core.Services.Fmt.Money(openOut.Sum(c => c.Amount))) ·
+            متأخر عن استحقاقه @overdue.Count (@CodeBus.Core.Services.Fmt.Money(overdue.Sum(c => c.Amount))) ·
+            محصَّل @rows.Count(c => c.Status == CodeBus.Core.Domain.ChequeStatus.Collected) (@CodeBus.Core.Services.Fmt.Money(rows.Where(c => c.Status == CodeBus.Core.Domain.ChequeStatus.Collected).Sum(c => c.Amount)))
+        </div></div></div>
+    @if (rows.Count == 0)
+    {
+        <div class="sub">لا شيكات مستحقة في هذه المدة.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>الاستحقاق</th><th>الاتجاه</th><th>الطرف</th><th>البنك</th><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>المتبقي على الاستحقاق</th></tr></thead>
+            <tbody>
+            @foreach (var c in rows)
+            {
+                var days = (int)(c.DueDate.Date - today).TotalDays;
+                <tr>
+                    <td dir="ltr">@c.DueDate.ToString("yyyy-MM-dd")</td>
+                    <td>@CodeBus.Core.Domain.Cheque.DirectionName(c.Direction)</td>
+                    <td>@c.Party</td>
+                    <td>@c.BankName</td>
+                    <td dir="ltr">@c.Number</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(c.Amount)</td>
+                    <td>@CodeBus.Core.Domain.Cheque.StatusName(c.Status)</td>
+                    <td style="color:@(days < 0 ? "#dc2626" : days <= 7 ? "#b45309" : "#374151")">
+                        @(days < 0 ? $"متأخر {Math.Abs(days)} يومًا" : days == 0 ? "اليوم" : $"بعد {days} يومًا")
+                    </td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr style="font-weight:800">
+                    <td colspan="5">الإجمالي</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(rows.Sum(c => c.Amount))</td>
+                    <td colspan="2"></td>
+                </tr>
+            </tfoot>
+        </table>
+    }
+</div>

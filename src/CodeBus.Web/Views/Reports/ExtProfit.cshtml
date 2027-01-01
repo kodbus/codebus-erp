@@ -1,0 +1,131 @@
+@using CodeBus.Web.Controllers
+@model IReadOnlyList<ExtProfitRow>
+@{
+    ViewData["Title"] = "ربحية الرحلات الخارجية";
+    var from = ViewData["From"] as string ?? "";
+    var to = ViewData["To"] as string ?? "";
+    var totalCost = Model.Sum(r => r.TotalCost);
+    var totalSale = Model.Sum(r => r.SalePrice);
+    var totalProfit = Model.Sum(r => r.Profit);
+    var totalKm = Model.Sum(r => r.DistanceKm);
+    var avgKm = totalKm > 0 ? decimal.Round(totalProfit / totalKm, 2) : 0m;
+    var byClient = Model.GroupBy(r => r.ClientName).Select(g => new
+    {
+        Name = g.Key,
+        Phone = g.Select(r => r.ClientPhone).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p)),
+        Trips = g.Count(),
+        Km = g.Sum(r => r.DistanceKm),
+        Cost = g.Sum(r => r.TotalCost),
+        Sale = g.Sum(r => r.SalePrice),
+        Profit = g.Sum(r => r.Profit),
+        Deposit = g.Sum(r => r.Deposit),
+        Remaining = g.Sum(r => r.Remaining)
+    }).OrderByDescending(x => x.Profit).ToList();
+}
+<div class="page-head">
+    <div>
+        <h1>🚌 ربحية الرحلات الخارجية</h1>
+        <div class="sub">لكل رحلة ولكل جهة: التكلفة الفعلية مقابل سعر البيع المقترح والمعتمد، والربح وربح الكيلومتر. عرض فقط.</div>
+        <div class="sub"><b>ربح الكيلومتر في الفترة: @Fmt.Money(avgKm) / كم</b> على مسافة @Fmt.Int((int)totalKm) كم</div>
+    </div>
+    <a class="btn btn-ghost" href="/ReportsCenter">مركز التقارير</a>
+</div>
+
+<div class="card">
+    <form method="get" asp-controller="Reports" asp-action="ExtProfit" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <div class="field"><label for="from">من تاريخ</label><input id="from" name="from" type="date" lang="en-GB" value="@from" /></div>
+        <div class="field"><label for="to">إلى تاريخ</label><input id="to" name="to" type="date" lang="en-GB" value="@to" /></div>
+        <button type="submit" class="btn or">اعرض</button>
+    </form>
+</div>
+
+<div class="card">
+    <div class="tripnums">
+        <div><div class="k">عدد الرحلات</div><div class="v num">@Fmt.Int(Model.Count)</div></div>
+        <div><div class="k">إجمالي التكلفة الفعلية</div><div class="v num money-out">@Fmt.Money(totalCost)</div></div>
+        <div><div class="k">إجمالي سعر البيع</div><div class="v num money">@Fmt.Money(totalSale)</div></div>
+        <div><div class="k">إجمالي الربح</div><div class="v num @(totalProfit >= 0 ? "pos" : "neg")">@Fmt.Money(totalProfit)</div></div>
+    </div>
+</div>
+
+<div class="card">
+    <h3 class="card-title">حسب الجهة / الوكيل</h3>
+    @if (byClient.Count == 0)
+    {
+        <p class="muted">لا رحلات خارجية في هذه الفترة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr>
+                    <th>#</th><th>الجهة / الوكيل</th><th>التليفون</th><th>الرحلات</th><th>المسافة (كم)</th>
+                    <th>التكلفة الفعلية</th><th>سعر البيع</th><th>الربح</th><th>المحصَّل مقدمًا</th><th>الباقي عليها</th>
+                </tr></thead>
+                <tbody>
+                @{ var n = 0; }
+                @foreach (var g in byClient)
+                {
+                    n++;
+                    <tr>
+                        <td class="num">@n</td>
+                        <td><b>@g.Name</b></td>
+                        <td class="mono small" dir="ltr">@(string.IsNullOrWhiteSpace(g.Phone) ? "—" : g.Phone)</td>
+                        <td class="num">@Fmt.Int(g.Trips)</td>
+                        <td class="num">@Fmt.Int((int)g.Km)</td>
+                        <td class="num">@Fmt.Money(g.Cost)</td>
+                        <td class="num">@Fmt.Money(g.Sale)</td>
+                        <td class="num @(g.Profit >= 0 ? "pos" : "neg")"><b>@Fmt.Money(g.Profit)</b></td>
+                        <td class="num">@Fmt.Money(g.Deposit)</td>
+                        <td class="num @(g.Remaining > 0 ? "neg" : "")">@Fmt.Money(g.Remaining)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h3 class="card-title">تفصيل كل رحلة</h3>
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا رحلات خارجية في هذه الفترة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr>
+                    <th>#</th><th>الرحلة</th><th>التاريخ</th><th>المسار</th><th>الجهة</th><th>النوع</th>
+                    <th>المسافة</th><th>التكلفة الفعلية</th><th>المقترح</th><th>المعتمد</th><th>الفرق</th>
+                    <th>الإقلاع الفعلي</th><th>العودة الفعلية</th><th>الربح</th><th>ربح/كم</th>
+                </tr></thead>
+                <tbody>
+                @{ var i = 0; }
+                @foreach (var r in Model)
+                {
+                    i++;
+                    <tr>
+                        <td class="num">@i</td>
+                        <td><a asp-controller="Trips" asp-action="Details" asp-route-id="@r.TripId" class="mono">@r.Code</a></td>
+                        <td class="num small">@Fmt.DateTime12(r.DepartureAt)</td>
+                        <td class="small">@r.Origin ← @r.Destination</td>
+                        <td class="small">@r.ClientName</td>
+                        <td class="small">@(r.RoundTrip ? "ذهاب وعودة" : "ذهاب فقط")</td>
+                        <td class="num">@Fmt.Int((int)r.DistanceKm)</td>
+                        <td class="num">@Fmt.Money(r.TotalCost)</td>
+                        <td class="num">@Fmt.Money(r.SuggestedPrice)</td>
+                        <td class="num">@Fmt.Money(r.SalePrice)</td>
+                        <td class="num @(r.PriceVariance < 0 ? "neg" : "")">@Fmt.Money(r.PriceVariance)</td>
+                        <td class="small num">@(r.DepartedAt is DateTime dp ? Fmt.DateTime12(dp) : "—")</td>
+                        <td class="small num">@(r.ReturnedAt is DateTime rt ? Fmt.DateTime12(rt) : "—")</td>
+                        <td class="num @(r.Profit >= 0 ? "pos" : "neg")"><b>@Fmt.Money(r.Profit)</b></td>
+                        <td class="num">@Fmt.Money(r.ProfitPerKm)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

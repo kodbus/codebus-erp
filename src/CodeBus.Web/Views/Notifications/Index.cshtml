@@ -1,0 +1,121 @@
+@model IReadOnlyList<CodeBus.Core.Domain.OwnerNotification>
+@{
+    ViewData["Title"] = "إشعارات المالك";
+    var kinds = ViewData["Kinds"] as CodeBus.Core.Services.NotificationService.Kind[] ?? Array.Empty<CodeBus.Core.Services.NotificationService.Kind>();
+    var current = ViewData["Kind"] as string;
+    var unread = ViewData["Unread"] is int u ? u : 0;
+    var scopeAll = ViewData["ScopeAll"] is bool sa && sa;
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">@(scopeAll ? "إشعارات المالك" : "إشعارات مدير المكتب")</h3>
+            <div class="card-sub">
+                @if (scopeAll)
+                {
+                    <text>كل حدث حسّاس: إلغاء تذكرة · فرق خزنة · تعديل سعر · فتح قفل · فشل نسخة · التقرير الليلي. لا يُحذف منها سطر.</text>
+                }
+                else
+                {
+                    <text>أحداث مكاتبك فقط — لا تظهر لك أحداث مكتب آخر. لا يُحذف منها سطر.</text>
+                }
+            </div>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+            <span class="badge @(unread > 0 ? "badge-warn" : "badge-muted")">غير مقروء: @unread</span>
+            <a class="btn btn-sm @(string.IsNullOrEmpty(current) ? "btn-primary" : "btn-ghost")" asp-action="Index">الكل</a>
+            @foreach (var k in kinds)
+            {
+                <a class="btn btn-sm @(current == k.Key ? "btn-primary" : "btn-ghost")" asp-action="Index" asp-route-kind="@k.Key">@k.Arabic</a>
+            }
+            <a class="btn btn-sm btn-ghost" asp-action="Nightly">📄 تقرير اليوم</a>
+            <form method="post" asp-action="SaveNightly" style="display:inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-sm btn-primary">حفظ تقرير اليوم في اللوحة</button>
+            </form>
+        </div>
+    </div>
+    @if (Model.Count == 0)
+    {
+        <div class="empty">لا إشعارات بعد.</div>
+    }
+    else
+    {
+        <div style="overflow:auto">
+            <div class="tw">
+            <table class="table">
+                <thead><tr><th>الوقت</th><th>النوع</th><th>العنوان</th><th>التفصيل</th><th>المكتب</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var n in Model)
+                {
+                    <tr style="@(n.ReadAtUtc == null ? "background:#fffbeb" : "")">
+                        <td dir="ltr" style="white-space:nowrap">@CodeBus.Core.Services.Fmt.DateTime12(CodeBus.Core.Services.Fmt.ToCairo(n.AtUtc))</td>
+                        <td>
+                            @if (n.Severity == "critical")
+                            {
+                                <span class="tag" style="background:#fee2e2;color:#991b1b">@CodeBus.Core.Services.NotificationService.ArabicOf(n.Kind)</span>
+                            }
+                            else if (n.Severity == "warn")
+                            {
+                                <span class="tag" style="background:#fef3c7;color:#92400e">@CodeBus.Core.Services.NotificationService.ArabicOf(n.Kind)</span>
+                            }
+                            else
+                            {
+                                <span class="tag ok">@CodeBus.Core.Services.NotificationService.ArabicOf(n.Kind)</span>
+                            }
+                        </td>
+                        <td>@n.Title</td>
+                        @{ 
+                            // أمر المالك ٣٠ ديسمبر: النص الرسمي فقط للعرض. التفاصيل الداخلية (بعد «|| داخلي:»)
+                            // تبقى محفوظة في السجل ولا تُعرض في واجهة عربية.
+                            var shown = n.Detail ?? "";
+                            var cut = shown.IndexOf("|| داخلي:", StringComparison.Ordinal);
+                            if (cut > 0) shown = shown[..cut].Trim();
+                            // عرض عربي مقروء لمقاطع تتكرر في رسائل المزوّد — النص الأصلي يبقى محفوظًا كما هو.
+                            foreach (var pair in new[] {
+                                ("permission denied", "الصلاحية مرفوضة"),
+                                ("Permission denied", "الصلاحية مرفوضة"),
+                                ("unauthorized", "غير مصرّح"),
+                                ("Unauthorized", "غير مصرّح"),
+                                ("invalid token", "الرمز غير صالح"),
+                                ("timeout", "انتهت المهلة"),
+                                ("timed out", "انتهت المهلة"),
+                                ("not found", "غير موجود") })
+                                shown = shown.Replace(pair.Item1, pair.Item2, StringComparison.Ordinal);
+                        }
+                        <td class="small" style="white-space:pre-wrap;max-width:640px">@shown</td>
+                        <td class="small">
+                            @if (n.OfficeId is int oid && ViewData["OfficeNames"] is Dictionary<int, string> names && names.TryGetValue(oid, out var oname))
+                            { <span>@oname</span> }
+                            else { <span class="muted">عام</span> }
+                        </td>
+                        <td style="white-space:nowrap">
+                            @if (!string.IsNullOrWhiteSpace(n.RefType) && n.RefId is int rid && n.RefType == "trip")
+                            {
+                                if (ViewData["AliveTrips"] is HashSet<int> alive && alive.Contains(rid))
+                                {
+                                    <a class="btn btn-sm btn-primary" href="/Trips/Details/@rid">فتح الرحلة</a>
+                                }
+                                else
+                                {
+                                    <span class="btn btn-sm btn-ghost" style="opacity:.6;cursor:not-allowed" title="الرحلة المرتبطة بهذا التنبيه لم تعد موجودة" aria-disabled="true">فتح الرحلة</span>
+                                }
+                            }
+                            @if (n.ReadAtUtc == null)
+                            @if (n.ReadAtUtc == null)
+                            {
+                                <form method="post" asp-action="MarkRead" style="display:inline;margin-inline-start:4px">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@n.Id" />
+                                    <button type="submit" class="btn btn-sm btn-ghost">تمّ</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+            </div>
+        </div>
+    }
+</div>

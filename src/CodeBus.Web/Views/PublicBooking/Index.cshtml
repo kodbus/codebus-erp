@@ -1,0 +1,85 @@
+@model IReadOnlyList<CodeBus.Core.Domain.Trip>
+@{
+    Layout = null;
+    var sold = ViewData["Sold"] as Dictionary<int, int> ?? new Dictionary<int, int>();
+    var holds = ViewData["Holds"] as List<CodeBus.Core.Services.HoldService.Hold> ?? new List<CodeBus.Core.Services.HoldService.Hold>();
+    var selected = ViewData["Selected"] as int?;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>حجز الراكب — كود باص</title>
+    <style>
+        body{font-family:Tahoma,Arial,sans-serif;background:#f2f6fb;margin:0;padding:16px;color:#0f2a4a}
+        .wrap{max-width:640px;margin:0 auto}
+        .brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+        .brand img{width:56px;height:56px;object-fit:contain}
+        .brand b{font-size:20px}
+        .card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;margin-bottom:12px}
+        .row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+        .sub{color:#64748b;font-size:13px}
+        .btn{display:inline-block;background:#f5a623;color:#1f1300;border:0;border-radius:10px;padding:9px 16px;font-weight:700;cursor:pointer;text-decoration:none}
+        input,select{width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;margin-top:4px}
+        label{display:block;margin-top:8px;font-size:13px;font-weight:700}
+        .alert{border-radius:10px;padding:10px 12px;margin-bottom:12px;font-weight:700}
+        .ok{background:#dcfce7;color:#166534}
+        .err{background:#fee2e2;color:#991b1b}
+        .pill{background:#eef2f7;color:#0f2a4a;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:700}
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="brand">
+        <img src="/Tickets/Logo" alt="KODBUS" />
+        <div><b>كود باص</b><div class="sub">حجز الراكب أونلاين — بلا حساب</div></div>
+    </div>
+
+    @if (TempData["Success"] is string ok) { <div class="alert ok">@ok</div> }
+    @if (TempData["Error"] is string err) { <div class="alert err">@err</div> }
+
+    @if (Model.Count == 0)
+    {
+        <div class="card"><b>لا توجد رحلات متاحة للحجز الآن.</b><p class="sub">تُفتح الرحلات للحجز العام من إدارة الشركة.</p></div>
+    }
+    else
+    {
+        foreach (var t in Model)
+        {
+            var taken = (sold.TryGetValue(t.Id, out var c) ? c : 0) + holds.Count(h => h.TripId == t.Id);
+            var left = Math.Max(0, t.SeatCapacity - taken);
+            <div class="card">
+                <div class="row">
+                    <b>@t.LineName</b>
+                    <span class="pill">@Fmt.Date(t.DepartureAtUtc) · @Fmt.Time12(t.DepartureAtUtc)</span>
+                </div>
+                <div class="row" style="margin-top:8px">
+                    <span class="sub">السعر: <b>@Fmt.Money(t.TicketPrice)</b></span>
+                    <span class="sub">المقاعد المتبقية: <b>@Fmt.Int(left)</b> من @Fmt.Int(t.SeatCapacity)</span>
+                </div>
+                @if (left > 0)
+                {
+                    <details @(selected == t.Id ? "open" : "") style="margin-top:10px">
+                        <summary class="btn" style="list-style:none">احجز مقعدك</summary>
+                        <form method="post" action="/book" style="margin-top:10px">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="tripId" value="@t.Id" />
+                            <label>الاسم<input name="passengerName" required minlength="3" /></label>
+                            <label>الهاتف<input name="passengerPhone" dir="ltr" /></label>
+                            <label>رقم الكرسي<input name="seatNumber" type="number" min="1" max="@t.SeatCapacity" required /></label>
+                            <button type="submit" class="btn" style="margin-top:12px">تأكيد طلب الحجز</button>
+                            <p class="sub" style="margin:8px 0 0">الحجز يُثبَّت مؤقتًا ويُؤكَّد ويدفع في المكتب.</p>
+                        </form>
+                    </details>
+                }
+                else
+                {
+                    <p class="sub" style="margin-top:8px">اكتمل العدد.</p>
+                }
+            </div>
+        }
+    }
+</div>
+</body>
+</html>

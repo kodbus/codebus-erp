@@ -1,0 +1,118 @@
+@model CodeBus.Core.Services.ReviewService.Summary
+@{
+    ViewData["Title"] = "تقييمات الركاب";
+}
+<div class="page-head">
+    <div>
+        <h1>⭐ تقييمات الركاب</h1>
+        <div class="sub">متوسط التقييم لكل رحلة وسائق ومكتب، وأسوأ الملاحظات. التقييم يصل من رمز QR على التذكرة، والصفحة العامة لا تعرض اسم الراكب كاملًا ولا رقمه — أما هذا التقرير فيعرض اسم ورقم من قيّم/اشتكى للمالك والإدارة فقط.</div>
+    </div>
+    <a class="btn btn-ghost" href="/ReportsCenter">مركز التقارير</a>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><b class="blue num">@Model.Average</b><span>متوسط تقييم الرحلات</span></div>
+    <div class="kpi"><b class="blue">@Fmt.Int(Model.Count)</b><span>عدد التقييمات</span></div>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card"><p class="muted">لا تقييمات بعد. تُفتح الصفحة للراكب من رمز QR على التذكرة.</p></div>
+}
+else
+{
+    <div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-start">
+        <div class="card" style="flex:1;min-width:280px">
+            <h3 style="margin-top:0">الرحلات</h3>
+            <table class="table"><thead><tr><th>الخط</th><th>المتوسط</th><th>العدد</th></tr></thead><tbody>
+            @foreach (var r in Model.Trips)
+            {
+                <tr><td class="small">@r.Name</td><td class="num">@r.Average</td><td class="num">@Fmt.Int(r.Count)</td></tr>
+            }
+            </tbody></table>
+        </div>
+        <div class="card" style="flex:1;min-width:280px">
+            <h3 style="margin-top:0">السائقون</h3>
+            <table class="table"><thead><tr><th>السائق</th><th>المتوسط</th><th>العدد</th></tr></thead><tbody>
+            @foreach (var r in Model.Drivers)
+            {
+                <tr><td class="small">@r.Name</td><td class="num">@r.Average</td><td class="num">@Fmt.Int(r.Count)</td></tr>
+            }
+            </tbody></table>
+        </div>
+        <div class="card" style="flex:1;min-width:280px">
+            <h3 style="margin-top:0">المكاتب</h3>
+            <table class="table"><thead><tr><th>المكتب</th><th>المتوسط</th><th>العدد</th></tr></thead><tbody>
+            @foreach (var r in Model.Offices)
+            {
+                <tr><td class="small">@r.Name</td><td class="num">@r.Average</td><td class="num">@Fmt.Int(r.Count)</td></tr>
+            }
+            </tbody></table>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+        <h3 style="margin-top:0">أسوأ الملاحظات</h3>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>الخط</th><th>التقييم</th><th>الملاحظة</th><th>متى</th></tr></thead>
+                <tbody>
+                @foreach (var w in Model.WorstNotes)
+                {
+                    <tr>
+                        <td class="small">@w.TripLine</td>
+                        <td class="num"><b class="@(w.Rating <= 2 ? "neg" : "")">@w.Rating</b></td>
+                        <td class="small">@w.Note</td>
+                        <td class="small">@Fmt.DateTime12(w.AtUtc)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@{
+    var showIdentity = ViewData["ShowIdentity"] is true;
+    var rows = ViewData["Rows"] as IReadOnlyList<CodeBus.Core.Services.ReviewService.AdminRow> ?? Array.Empty<CodeBus.Core.Services.ReviewService.AdminRow>();
+}
+@if (showIdentity)
+{
+    <div class="card" style="margin-top:12px">
+        <h3 style="margin-top:0">سجل التقييمات والشكاوى (للمالك والإدارة)</h3>
+        <div class="sub" style="margin-bottom:8px">اسم ورقم من قيّم أو اشتكى، مع التذكرة والرحلة والسائق والموظف والتاريخ. لا يظهر هذا السجل لموظف الحجز ولا للسائق ولا للزائر.</div>
+        @if (rows.Count == 0)
+        {
+            <p class="muted">لا تقييمات ولا شكاوى بعد.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="table">
+                    <thead><tr>
+                        <th>التاريخ</th><th>التذكرة</th><th>الخط</th><th>موظف الحجز</th><th>تقييمه</th>
+                        <th>السائق</th><th>تقييمه</th><th>الاسم</th><th>الهاتف</th><th>الشكوى</th><th>صورة</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            <td class="num small">@Fmt.DateTime12(r.AtUtc)</td>
+                            <td class="mono small">@r.TicketNumber</td>
+                            <td class="small">@r.TripLine</td>
+                            <td class="small">@(r.EmployeeName ?? "—")</td>
+                            <td class="num">@(r.EmployeeRating > 0 ? r.EmployeeRating.ToString() : "—")</td>
+                            <td class="small">@(r.DriverName ?? "—")</td>
+                            <td class="num">@(r.DriverRating > 0 ? r.DriverRating.ToString() : "—")</td>
+                            <td class="small">@r.ReviewerName</td>
+                            <td class="mono small" dir="ltr">@r.ReviewerPhone</td>
+                            <td class="small">@(r.ComplaintText ?? (r.EmployeeNote ?? r.DriverNote ?? "—"))</td>
+                            <td>@(r.ComplaintPhoto is null ? "—" : "مرفقة")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}

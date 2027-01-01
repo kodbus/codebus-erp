@@ -1,0 +1,211 @@
+@model CodeBus.Core.Services.ReviewService.PublicInfo
+@{
+    Layout = null;
+    var company = (string?)ViewData["Company"] ?? "كود باص";
+    var error = ViewData["Error"] as string;
+    var ok = ViewData["Ok"] as string;
+    var showScan = ViewData["ShowScan"] is true;
+    var map = Model.MapLink;
+    var canRate = Model.WindowOpen;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>خدمة الراكب — @company</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: #eef2f7; color: #16233a; margin: 0; padding: 14px; }
+        .wrap { max-width: 540px; margin: 0 auto; }
+        .card { background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 8px 24px rgba(11,31,58,.08); margin-bottom: 12px; }
+        h1 { font-size: 19px; margin: 0 0 6px; }
+        h2 { font-size: 16px; margin: 0 0 8px; }
+        .sub { color: #64748b; font-size: 13px; line-height: 1.7; }
+        .tag { display: inline-block; background: #f1f5f9; border-radius: 8px; padding: 3px 8px; font-size: 12px; color: #334155; margin: 2px 0; }
+        .btn { display: block; width: 100%; text-align: center; text-decoration: none; background: #f2a71b; color: #23180a;
+               border: 0; border-radius: 12px; padding: 13px 16px; font-size: 16px; font-weight: 800; cursor: pointer; font-family: inherit; }
+        .btn.ghost { background: #eef2f7; color: #16233a; border: 1px solid #d6dfeb; }
+        .btn.dark { background: #16233a; color: #fff; }
+        .stars { display: flex; gap: 8px; direction: ltr; justify-content: center; margin: 8px 0 10px; }
+        .stars input { display: none; }
+        .stars label { font-size: 32px; line-height: 1; color: #cbd5e1; cursor: pointer; }
+        .stars input:checked ~ label { color: #f2a71b; }
+        .stars label:hover { color: #f2a71b; }
+        textarea, input[type=text], input[type=tel] { width: 100%; border: 1px solid #d6dfeb; border-radius: 10px; padding: 10px; font-size: 14px; font-family: inherit; }
+        textarea { min-height: 84px; }
+        .f { margin-bottom: 10px; }
+        .f label.t { display: block; font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+        .msg { border-radius: 10px; padding: 10px; font-size: 14px; margin-bottom: 10px; }
+        .msg.err { background: #fee2e2; color: #b91c1c; }
+        .msg.ok { background: #dcfce7; color: #166534; }
+        .done { color: #166534; font-weight: 700; font-size: 14px; }
+        .foot { text-align: center; color: #94a3b8; font-size: 11px; margin: 10px 0 20px; }
+        .num { font-variant-numeric: tabular-nums; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+
+    <div class="card">
+        <h1>خدمة الراكب</h1>
+        <div class="sub">
+            تذكرة <b class="num">@Model.TicketNumber</b> · كرسي <b class="num">@Model.Seat</b><br />
+            @Model.TripLine · @Fmt.DateTime12(Model.DepartureUtc)
+        </div>
+        <div style="margin-top:6px"><span class="tag">@Model.OfficeName</span></div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(error))
+    {
+        <div class="card"><div class="msg err">@error</div></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(ok))
+    {
+        <div class="card"><div class="msg ok">@ok</div></div>
+    }
+
+    @* ١) مكان مكتب الصعود *@
+    <div class="card">
+        <h2>١) مكان مكتب الصعود</h2>
+        @if (!string.IsNullOrWhiteSpace(map))
+        {
+            <div class="sub" style="margin-bottom:10px">@Model.OfficeName @(string.IsNullOrWhiteSpace(Model.OfficeAddress) ? "" : "— " + Model.OfficeAddress)</div>
+            <a class="btn ghost" href="@map" target="_blank" rel="noopener">📍 افتح موقع المكتب على الخريطة</a>
+        }
+        else
+        {
+            <div class="sub">
+                @Model.OfficeName<br />
+                @if (!string.IsNullOrWhiteSpace(Model.OfficeAddress))
+                {
+                    @Model.OfficeAddress<br />
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.OfficePhone))
+                {
+                    <span class="num">@Model.OfficePhone</span>
+                }
+            </div>
+        }
+    </div>
+
+    @if (!canRate)
+    {
+        <div class="card">
+            <div class="sub">انتهت مدة التقييم — تُقبل التقييمات والشكاوى خلال <b>@CodeBus.Core.Services.ReviewService.WindowDays أيام</b> من الرحلة.</div>
+        </div>
+    }
+
+    @* ٢) تقييم موظف الحجز *@
+    <div class="card">
+        <h2>٢) تقييم موظف الحجز</h2>
+        @if (Model.EmployeeRated)
+        {
+            <div class="done">✅ تم تسجيل تقييمك لموظف الحجز — شكرًا لك.</div>
+        }
+        else if (!canRate)
+        {
+            <div class="sub">مغلق.</div>
+        }
+        else
+        {
+            <div class="sub" style="margin-bottom:4px">الموظف: @(Model.EmployeeName ?? "موظف الحجز")</div>
+            <form method="post" action="/Review/@Model.Token/employee">
+                @Html.AntiForgeryToken()
+                <div class="stars">
+                    @for (var i = 5; i >= 1; i--)
+                    {
+                        <input type="radio" id="e@(i)" name="rating" value="@i" required />
+                        <label for="e@(i)">★</label>
+                    }
+                </div>
+                <div class="f"><textarea name="note" maxlength="500" placeholder="ملاحظة (اختياري)"></textarea></div>
+                @if (Model.NeedsIdentity)
+                {
+                    <div class="f"><label class="t">اسمك (إلزامي)</label><input type="text" name="reviewerName" maxlength="80" required /></div>
+                    <div class="f"><label class="t">رقم هاتفك (إلزامي)</label><input type="tel" name="reviewerPhone" maxlength="20" required /></div>
+                }
+                <button class="btn" type="submit">إرسال تقييم الموظف</button>
+            </form>
+        }
+    </div>
+
+    @* ٣) تقييم السائق *@
+    <div class="card">
+        <h2>٣) تقييم السائق</h2>
+        @if (Model.DriverRated)
+        {
+            <div class="done">✅ تم تسجيل تقييمك للسائق — شكرًا لك.</div>
+        }
+        else if (!canRate)
+        {
+            <div class="sub">مغلق.</div>
+        }
+        else
+        {
+            <div class="sub" style="margin-bottom:4px">السائق: @(Model.DriverName ?? "سائق الرحلة")</div>
+            <form method="post" action="/Review/@Model.Token/driver">
+                @Html.AntiForgeryToken()
+                <div class="stars">
+                    @for (var i = 5; i >= 1; i--)
+                    {
+                        <input type="radio" id="d@(i)" name="rating" value="@i" required />
+                        <label for="d@(i)">★</label>
+                    }
+                </div>
+                <div class="f"><textarea name="note" maxlength="500" placeholder="ملاحظة (اختياري)"></textarea></div>
+                @if (Model.NeedsIdentity)
+                {
+                    <div class="f"><label class="t">اسمك (إلزامي)</label><input type="text" name="reviewerName" maxlength="80" required /></div>
+                    <div class="f"><label class="t">رقم هاتفك (إلزامي)</label><input type="tel" name="reviewerPhone" maxlength="20" required /></div>
+                }
+                <button class="btn" type="submit">إرسال تقييم السائق</button>
+            </form>
+        }
+    </div>
+
+    @* ٤) بيان شكوى *@
+    <div class="card">
+        <h2>٤) بيان شكوى</h2>
+        @if (Model.ComplaintFiled)
+        {
+            <div class="done">✅ وصلتنا شكواك — الإدارة تراجعها.</div>
+            @if (!string.IsNullOrWhiteSpace(Model.ComplaintText))
+            {
+                <div class="sub" style="margin-top:6px">@Model.ComplaintText</div>
+            }
+        }
+        else if (!canRate)
+        {
+            <div class="sub">مغلق.</div>
+        }
+        else
+        {
+            <form method="post" action="/Review/@Model.Token/complaint" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <div class="f"><label class="t">بيان الشكوى (إلزامي)</label><textarea name="text" maxlength="2000" required placeholder="اكتب ما حدث بالتفصيل"></textarea></div>
+                <div class="f"><label class="t">صورة (اختياري — حتى ٤ ميجا)</label><input type="file" name="photo" accept="image/*" /></div>
+                @if (Model.NeedsIdentity)
+                {
+                    <div class="f"><label class="t">اسمك (إلزامي)</label><input type="text" name="reviewerName" maxlength="80" required /></div>
+                    <div class="f"><label class="t">رقم هاتفك (إلزامي)</label><input type="tel" name="reviewerPhone" maxlength="20" required /></div>
+                }
+                <button class="btn" type="submit">إرسال الشكوى</button>
+            </form>
+        }
+    </div>
+
+    @* ٥) مسح التذكرة — للمشرف والإدارة فقط، لا يظهر للزائر *@
+    @if (showScan)
+    {
+        <div class="card">
+            <h2>٥) مسح التذكرة</h2>
+            <div class="sub" style="margin-bottom:10px">أنت داخل بحساب مشرف/إدارة — يمكنك فتح التحقق من التذكرة.</div>
+            <a class="btn dark" href="/Scan/Board?code=@Model.TicketNumber">فتح التحقق من التذكرة</a>
+        </div>
+    }
+
+    <div class="foot">@company · خدمة الراكب — بلا اسم راكب كامل ولا رقم على هذه الصفحة</div>
+</div>
+</body>
+</html>

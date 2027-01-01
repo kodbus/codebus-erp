@@ -1,0 +1,74 @@
+@model IReadOnlyList<CodeBus.Core.Domain.Season>
+@{
+    ViewData["Title"] = "المواسم";
+    var canManage = ViewData["CanManage"] is true;
+}
+<div class="page-head">
+    <div>
+        <h1>🗓️ المواسم</h1>
+        <div class="sub">فترة أسعار: زيادة أو خصم بنسبة على سعر الرحلة داخل الفترة. تعارض موسمين ← يُطبَّق الأقرب للرحلة، ولا تُجمع الزيادات. بلا مواسم = الأسعار كما هي.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok)) { <div class="alert alert-ok">@ok</div> }
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err)) { <div class="alert alert-err">@err</div> }
+
+<div class="card">
+    <h3 style="margin-top:0">المواسم</h3>
+    @if (Model.Count == 0)
+    {
+        <div class="sub">لا مواسم مسجّلة — كل الأسعار كما هي.</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>الموسم</th><th>من</th><th>إلى</th><th>النوع</th><th>النسبة</th><th>ملاحظة</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var s in Model)
+            {
+                <tr>
+                    <td style="font-weight:700">@s.Name</td>
+                    <td class="small">@s.FromDate</td>
+                    <td class="small">@s.ToDate</td>
+                    <td>@CodeBus.Core.Domain.Season.KindName(s.Kind)</td>
+                    <td class="num">@Fmt.Int((int)s.Percent)٪</td>
+                    <td class="small">@(s.Note ?? "—")</td>
+                    <td style="color:@(s.IsActive ? "#15803d" : "#6b7280");font-weight:700">@(s.IsActive ? "فعّال" : "موقوف")</td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <form method="post" asp-action="Toggle" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <button type="submit" class="btn btn-sm btn-ghost">@(s.IsActive ? "إيقاف" : "تفعيل")</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+@if (canManage)
+{
+    <div class="card" style="margin-top:14px">
+        <h3 style="margin-top:0">موسم جديد</h3>
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <div class="row" style="gap:10px;flex-wrap:wrap">
+                <div class="field"><label>الاسم</label><input name="name" required placeholder="عيد الفطر / صيف" /></div>
+                <div class="field"><label>من</label><input name="fromDate" type="date" lang="en-GB" required /></div>
+                <div class="field"><label>إلى</label><input name="toDate" type="date" lang="en-GB" required /></div>
+                <div class="field"><label>النوع</label>
+                    <select name="kind"><option value="increase">زيادة</option><option value="discount">خصم</option></select>
+                </div>
+                <div class="field"><label>النسبة ٪</label><input name="percent" type="number" min="0.5" max="100" step="0.5" required /></div>
+                <div class="field"><label>ملاحظة (اختياري)</label><input name="note" /></div>
+            </div>
+            <div style="margin-top:10px"><button type="submit" class="btn btn-primary">إضافة الموسم</button></div>
+        </form>
+    </div>
+}

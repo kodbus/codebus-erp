@@ -1,0 +1,81 @@
+@model IReadOnlyList<CodeBus.Core.Domain.BankAccount>
+@{
+    ViewData["Title"] = "البنوك";
+    var accounts = (ViewData["Accounts"] as IReadOnlyList<CodeBus.Core.Domain.Account>) ?? new List<CodeBus.Core.Domain.Account>();
+    var canManage = ViewData["CanManage"] is true;
+}
+<div class="ptop">
+    <div>
+        <h1>🏦 البنوك</h1>
+        <div class="sub">أسماء البنوك والحسابات المستخدمة. الربط بحساب من دليل الحسابات اختياري، ولا يُنشأ حساب جديد تلقائيًا.</div>
+    </div>
+</div>
+@if (canManage)
+{
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">بنك جديد</h3><div class="card-sub">الاسم كما يظهر في الشيكات والكشوف.</div></div></div>
+        <form method="post" asp-controller="Setup" asp-action="SaveBank" class="form-grid">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <div class="field"><label for="name">اسم البنك</label><input id="name" name="name" required placeholder="البنك الأهلي المصري" /></div>
+            <div class="field"><label for="accountNumber">رقم الحساب</label><input id="accountNumber" name="accountNumber" dir="ltr" /></div>
+            <div class="field">
+                <label for="accountCode">حساب في الدليل (اختياري)</label>
+                <select id="accountCode" name="accountCode">
+                    <option value="">— بلا ربط —</option>
+                    @foreach (var a in accounts)
+                    {
+                        <option value="@a.Code">@a.Code · @a.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label for="notes">ملاحظات</label><input id="notes" name="notes" /></div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">حفظ البنك</button></div>
+        </form>
+    </div>
+}
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">البنوك (@Fmt.Int(Model.Count))</h3><div class="card-sub">لا حذف — تعطيل فقط.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>البنك</th><th>رقم الحساب</th><th>حساب الدليل</th><th>ملاحظات</th><th>الحالة</th><th>إدارة</th></tr></thead>
+            <tbody>
+            @foreach (var b in Model)
+            {
+                <tr>
+                    <td><strong>@b.Name</strong></td>
+                    <td class="mono" dir="ltr">@(string.IsNullOrEmpty(b.AccountNumber) ? "—" : b.AccountNumber)</td>
+                    <td class="mono">@(string.IsNullOrEmpty(b.AccountCode) ? "—" : b.AccountCode)</td>
+                    <td class="small">@b.Notes</td>
+                    <td><span class="@(b.IsActive ? "badge badge-ok" : "badge badge-muted")">@(b.IsActive ? "نشط" : "معطّل")</span></td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <div class="row">
+                                <form method="post" asp-controller="Setup" asp-action="SaveBank" class="row">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@b.Id" />
+                                    <input type="hidden" name="accountNumber" value="@b.AccountNumber" />
+                                    <input type="hidden" name="accountCode" value="@b.AccountCode" />
+                                    <input type="hidden" name="notes" value="@b.Notes" />
+                                    <input name="name" value="@b.Name" style="max-width:170px" />
+                                    <button type="submit" class="btn btn-ghost btn-sm">حفظ الاسم</button>
+                                </form>
+                                <form method="post" asp-controller="Setup" asp-action="ToggleBank">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@b.Id" />
+                                    <button type="submit" class="btn btn-sm @(b.IsActive ? "btn-danger" : "btn-ghost")">@(b.IsActive ? "تعطيل" : "تنشيط")</button>
+                                </form>
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="6" class="small">لا بنوك بعد.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

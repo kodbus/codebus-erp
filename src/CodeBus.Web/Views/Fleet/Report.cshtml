@@ -1,0 +1,53 @@
+@{
+    ViewData["Title"] = "بلاغ عطل";
+    var buses = (ViewData["Buses"] as IReadOnlyList<CodeBus.Core.Domain.Bus>) ?? new List<CodeBus.Core.Domain.Bus>();
+    var faultTypes = (ViewData["FaultTypes"] as string[]) ?? Array.Empty<string>();
+    var busId = ViewData["BusId"] as int?;
+    var drivers = (ViewData["Drivers"] as IReadOnlyList<CodeBus.Core.Domain.Driver>) ?? new List<CodeBus.Core.Domain.Driver>();
+}
+@{ ViewData["MaintTab"] = "reports"; }
+<partial name="_MaintTabs" />
+
+<div class="ptop">
+    <div>
+        <h1>🚨 بلاغ عطل</h1>
+        <div class="sub">بلاغ من الميدان بزر واحد: اختر الحافلة واكتب ما حدث — ويُفتح أمر شغل للمسؤول فورًا. يمكن إرفاق صورة أو تسجيل صوتي.</div>
+    </div>
+</div>
+
+<div class="card">
+    <form method="post" asp-action="ReportFault" enctype="multipart/form-data">
+        @Html.AntiForgeryToken()
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <label>الحافلة
+                <select name="busId" required style="max-width:220px">
+                    @foreach (var b in buses)
+                    {
+                        <option value="@b.Id" selected="@(busId == b.Id)">@b.Number</option>
+                    }
+                </select>
+            </label>
+            <label>نوع العطل
+                <select name="faultType" style="max-width:200px">
+                    @foreach (var f in faultTypes) { <option value="@f">@f</option> }
+                </select>
+            </label>
+            <label>السائق (إن كان البلاغ منه)
+                <select name="driverId" style="max-width:240px">
+                    <option value="">— لست سائقًا / مشرف —</option>
+                    @foreach (var d in drivers) { <option value="@d.Id">@d.FullName</option> }
+                </select>
+            </label>
+            <label>اسمك (المُبلِّغ)
+                <input name="reportedByName" placeholder="اسم السائق أو المشرف" style="max-width:240px" />
+            </label>
+        </div>
+        <label style="display:block;margin-bottom:8px">ما حدث؟
+            <textarea name="description" rows="3" required placeholder="مثال: صوت في الفرامل الأمامية عند التوقف، ودخان خفيف" style="width:100%"></textarea>
+        </label>
+        <label style="display:block;margin-bottom:10px">صورة أو تسجيل صوتي (اختياري، حتى ١٢ ميجابايت)
+            <input type="file" name="media" accept="image/*,audio/*" />
+        </label>
+        <button class="btn btn-primary">🚨 إرسال البلاغ</button>
+    </form>
+</div>

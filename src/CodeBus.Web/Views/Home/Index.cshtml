@@ -1,0 +1,630 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "لوحة التحكم";
+    var isMoney = Model.CanSeeMoney;
+    string Kt(string icon, string label, string value, string gradient) =>
+        "<div class=\"ktile\"><div class=\"ki\" style=\"background:" + gradient + "\"><svg viewBox=\"0 0 24 24\">" + icon + "</svg></div><div><small>" + label + "</small><b>" + value + "</b></div></div>";
+    const string busIcon = "<rect x=\"4\" y=\"3\" width=\"16\" height=\"14\" rx=\"2\"/><path d=\"M4 11h16M7 17v3M17 17v3\"/><circle cx=\"8\" cy=\"14\" r=\".6\"/><circle cx=\"16\" cy=\"14\" r=\".6\"/>";
+    const string usersIcon = "<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2 20c.6-3.5 3.3-5.5 7-5.5s6.4 2 7 5.5\"/><circle cx=\"17\" cy=\"9\" r=\"2.5\"/><path d=\"M17 14.5c3 0 4.8 1.7 5 4.5\"/>";
+    const string ticketIcon = "<path d=\"M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4z\"/><path d=\"M14 7v10\" stroke-dasharray=\"2 2\"/>";
+    const string seatIcon = "<path d=\"M7 4h6a2 2 0 012 2v7H7zM5 13h12v4H5zM7 17v3M15 17v3\"/>";
+    const string cashIcon = "<rect x=\"2\" y=\"6\" width=\"20\" height=\"12\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/><path d=\"M6 12h.01M18 12h.01\"/>";
+    const string walletIcon = "<path d=\"M3 7a2 2 0 012-2h13v4\"/><rect x=\"3\" y=\"7\" width=\"18\" height=\"13\" rx=\"2\"/><circle cx=\"16.5\" cy=\"13.5\" r=\"1\"/>";
+    const string chartIcon = "<path d=\"M3 3v18h18\"/><path d=\"M7 15l4-5 3 3 5-7\"/>";
+    const string checkIcon = "<path d=\"M5 12l5 5 9-10\"/>";
+    var seatsAvail = Math.Max(0, Model.TodaySeats - Model.TodaySoldSeats);
+    var maxBar = Model.Last7.Count == 0 ? 1m : Math.Max(1m, Model.Last7.Max(x => x.Value));
+    var netMonth = Model.MonthRevenueAll - Model.MonthCost;
+    var netCash = Model.TodayCashIn - Model.TodayCashOut;
+    var netDay = Model.TodayCashIn - Model.TodayCashOut - Model.TodayExpenses;
+    const int R = 54;
+    var C = 2 * Math.PI * R;
+    var occ = Model.OccupancyPercent;
+    var occColor = occ >= 90 ? "#dc2626" : occ >= 60 ? "#f5a623" : "#16a34a";
+}
+@{
+    var petro = ViewData["PetroBalance"] as CodeBus.Core.Services.PetroAppBalanceService.Snapshot;
+    var petroTh = ViewData["PetroThreshold"] is decimal pd ? pd : CodeBus.Core.Services.PetroAppBalanceService.DefaultThreshold;
+}
+@if (petro is not null)
+{
+    var lowTotal = petro.HasReading && petro.Total is decimal tt && tt <= petroTh;
+    var cardBorder = !petro.HasReading ? "#cbd5e1" : (petro.Stale ? "#94a3b8" : (lowTotal ? "#dc2626" : "#16a34a"));
+    <div class="card" style="border-inline-start:4px solid @cardBorder">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+            <div>
+                <div class="card-title" style="margin:0">⛽ رصيد بتروآب</div>
+                <div class="sub">
+                    @if (!petro.HasReading)
+                    {
+                        <span>لا توجد قراءة ناجحة بعد — لن يُعرض رقم مخترع.</span>
+                    }
+                    else
+                    {
+                        <span>آخر قراءة ناجحة: @(petro.AtUtc is null ? "—" : Fmt.DateTime12(petro.AtUtc.Value))@(petro.Stale ? " · القراءة قديمة (أكثر من ٦ ساعات)" : "")</span>
+                    }
+                </div>
+            </div>
+            <div class="row" style="gap:18px;flex-wrap:wrap">
+                <div><div class="sub">رصيد الشركة الرئيسي</div><div style="font-size:19px;font-weight:800">@(petro.HasReading ? Fmt.Money(petro.Main ?? 0m) : "—")</div></div>
+                <div><div class="sub">إجمالي رصيد الشركة</div><div style="font-size:19px;font-weight:800;color:@(lowTotal ? "#b91c1c" : "inherit")">@(petro.HasReading ? Fmt.Money(petro.Total ?? 0m) : "—")</div></div>
+            </div>
+        </div>
+        @if (lowTotal)
+        {
+            <div class="alert alert-warning" style="margin:10px 0 0">
+                <b>إجمالي رصيد الشركة عند الحد أو أقل (@Fmt.Money(petroTh)) — مطلوب مراجعة الشحن.</b>
+            </div>
+        }
+    </div>
+}
+@{ var curBuild = CodeBus.Web.BuildInfo.Label; }
+@{
+    var homeSilence = ViewData["Silence"] as List<CodeBus.Core.Services.GpsSilence.Alert> ?? new List<CodeBus.Core.Services.GpsSilence.Alert>();
+}
+@{
+    var nextShift = ViewData["NextShift"] as CodeBus.Core.Services.EmployeePortalService.NextShift;
+    var shiftOffice = ViewData["ShiftOffice"] as string;
+}
+@if (nextShift is not null)
+{
+    <div class="card" style="padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span style="font-size:18px">🕒</span>
+        <b>مناوبتي القادمة:</b>
+        <span>@nextShift.Weekday @nextShift.Date</span>
+        <span>· @nextShift.TypeName</span>
+        <span>· من @nextShift.Start إلى @nextShift.End</span>
+        @if (!string.IsNullOrWhiteSpace(shiftOffice)) { <span>· @shiftOffice</span> }
+        <span class="sub" style="margin-inline-start:auto">
+            @(nextShift.DaysAway == 0 ? "اليوم" : nextShift.DaysAway == 1 ? "غدًا" : $"بعد {nextShift.DaysAway} يوم")
+        </span>
+        <a class="btn btn-ghost btn-sm" asp-controller="Me" asp-action="Index">ورديتي</a>
+    </div>
+}
+@if (homeSilence.Count > 0)
+{
+    <div class="card no-print" id="homeSilence" style="border:1px solid #fca5a5;background:#fef2f2;margin-bottom:12px">
+        <div class="card-head"><div>
+            <h3 class="card-title" style="color:#991b1b">⚠️ حافلات صامتة الآن — @homeSilence.Count</h3>
+            <div class="card-sub">رحلة داخل وقتها وجهازها لم يُرسل إشارة أكثر من ٢٠ دقيقة. تنبيه واحد لكل رحلة.</div>
+        </div>
+        <a class="btn btn-sm btn-ghost" asp-controller="Tracking" asp-action="Index">فتح التتبّع</a>
+        </div>
+        @foreach (var a in homeSilence)
+        {
+            var msg = CodeBus.Core.Services.GpsSilence.DriverMessage(a, DateTime.UtcNow);
+            var digits = (CodeBus.Core.Services.WhatsAppNumber.Normalize(a.DriverPhone ?? "") ?? "");
+            var wa = digits.Length < 8 ? null : "https://wa.me/" + (digits.StartsWith("20") ? digits : "20" + digits.TrimStart('0')) + "?text=" + Uri.EscapeDataString(msg);
+            <div style="border-top:1px solid #fecaca;padding:8px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+                <b style="min-width:90px">حافلة @a.BusNumber</b>
+                <span>@a.TripLabel</span>
+                <span class="small muted">آخر إشارة: @(a.LastSignalUtc is null ? "لا شيء" : CodeBus.Core.Services.Fmt.DateTime12(a.LastSignalUtc.Value)) · @(a.MinutesSilent == int.MaxValue ? "بلا إشارة" : a.MinutesSilent + " دقيقة")</span>
+                <span class="sp" style="flex:1"></span>
+                @if (wa is not null) { <a class="btn btn-sm" href="@wa" target="_blank" rel="noopener" data-no-tab>واتساب للسائق</a> }
+                <a class="btn btn-sm btn-ghost" asp-controller="Tracking" asp-action="Index" asp-route-tripId="@a.TripId">افتح الرحلة</a>
+            </div>
+        }
+    </div>
+}
+
+<div class="card no-print" id="cbUpdateCard" data-build="@curBuild" style="margin-bottom:12px">
+    <div class="card-head" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <div style="flex:1;min-width:220px">
+            <h3 class="card-title">🔄 تحديث البرنامج</h3>
+            <div class="card-sub">
+                النسخة الحالية: <b id="cbBuildNow">@curBuild</b>
+                <span id="cbBuildState" class="small muted" style="margin-inline-start:8px"></span>
+            </div>
+        </div>
+        <button type="button" class="btn or" id="cbUpdateBtn" onclick="cbForceUpdate(this)" style="min-width:170px">تحديث البرنامج</button>
+    </div>
+    <div class="small muted" id="cbUpdateMsg" style="margin-top:6px">
+        يجلب أحدث نسخة من الخادم ويُلغي أي نسخة قديمة محفوظة في المتصفح. لا يمسّ أي بيانات.
+    </div>
+</div>
+<script>
+(function () {
+    var card = document.getElementById('cbUpdateCard');
+    if (!card) return;
+    var build = card.dataset.build || '';
+    var KEY = 'cb.build.seen';
+    var now = document.getElementById('cbBuildNow');
+    var st = document.getElementById('cbBuildState');
+    var prev = '';
+    try { prev = localStorage.getItem(KEY) || ''; } catch (e) { }
+    if (prev && build && prev !== build) {
+        if (st) { st.textContent = 'آخر نسخة — حُدِّث من ' + prev; st.style.color = '#15803d'; st.style.fontWeight = '700'; }
+    } else if (build) {
+        if (st) { st.textContent = 'آخر نسخة'; st.style.color = '#15803d'; st.style.fontWeight = '700'; }
+    }
+    try { if (build) localStorage.setItem(KEY, build); } catch (e) { }
+    window.cbForceUpdate = function (btn) {
+        var msg = document.getElementById('cbUpdateMsg');
+        if (btn) { btn.disabled = true; btn.textContent = 'يُحدِّث…'; }
+        if (msg) msg.textContent = 'أُلغي أي نسخة محفوظة، ويُعاد التحميل الآن من الخادم…';
+        var done = function () {
+            var u = new URL(location.href);
+            u.searchParams.set('upd', Date.now().toString());
+            location.replace(u.toString());
+        };
+        var jobs = [];
+        try {
+            if ('serviceWorker' in navigator) {
+                jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+                    return Promise.all(rs.map(function (r) { return r.unregister(); }));
+                }).catch(function () { }));
+            }
+        } catch (e) { }
+        try {
+            if (window.caches && caches.keys) {
+                jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }).catch(function () { }));
+            }
+        } catch (e) { }
+        Promise.all(jobs).then(done, done);
+        setTimeout(done, 1500); // لا ينتظر المستخدم أكثر من ١.٥ ثانية
+    };
+})();
+</script>
+
+@if (ViewData["SystemStatus"] is CodeBus.Core.Services.SystemStatusService.Status sys)
+{
+    var backupOk = sys.BackupAtUtc is not null;
+    <div class="card" style="margin-bottom:12px">
+        <div class="card-head"><div>
+            <h3 class="card-title">🩺 حال النظام</h3>
+            <div class="card-sub">قراءة فقط — آخر نسخة احتياطية، آخر فحص ذاتي، أخطاء اليوم، وحالة قاعدة البيانات. لا يراها إلا المالك والمدير.</div>
+        </div></div>
+        <div class="tripnums">
+            <div><div class="k">آخر نسخة احتياطية</div>
+                <div class="v small">@(backupOk ? CodeBus.Core.Services.Fmt.DateTime12(sys.BackupAtUtc!.Value) : "غير معروفة")</div>
+                <div class="small muted">@(sys.BackupName ?? "—")</div></div>
+            <div><div class="k">آخر فحص ذاتي</div>
+                <div class="v small">@(sys.SelfCheckAtUtc is DateTime sc ? CodeBus.Core.Services.Fmt.DateTime12(sc) : "لم يُجرَ بعد")</div>
+                <div class="small @(sys.SelfCheckFailures > 0 ? "neg" : "muted")">@(sys.SelfCheckResult ?? "—")</div></div>
+            <div><div class="k">أخطاء اليوم</div>
+                <div class="v" style="color:@(sys.ErrorsToday > 0 ? "#dc2626" : "#16a34a")">@CodeBus.Core.Services.Fmt.Int(sys.ErrorsToday)</div>
+                <div class="small muted">بتوقيت القاهرة</div></div>
+            <div><div class="k">قاعدة البيانات</div>
+                <div class="v small" style="color:@(sys.DatabaseOk ? "#16a34a" : "#dc2626")">@(sys.DatabaseOk ? "متصلة" : "خطأ في القراءة")</div>
+                <div class="small muted">فُحصت @CodeBus.Core.Services.Fmt.Time12(sys.CheckedAtUtc)</div></div>
+        </div>
+    </div>
+}
+
+@if (ViewData["SalesHold"] is true)
+{
+    <div class="alert alert-danger" style="font-weight:700">
+        البيع موقوف الآن في كل المكاتب. القراءة والطباعة تعملان، ولا تُصدر تذاكر جديدة حتى يُرفع الإيقاف من الإعدادات.
+    </div>
+}
+
+@if (ViewData["HealthFail"] is string healthFail && healthFail.Length > 0)
+{
+    <div class="alert alert-danger" style="font-weight:700;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span style="color:#dc2626">● فحص السلامة: خطأ</span>
+        <span style="font-weight:400">@healthFail</span>
+        <a class="btn btn-sm btn-ghost" asp-controller="Settings" asp-action="Health">فتح فحص السلامة</a>
+    </div>
+}
+
+@if (isMoney && Model.Alerts.Count > 0)
+{
+    <div class="card" id="alerts" data-live-refresh="alerts">
+        <b>تنبيهات</b>
+        <div style="margin-top:8px">
+            @foreach (var a in Model.Alerts)
+            {
+                var cls = a.StartsWith("⛔") ? "alert alert-danger" : (a.StartsWith("⚠️") ? "alert alert-warning" : "alert");
+                <div class="@cls">@a</div>
+            }
+        </div>
+    </div>
+}
+
+<div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <b>رحلات اليوم</b>
+        <span class="sub">@Model.TodayLabel</span>
+    </div>
+    @if (Model.TodayLines.Count == 0)
+    {
+        <p class="sub">لا توجد رحلات اليوم. أنشئ رحلة.</p>
+    }
+    else
+    {
+        <div class="tw trt">
+            <table>
+                <thead>
+                    <tr>
+                        <th>التاريخ</th><th>الوقت</th><th>المجموعة</th><th>الخط</th><th>الحافلة</th>
+                        <th>السائق</th><th>المقاعد</th><th>الخزنة العام</th><th>الحالة</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in Model.TodayLines)
+                    {
+                        <tr>
+                            <td data-l="التاريخ">@t.DateLabel</td>
+                            <td data-l="الوقت">@t.TimeLabel</td>
+                            <td data-l="المجموعة">@{
+                                var gcls = t.GroupName == "الصعيد" ? "badge badge-said" : t.GroupName == "القاهرة" ? "badge badge-cairo" : "badge badge-muted";
+                            }<span class="@gcls">@t.GroupName</span></td>
+                            <td data-l="الخط"><b>@t.LineName</b></td>
+                            <td data-l="الحافلة">@t.BusNumber</td>
+                            <td data-l="السائق">@t.DriverName</td>
+                            <td data-l="المقاعد">@Fmt.Int(t.Sold) / @Fmt.Int(t.Seats)</td>
+                            <td data-l="الخزنة العام">@t.TreasuryState</td>
+                            <td data-l="الحالة"><span class="@t.StatusClass">@t.StatusLabel</span></td>
+                            <td data-l="فتح"><a class="btn sm or" asp-controller="Trips" asp-action="Details" asp-route-id="@t.Id">فتح</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="row qa" style="justify-content:flex-start;margin-bottom:12px">
+    @foreach (var g in Model.QuickGroups)
+    {
+        <a class="btn or" asp-controller="Trips" asp-action="Index" asp-route-group="@g">🎫 حجز @(g == "said" ? "الصعيد" : "القاهرة")</a>
+    }
+    @if (isMoney)
+    {
+        <a class="btn ghost" asp-controller="Expenses" asp-action="Index">💸 مصروف</a>
+    }
+</div>
+
+<div class="ptop">
+    <div>
+        <h1>لوحة التحكم</h1>
+        <div class="sub">@Model.TodayLabel</div>
+    </div>
+</div>
+
+<div class="kt4">
+    @Html.Raw(Kt(busIcon, "رحلات اليوم", Fmt.Int(Model.TodayTrips), "linear-gradient(135deg,#1c5a9e,#0f2a4a)"))
+    @Html.Raw(Kt(usersIcon, "ركاب اليوم", Fmt.Int(Model.TodaySoldSeats), "linear-gradient(135deg,#22b45a,#15803d)"))
+    @Html.Raw(Kt(ticketIcon, "تذاكر بيعت اليوم", Fmt.Int(Model.TodayTickets), "linear-gradient(135deg,#f8b53d,#e8920a)"))
+    @Html.Raw(Kt(seatIcon, "مقاعد متاحة اليوم", Fmt.Int(seatsAvail), "linear-gradient(135deg,#8b5cf6,#6d28d9)"))
+</div>
+
+@foreach (var g in Model.Groups)
+{
+    <div class="sech">ملخص حجز @g.Name</div>
+    <div class="card">
+        <div class="row" style="justify-content:space-between">
+            <b>ملخص حجز @g.Name</b>
+            <span class="sub">@Fmt.Int(g.Trips) رحلة اليوم</span>
+        </div>
+        <div class="kpis" style="margin-top:8px;grid-template-columns:repeat(5,1fr)">
+            <div class="kpi"><span>تذاكر بيعت اليوم</span><b>@Fmt.Int(g.Sold)</b></div>
+            <div class="kpi"><span>المحصَّل</span><b>@Fmt.Money(g.Paid)</b></div>
+            <div class="kpi"><span>المتبقي على الركاب</span><b>@Fmt.Money(g.Due)</b></div>
+            <div class="kpi"><span>الملغاة</span><b>@Fmt.Int(g.Cancelled)</b></div>
+            <div class="kpi"><span>مقاعد اليوم</span><b>@Fmt.Int(g.SoldSeats) / @Fmt.Int(g.Seats)</b></div>
+        </div>
+    </div>
+}
+
+<div class="card" style="border:2px solid #f5a623">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <b>أرقام اليوم · @Model.TodayLabel</b>
+        <span class="sub">تُحدَّث تلقائيًا</span>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+        <div style="flex:1;min-width:120px;text-align:center">
+            <div style="font-size:20px;font-weight:800;color:#0f2a4a">@Fmt.Int(Model.TodayTickets)</div>
+            <div class="sub">تذاكر بيعت اليوم</div>
+        </div>
+        <div style="flex:1;min-width:120px;text-align:center">
+            <div style="font-size:20px;font-weight:800;color:#16a34a">@Fmt.Money(Model.TodayCollected)</div>
+            <div class="sub">محصّل التذاكر</div>
+        </div>
+        @if (isMoney)
+        {
+            <div style="flex:1;min-width:210px;border:1px solid #e2e8f0;border-radius:12px;padding:8px">
+                <div style="text-align:center;font-weight:800;color:#0f2a4a;margin-bottom:6px">حركة الخزنة</div>
+                <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap">
+                    <div style="text-align:center"><div style="font-size:18px;font-weight:800;color:#16a34a">@Fmt.Money(Model.TodayCashIn)</div><div class="sub">وارد</div></div>
+                    <div style="text-align:center"><div style="font-size:18px;font-weight:800;color:#dc2626">@Fmt.Money(Model.TodayCashOut)</div><div class="sub">منصرف</div></div>
+                    <div style="text-align:center"><div style="font-size:18px;font-weight:800;color:@(netCash >= 0 ? "#16a34a" : "#dc2626")">@Fmt.Money(netCash)</div><div class="sub">صافيها</div></div>
+                </div>
+                <details class="sub" style="text-align:center;margin-top:4px">
+                    <summary style="cursor:pointer">ⓘ من أين جاء الرقم</summary>
+                    <div style="margin-top:4px">داخل: @Fmt.Int(Model.TodayCashInCount) حركة · خارج: @Fmt.Int(Model.TodayCashOutCount) حركة</div>
+                    <div>@(string.IsNullOrWhiteSpace(Model.TodayCashKinds) ? "لا حركات اليوم" : Model.TodayCashKinds)</div>
+                </details>
+            </div>
+            <div style="flex:1;min-width:210px;border:1px solid #e2e8f0;border-radius:12px;padding:8px">
+                <div style="text-align:center;font-weight:800;color:#0f2a4a;margin-bottom:6px">المصروفات</div>
+                <div class="row" style="gap:10px;justify-content:center;flex-wrap:wrap">
+                    <div style="text-align:center"><div style="font-size:18px;font-weight:800;color:#dc2626">@Fmt.Money(Model.TodayExpensesOnly)</div><div class="sub">مصروفات</div></div>
+                    <div style="text-align:center"><div style="font-size:18px;font-weight:800;color:#dc2626">@Fmt.Money(Model.TodayFuel)</div><div class="sub">وقود</div></div>
+                    <div style="text-align:center"><div style="font-size:18px;font-weight:800;color:#b91c1c">@Fmt.Money(Model.TodayExpenses)</div><div class="sub">مجموعها</div></div>
+                </div>
+                <details class="sub" style="text-align:center;margin-top:4px">
+                    <summary style="cursor:pointer">ⓘ من أين جاء الرقم</summary>
+                    <div style="margin-top:4px">سندات مصروف: @Fmt.Int(Model.TodayExpenseCount) · تعبئات وقود: @Fmt.Int(Model.TodayFuelCount)</div>
+                </details>
+            </div>
+            <div style="flex:1;min-width:150px;text-align:center;border:2px solid @(netDay >= 0 ? "#16a34a" : "#dc2626");border-radius:12px;padding:8px">
+                <div style="font-size:22px;font-weight:800;color:@(netDay >= 0 ? "#16a34a" : "#dc2626")">@Fmt.Money(netDay)</div>
+                <div class="sub">صافي اليوم</div>
+                <div class="sub" style="font-size:11px">حركة الخزنة + المصروفات</div>
+            </div>
+        }
+    </div>
+</div>
+
+@if (isMoney)
+{
+    <div class="kt4">
+        @Html.Raw(Kt(cashIcon, "تحصيل اليوم", Fmt.Money(Model.TodayCollected), "linear-gradient(135deg,#22b45a,#15803d)"))
+        @Html.Raw(Kt(walletIcon, "مصروفات اليوم", Fmt.Money(Model.TodayExpenses), "linear-gradient(135deg,#ef4444,#b91c1c)"))
+        @Html.Raw(Kt(chartIcon, "إيراد الشهر", Fmt.Money(Model.MonthRevenueAll), "linear-gradient(135deg,#1c5a9e,#0f2a4a)"))
+        @Html.Raw(Kt(checkIcon, "صافي الشهر", Fmt.Money(netMonth), netMonth >= 0 ? "linear-gradient(135deg,#22b45a,#15803d)" : "linear-gradient(135deg,#ef4444,#b91c1c)"))
+    </div>
+
+    <div class="card">
+        <div class="ptop">
+            <b>الرحلات الخارجية هذا الشهر</b>
+            <div class="row">
+                <a class="btn sm gray" asp-controller="ExternalTrips" asp-action="Index">عرض الرحلات الخارجية</a>
+            </div>
+        </div>
+        <div class="kpis">
+            <div class="kpi"><span>رحلات مستحقة</span><b>@Fmt.Int(Model.ExternalDueCount)</b></div>
+            <div class="kpi"><span>إيرادها</span><b>@Fmt.Money(Model.ExternalRevenue)</b></div>
+            <div class="kpi"><span>مصروفاتها</span><b>@Fmt.Money(Model.ExternalCost)</b></div>
+            <div class="kpi"><span>صافيها</span><b class="@(Model.ExternalRevenue - Model.ExternalCost >= 0 ? "pos" : "neg")">@Fmt.Money(Model.ExternalRevenue - Model.ExternalCost)</b></div>
+        </div>
+        <p class="sub">تُحتسب داخل «إيراد الشهر» و«صافي الشهر» عندما يحين موعدها وتكون غير ملغاة، مثل الرحلات المجدولة.</p>
+    </div>
+}
+
+@if (isMoney)
+{
+    <div class="dgrid">
+        <div class="card">
+            <b>تحصيل التذاكر آخر 7 أيام</b>
+            <div class="bars">
+                @foreach (var bar in Model.Last7)
+                {
+                    <div class="bc @(bar.IsToday ? "td" : "")">
+                        <span class="bv">@(bar.Value != 0 ? Fmt.Money(bar.Value) : "")</span>
+                        <div class="bb" style="height:@(Math.Max(3, (int)Math.Round((double)bar.Value / (double)maxBar * 100 * 0.78)))%"></div>
+                        <span>@bar.DayName</span>
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="card" style="text-align:center">
+            <b>إشغال اليوم</b>
+            <div class="donut">
+                <svg width="150" height="150" viewBox="0 0 150 150">
+                    <circle cx="75" cy="75" r="@R" fill="none" stroke="#e8eef6" stroke-width="14"/>
+                    <circle cx="75" cy="75" r="@R" fill="none" stroke="@occColor" stroke-width="14" stroke-linecap="round"
+                            stroke-dasharray="@((C * occ / 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) @C.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"/>
+                </svg>
+                <div class="dv"><b>@occ%</b><span>@Fmt.Int(Model.TodaySoldSeats) من @Fmt.Int(Model.TodaySeats) مقعد</span></div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="dgrid">
+        <div class="card"><b>مقاعد اليوم</b><p class="sub">@Fmt.Int(Model.TodaySoldSeats) محجوز من @Fmt.Int(Model.TodaySeats)</p></div>
+        <div class="card" style="text-align:center">
+            <b>إشغال اليوم</b>
+            <div class="donut">
+                <svg width="150" height="150" viewBox="0 0 150 150">
+                    <circle cx="75" cy="75" r="@R" fill="none" stroke="#e8eef6" stroke-width="14"/>
+                    <circle cx="75" cy="75" r="@R" fill="none" stroke="@occColor" stroke-width="14" stroke-linecap="round"
+                            stroke-dasharray="@((C * occ / 100).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) @C.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)"/>
+                </svg>
+                <div class="dv"><b>@occ%</b><span>@Fmt.Int(Model.TodaySoldSeats) من @Fmt.Int(Model.TodaySeats) مقعد</span></div>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="card">
+    <b>الرحلات القادمة</b>
+    @if (Model.NextTrips.Count == 0)
+    {
+        <p class="sub">لا توجد رحلات قادمة.</p>
+    }
+    else
+    {
+        <div class="trcards">
+            @foreach (var t in Model.NextTrips)
+            {
+                <div class="trc" onclick="location.href='/Trips/Details/@t.Id'">
+                    <div class="trrow"><b dir="ltr">@t.TimeLabel</b><span class="sub">@t.DateLabel</span></div>
+                    <div class="trrow"><b>@t.LineName</b><span class="@t.StatusClass">@t.StatusLabel</span></div>
+                    <div class="trrow sub"><span>🚌 @t.BusNumber</span><span>🧑‍✈️ @t.DriverName</span></div>
+                    <div class="trrow"><span>المقاعد <b>@Fmt.Int(t.Sold) / @Fmt.Int(t.Seats)</b></span><span class="trgo">فتح ›</span></div>
+                </div>
+            }
+        </div>
+        <div class="tw trt">
+            <table>
+                <thead>
+                    <tr><th>التاريخ</th><th>الوقت</th><th>الخط</th><th>الحافلة</th><th>السائق</th><th>المقاعد</th><th>الحالة</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in Model.NextTrips)
+                    {
+                        <tr style="cursor:pointer" onclick="location.href='/Trips/Details/@t.Id'">
+                            <td data-l="التاريخ">@t.DateLabel</td>
+                            <td data-l="الوقت">@t.TimeLabel</td>
+                            <td data-l="الخط"><b>@t.LineName</b></td>
+                            <td data-l="الحافلة">@t.BusNumber</td>
+                            <td data-l="السائق">@t.DriverName</td>
+                            <td data-l="المقاعد">@Fmt.Int(t.Sold)/@Fmt.Int(t.Seats)</td>
+                            <td data-l="الحالة"><span class="@t.StatusClass">@t.StatusLabel</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (ViewData["Perf"] is CodeBus.Web.Infrastructure.PerfSummary perf)
+{
+    @if (ViewData["MyTodo"] is System.Collections.IEnumerable todoRows)
+    {
+        var items = todoRows.Cast<(string Title, int Count, string Url, string Hint)>().ToList();
+        <div class="card" id="myTodoCard">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title">المطلوب منك (@items.Count)</h3>
+                    <div class="card-sub">ما ينتظر قرارك أو متابعتك اليوم — كل سطر يفتح صفحته.</div>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>البند</th><th>العدد</th><th>التفصيل</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var it in items)
+                    {
+                        <tr>
+                            <td><b>@it.Title</b></td>
+                            <td class="num">@Fmt.Int(it.Count)</td>
+                            <td class="muted">@it.Hint</td>
+                            <td><a class="btn btn-ghost btn-sm" href="@it.Url">فتح</a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @if (ViewData["LosingTrips"] is System.Collections.IEnumerable losingRows)
+    {
+        var losing = losingRows.Cast<dynamic>().ToList();
+        <div class="card" id="losingTripsCard" style="border:1px solid #fecaca;background:#fff7f7">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title">رحلات قادمة خاسرة (@losing.Count)</h3>
+                    <div class="card-sub">إيرادها المباع أقل من مصروفها المسجَّل — <b>تنبيه فقط</b>: لا يُلغى ولا يُعدَّل شيء تلقائيًا؛ القرار للمالك (تُدمج أو تُؤجَّل).</div>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>الرحلة</th><th>الخط</th><th>الانطلاق</th><th>الإيراد المباع</th><th>المصروف المسجَّل</th><th>الخسارة</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var r in losing)
+                    {
+                        <tr>
+                            <td class="num">@r.Code</td>
+                            <td>@r.LineName</td>
+                            <td class="num">@Fmt.DateTime12((DateTime)r.DepartureAtUtc)</td>
+                            <td class="num">@Fmt.Money((decimal)r.Revenue)</td>
+                            <td class="num">@Fmt.Money((decimal)r.Expense)</td>
+                            <td class="num"><b style="color:#b91c1c">@Fmt.Money((decimal)r.Loss)</b></td>
+                            <td><a class="btn btn-ghost btn-sm" asp-controller="Trips" asp-action="Details" asp-route-id="@r.Id">فتح</a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    @if (ViewData["PendingReview"] is System.Collections.IEnumerable pendingRows)
+    {
+        var rows = pendingRows.Cast<dynamic>().ToList();
+        <div class="card" id="pendingReviewCard" style="border:1px solid #fcd34d;background:#fffbeb">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title">حجوزات معلّقة للمراجعة (@rows.Count)</h3>
+                    <div class="card-sub">حجوزات جرت بلا اتصال وتعارض مقعدها مع جهاز آخر — محفوظة كما هي، لم تُلغَ ولم يُكتب فوق حجز أحد. راجعها وأصدر التذكرة أو أعد المقعد.</div>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>التذكرة</th><th>الرحلة</th><th>المقعد</th><th>الراكب</th><th>الهاتف</th><th>المدفوع</th><th>وقت الحجز</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var r in rows)
+                    {
+                        <tr>
+                            <td class="num">@r.Id</td>
+                            <td>@r.TripName</td>
+                            <td class="num">@r.SeatNumber</td>
+                            <td>@r.PassengerName</td>
+                            <td class="num">@r.PassengerPhone</td>
+                            <td class="num">@Fmt.Money((decimal)r.PaidAmount)</td>
+                            <td class="num">@Fmt.DateTime12((DateTime)r.IssuedAtUtc)</td>
+                            <td><a class="btn btn-ghost btn-sm" asp-controller="Tickets" asp-action="View" asp-route-id="@r.Id">عرض</a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <div class="card" id="perfCard">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">⚡ عدّاد الأداء — قياس الخادم</h3>
+                <div class="card-sub">يقيس زمن تنفيذ الطلبات على الخادم نفسه، لا جهازك ولا شبكتك. القياس يبدأ مع تشغيل التطبيق ويُحفظ في الذاكرة فقط، بلا أي كتابة على بياناتك.</div>
+            </div>
+        </div>
+        <div class="kpis" style="margin-top:6px">
+            <div class="kpi"><span>عدد الطلبات المقيسة</span><b>@Fmt.Int((int)perf.TotalRequests)</b></div>
+            <div class="kpi"><span>متوسط زمن التنفيذ</span><b>@perf.AvgMs.ToString("0.0") مللي</b></div>
+            <div class="kpi"><span>أبطأ ٥٪ (p95)</span><b>@perf.P95Ms.ToString("0.0") مللي</b></div>
+            <div class="kpi"><span>بداية القياس</span><b style="font-size:14px">@Fmt.DateTime12(perf.SinceUtc)</b></div>
+        </div>
+        <div class="muted" style="margin:8px 0">آخر @Fmt.Int(perf.WindowSize) طلبًا. الأرقام تشمل تنفيذ الكود على الخادم فقط، ولا تشمل إنترنت جهازك.</div>
+        @if (perf.Slowest.Count == 0)
+        {
+            <p class="muted">لا قياسات بعد.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>الصفحة</th><th>عدد الطلبات</th><th>المتوسط</th><th>الأبطأ</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in perf.Slowest)
+                    {
+                        <tr>
+                            <td>@CodeBus.Web.Infrastructure.PerfLabels.Name(row.Path)<div class="muted small mono" dir="ltr" style="font-size:11px">@row.Path</div></td>
+                            <td class="num">@Fmt.Int(row.Count)</td>
+                            <td class="num">@row.AvgMs.ToString("0.0") مللي</td>
+                            <td class="num">@row.MaxMs.ToString("0.0") مللي</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+
+@* عدّاد الموظف الشخصي (طلب المالك ٢٧ ديسمبر) — في أسفل اللوحة كي لا يغيّر ترتيب البطاقات المثبّت باختبار *@
+@{
+    var my = ViewData["MyCounter"] as CodeBus.Core.Services.MyCounterService.Counter;
+}
+@if (my is not null && !my.IsEmpty)
+{
+    <div class="card" style="margin-bottom:12px;border:1px solid #f2d08a;background:#fffdf6">
+        <div class="card-head"><h3 class="card-title">📊 عدّادي اليوم</h3>
+            <div class="card-sub">أرقامك أنت فقط — لا أرقام زملائك.</div></div>
+        <div class="row" style="gap:18px;flex-wrap:wrap;padding:6px 2px">
+            <div><div class="small muted">تذاكر أصدرتها</div><div style="font-size:20px;font-weight:800">@Fmt.Int(my.Tickets)</div></div>
+            <div><div class="small muted">قيمتها</div><div style="font-size:20px;font-weight:800">@Fmt.Money(my.TicketsValue)</div></div>
+            <div><div class="small muted">حركات نقدية سجّلتها</div><div style="font-size:20px;font-weight:800">@Fmt.Int(my.CashEntries)</div></div>
+            <div><div class="small muted">داخل</div><div style="font-size:20px;font-weight:800;color:#137a3f">@Fmt.Money(my.CashIn)</div></div>
+            <div><div class="small muted">خارج</div><div style="font-size:20px;font-weight:800;color:#b42318">@Fmt.Money(my.CashOut)</div></div>
+            <div><div class="small muted">الصافي</div><div style="font-size:20px;font-weight:800">@Fmt.Money(my.CashNet)</div></div>
+        </div>
+    </div>
+}

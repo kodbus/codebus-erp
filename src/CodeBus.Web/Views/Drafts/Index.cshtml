@@ -1,0 +1,51 @@
+@model IReadOnlyList<CodeBus.Core.Domain.BookingDraft>
+@{
+    ViewData["Title"] = "مسوداتي";
+    var labels = (Dictionary<int, string>)ViewBag.TripLabels;
+    string When(DateTime utc) => CodeBus.Core.Services.Fmt.DateTime12(utc);
+}
+<div class="card">
+    <div class="card-head"><div>
+        <h3 class="card-title">📝 مسودات الحجز</h3>
+        <div class="card-sub">
+            ما تكتبه في شاشة البيع يُحفظ هنا لتعود إليه. <strong>ليست تذكرة</strong>: لا مقعد محجوز، ولا مبلغ، ولا أثر في الخزينة.
+            تظهر لك وحدك، وتُحذف تلقائيًا بعد ٢٤ ساعة.
+        </div>
+    </div></div>
+    @if (Model.Count == 0)
+    {
+        <div class="muted" style="padding:10px">لا مسودات محفوظة الآن.</div>
+    }
+    else
+    {
+        <div class="tw">
+            <table class="tbl">
+                <thead><tr><th>الرحلة</th><th>الراكب</th><th>الموبايل</th><th>المقاعد</th><th>المدفوع</th><th>ملاحظة</th><th>حُفظت</th><th>تنتهي</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var d in Model)
+                {
+                    var label = labels.TryGetValue(d.TripId, out var tv) ? tv : ("#" + d.TripId);
+                    <tr>
+                        <td>@label</td>
+                        <td>@(string.IsNullOrWhiteSpace(d.PassengerName) ? "—" : d.PassengerName)</td>
+                        <td dir="ltr">@(d.PassengerPhone ?? "—")</td>
+                        <td dir="ltr">@(d.Seats ?? "—")</td>
+                        <td>@(d.Paid is null ? "—" : d.Paid.Value.ToString("0.##") + " ج.م")</td>
+                        <td>@(d.Note ?? "—")</td>
+                        <td>@When(d.SavedAtUtc)</td>
+                        <td>@When(d.ExpiresAtUtc)</td>
+                        <td>
+                            <a class="btn btn-sm btn-ghost" asp-controller="Trips" asp-action="Details" asp-route-id="@d.TripId">متابعة</a>
+                            <form method="post" asp-action="Delete" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@d.Id" />
+                                <button class="btn btn-sm btn-ghost" type="submit" onclick="return confirm('حذف المسودة؟');">حذف</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

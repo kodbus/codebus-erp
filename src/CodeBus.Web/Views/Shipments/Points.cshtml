@@ -1,0 +1,85 @@
+@model IReadOnlyList<CodeBus.Core.Domain.ShippingPoint>
+@{
+    ViewData["Title"] = "نقاط الشحن";
+    var stations = (ViewBag.Stations as IReadOnlyList<CodeBus.Core.Domain.Station>) ?? new List<CodeBus.Core.Domain.Station>();
+    var offices = (ViewBag.Offices as IReadOnlyList<CodeBus.Core.Domain.Office>) ?? new List<CodeBus.Core.Domain.Office>();
+    var canManage = (bool)(ViewBag.CanManage ?? false);
+    var edit = ViewBag.Edit as CodeBus.Core.Domain.ShippingPoint;
+    var stName = stations.ToDictionary(s => s.Id, s => s.Name);
+    var ofName = offices.ToDictionary(o => o.Id, o => o.Name);
+}
+@* العنوان يأتي من قالب الصفحة المشترك — لا نكرّره هنا. *@
+@if (canManage)
+{
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">@(edit is null ? "نقطة شحن جديدة" : "تعديل النقطة: " + edit.Name)</h3>
+            <div class="card-sub">الاسم والمدينة مطلوبان. العنوان والتليفون والمواعيد تظهر للعميل في التتبع.</div></div></div>
+        <form method="post" asp-controller="Shipments" asp-action="SavePoint">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@(edit?.Id)" />
+            <div class="form-grid">
+                <div class="field"><label for="pName">اسم النقطة</label><input id="pName" name="name" required minlength="3" value="@edit?.Name" placeholder="نقطة طهطا — كشك عم صابر" /></div>
+                <div class="field"><label for="pStation">المدينة / المحطة</label>
+                    <select id="pStation" name="stationId"><option value="">—</option>
+                        @foreach (var s in stations) { <option value="@s.Id" selected="@(edit?.StationId == s.Id)">@s.Name</option> }
+                    </select></div>
+                <div class="field"><label for="pPhone">تليفون النقطة</label><input id="pPhone" name="phone" inputmode="tel" dir="ltr" value="@edit?.Phone" /></div>
+                <div class="field"><label for="pContact">المسؤول</label><input id="pContact" name="contactName" value="@edit?.ContactName" /></div>
+                <div class="field" style="grid-column:1/-1"><label for="pAddress">العنوان</label><input id="pAddress" name="address" value="@edit?.Address" placeholder="شارع الجمهورية أمام الموقف" /></div>
+                <div class="field" style="grid-column:1/-1"><label for="pHours">مواعيد العمل</label><input id="pHours" name="hours" value="@edit?.Hours" placeholder="٩ ص إلى ٩ م، الجمعة مغلق" /></div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">حفظ النقطة</button>
+                @if (edit is not null) { <a class="btn btn-ghost" asp-action="Points">إلغاء التعديل</a> }
+                <a class="btn btn-ghost" asp-action="Index">رجوع للشحنات</a>
+            </div>
+        </form>
+    </div>
+}
+else
+{
+    <div class="alert alert-warn">عرض فقط — إدارة نقاط الشحن من صلاحية المالك أو المدير.</div>
+}
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">النقاط المسجَّلة</h3><div class="card-sub">@Model.Count نقطة.</div></div></div>
+    @if (Model.Count == 0)
+    {
+        <p class="sub">لا نقاط شحن بعد.</p>
+    }
+    else
+    {
+        <div class="tw">
+            <table>
+                <thead><tr><th>النقطة</th><th>المدينة</th><th>التليفون</th><th>المسؤول</th><th>العنوان</th><th>المواعيد</th><th>المكتب</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var p in Model)
+                {
+                    <tr>
+                        <td data-l="النقطة">@p.Name</td>
+                        <td data-l="المدينة">@(p.StationId is int st ? stName.GetValueOrDefault(st, "—") : "—")</td>
+                        <td data-l="التليفون"><span dir="ltr">@(string.IsNullOrWhiteSpace(p.Phone) ? "—" : p.Phone)</span></td>
+                        <td data-l="المسؤول">@(string.IsNullOrWhiteSpace(p.ContactName) ? "—" : p.ContactName)</td>
+                        <td data-l="العنوان">@(string.IsNullOrWhiteSpace(p.Address) ? "—" : p.Address)</td>
+                        <td data-l="المواعيد">@(string.IsNullOrWhiteSpace(p.Hours) ? "—" : p.Hours)</td>
+                        <td data-l="المكتب">@(p.OfficeId is int of ? ofName.GetValueOrDefault(of, "—") : "كل المكاتب")</td>
+                        <td data-l="الحالة">@(p.IsActive ? "تعمل" : "معطَّلة")</td>
+                        <td>
+                            @if (canManage)
+                            {
+                                <a class="btn btn-ghost btn-sm" asp-action="Points" asp-route-edit="@p.Id">تعديل</a>
+                                <form method="post" asp-action="TogglePoint" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <input type="hidden" name="active" value="@(p.IsActive ? "false" : "true")" />
+                                    <button type="submit" class="btn btn-ghost btn-sm">@(p.IsActive ? "تعطيل" : "تشغيل")</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

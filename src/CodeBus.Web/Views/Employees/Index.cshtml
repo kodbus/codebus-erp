@@ -1,0 +1,205 @@
+@model IReadOnlyList<CodeBus.Core.Domain.Employee>
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "الموظفون";
+    var users = ViewData["Users"] as IReadOnlyList<AppUser> ?? new List<AppUser>();
+    var offices = ViewData["Offices"] as IReadOnlyList<Office> ?? new List<Office>();
+    var q = ViewData["Q"] as string ?? string.Empty;
+    var active = Model.Count(e => e.IsActive);
+    var stopped = Model.Count(e => !e.IsActive);
+    var totalSalary = Model.Where(e => e.IsActive).Sum(e => e.Salary);
+}
+<div class="ptop">
+    <div>
+        <h1>الموظفون</h1>
+        <div class="sub">ملفات الموظفين: الوظيفة والراتب والحالة وربط الحساب</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Payroll" asp-action="Index">💵 المرتبات</a>
+        <a class="btn btn-ghost" asp-controller="Attendance" asp-action="Index">⏱️ الحضور والانصراف</a>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('empNew').classList.add('show')">＋ موظف</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-warn">@err</div> }
+
+<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#0f2a4a">@active</div>
+        <div class="sub">موظف على رأس العمل</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#dc2626">@stopped</div>
+        <div class="sub">موقوف</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#2563eb">@Fmt.Money(totalSalary)</div>
+        <div class="sub">إجمالي مرتبات على رأس العمل</div>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" class="row" style="margin-bottom:10px;gap:8px;align-items:center">
+        <input name="q" value="@q" placeholder="🔍 اسم أو وظيفة" style="max-width:220px" />
+        <button class="btn btn-ghost btn-sm" type="submit">بحث</button>
+        @if (q.Length > 0) { <a class="btn btn-ghost btn-sm" asp-controller="Employees" asp-action="Index">مسح</a> }
+    </form>
+
+    @if (Model.Count == 0)
+    {
+        <p class="sub">لا يوجد موظفون. أضف موظفًا لتسجيل مرتبه.</p>
+    }
+    else
+    {
+        <div class="tw">
+            <table>
+                <thead>
+                <tr>
+                    <th>الموظف</th>
+                    <th>الوظيفة</th>
+                    <th>المكتب</th>
+                    <th>الهاتف</th>
+                    <th>المرتب</th>
+                    <th>الحالة</th>
+                    <th>الحساب المرتبط</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var e in Model)
+                {
+                    var linked = users.FirstOrDefault(u => u.Id == e.UserId);
+                    <tr>
+                        <td><b>@e.FullName</b></td>
+                        <td>@(string.IsNullOrWhiteSpace(e.Job) ? "—" : e.Job)</td>
+                        <td>@(e.Office?.Name ?? "—")</td>
+                        <td dir="ltr" class="small">@(string.IsNullOrWhiteSpace(e.Phone) ? "—" : e.Phone)</td>
+                        <td class="num">@Fmt.Money(e.Salary)</td>
+                        <td><span class="badge @(e.IsActive ? "badge-ok" : "badge-danger")">@(e.IsActive ? "على رأس العمل" : "موقوف")</span></td>
+                        <td style="min-width:200px">
+                            <form method="post" asp-controller="Employees" asp-action="Link" style="display:flex;gap:4px;align-items:center;flex-wrap:nowrap">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@e.Id" />
+                                <input type="hidden" name="userId" id="lk@(e.Id)" value="@(e.UserId?.ToString() ?? "")" />
+                                <span class="small" id="lkn@(e.Id)" style="flex:1 1 auto;min-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">@(linked is null ? "— بلا حساب —" : (string.IsNullOrWhiteSpace(linked.FullName) ? (linked.Email ?? linked.UserName) : linked.FullName))</span>
+                                <button class="btn btn-sm btn-ghost" type="button" style="white-space:nowrap;flex:0 0 auto" onclick="accPick('lk@(e.Id)','lkn@(e.Id)',true)">ربط الحساب</button>
+                            </form>
+                        </td>
+                        <td class="actions-cell" style="min-width:210px">
+                            <div style="display:flex;gap:6px;flex-wrap:wrap">
+                                <a class="btn btn-sm btn-ghost" asp-controller="Employees" asp-action="File" asp-route-id="@e.Id">ملف</a>
+                                <a class="btn btn-sm btn-ghost" asp-controller="Employees" asp-action="Schedule" asp-route-id="@e.Id">جدول</a>
+                                <form method="post" asp-controller="Employees" asp-action="Toggle" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@e.Id" />
+                                    <button class="btn btn-sm @(e.IsActive ? "btn-danger" : "btn-ghost")" type="submit">@(e.IsActive ? "إيقاف" : "تشغيل")</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="modal" id="empNew" role="dialog" aria-modal="true">
+    <div class="mbox" style="max-width:520px">
+        <div class="mhead">
+            <b>＋ موظف جديد</b>
+            <button type="button" class="x" onclick="document.getElementById('empNew').classList.remove('show')">✕</button>
+        </div>
+        <form method="post" asp-controller="Employees" asp-action="Create">
+            @Html.AntiForgeryToken()
+            <div class="mbody">
+                <div class="form-grid">
+                    <div class="field"><label for="n1">الاسم</label><input id="n1" name="fullName" required /></div>
+                    <div class="field"><label for="n2">الوظيفة</label><input id="n2" name="job" value="موظف حجز" /></div>
+                    <div class="field"><label for="n3">الهاتف</label><input id="n3" name="phone" inputmode="tel" dir="ltr" /></div>
+                    <div class="field"><label for="n4">الراتب الشهري</label><input id="n4" name="salary" type="number" step="0.01" min="0" value="0" /></div>
+                    <div class="field">
+                        <label for="n5">المكتب</label>
+                        <select id="n5" name="officeId">
+                            <option value="">— بلا مكتب —</option>
+                            @foreach (var o in offices)
+                            {
+                                <option value="@o.Id">@o.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="n6">الحساب المرتبط</label>
+                        <input type="hidden" id="n6" name="userId" value="" />
+                        <div style="display:flex;gap:6px;align-items:center">
+                            <span class="small" id="n6n">— بلا حساب —</span>
+                            <button class="btn btn-sm btn-ghost" type="button" onclick="accPick('n6','n6n')">اختيار حساب</button>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="n7">الحالة</label>
+                        <select id="n7" name="isActive">
+                            <option value="true" selected>على رأس العمل</option>
+                            <option value="false">موقوف</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="mfoot">
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('empNew').classList.remove('show')">إغلاق</button>
+                <button type="submit" class="btn btn-primary">حفظ</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal" id="accPick" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:80">
+    <div style="background:#fff;max-width:460px;width:96%;margin:8vh auto;border-radius:12px;padding:14px">
+        <h3 style="margin:0 0 8px">اختر الحساب</h3>
+        <input id="accQ" placeholder="اكتب اسم الحساب…" oninput="accSearch()" style="width:100%" />
+        <div id="accList" style="max-height:260px;overflow:auto;margin-top:8px"></div>
+        <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:10px">
+            <button class="btn btn-ghost" type="button" onclick="accSet('','— بلا حساب —')">بلا حساب</button>
+            <button class="btn btn-ghost" type="button" onclick="document.getElementById('accPick').style.display='none'">إغلاق</button>
+        </div>
+    </div>
+</div>
+<script>
+var accTarget = null, accLabel = null, accTimer = null, accSubmit = false;
+function accPick(target, label, submit) {
+    accTarget = target; accLabel = label; accSubmit = (submit === true);
+    document.getElementById('accQ').value = '';
+    document.getElementById('accList').innerHTML = '';
+    document.getElementById('accPick').style.display = 'block';
+    accSearch();
+    setTimeout(function () { document.getElementById('accQ').focus(); }, 50);
+}
+function accSearch() {
+    clearTimeout(accTimer);
+    accTimer = setTimeout(function () {
+        var q = document.getElementById('accQ').value || '';
+        fetch('/Employees/UserSearch?q=' + encodeURIComponent(q), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { return r.json(); })
+            .then(function (rows) {
+                var box = document.getElementById('accList');
+                if (!rows.length) { box.innerHTML = '<div class="small muted" style="padding:6px">لا حساب مطابق.</div>'; return; }
+                box.innerHTML = rows.map(function (u) {
+                    return '<div class="accrow" style="padding:6px;border-bottom:1px solid #eee;cursor:pointer" data-id="' + u.id + '" data-name="' + (u.name || '').replace(/"/g, '&quot;') + '">' +
+                        '<b dir="ltr">' + (u.userName || '') + '</b> · ' + (u.name || '') + '</div>';
+                }).join('');
+                Array.prototype.forEach.call(box.querySelectorAll('.accrow'), function (el) {
+                    el.onclick = function () { accSet(el.dataset.id, el.dataset.name); };
+                });
+            })
+            .catch(function () { document.getElementById('accList').innerHTML = '<div class="small muted" style="padding:6px">تعذّر البحث.</div>'; });
+    }, 180);
+}
+function accSet(id, name) {
+    var h = accTarget ? document.getElementById(accTarget) : null;
+    if (h) h.value = id || '';
+    if (accLabel) { var s = document.getElementById(accLabel); if (s) s.textContent = name || '— بلا حساب —'; }
+    document.getElementById('accPick').style.display = 'none';
+    if (accSubmit && h && h.form) h.form.submit();
+}
+</script>

@@ -1,0 +1,169 @@
+@model IReadOnlyList<CodeBus.Web.Controllers.UsersController.StaffRow>
+@using CodeBus.Core.Domain
+@{
+    var offices = ViewData["Offices"] as List<(int Id, string Name, string Code)> ?? new List<(int, string, string)>();
+    var counts = ViewData["OfficeCounts"] as List<(string Office, int Count)> ?? new List<(string, int)>();
+    var q = ViewData["Q"] as string ?? "";
+    var total = (int)(ViewData["Total"] ?? 0);
+    var shown = (int)(ViewData["Shown"] ?? 0);
+    var canManage = ViewData["CanManage"] is true;
+    var roles = Enum.GetValues<Role>().Where(r => r != Role.Owner).ToList();
+    var officeId = ViewData["OfficeId"] as int?;
+    var officeName = ViewData["OfficeName"] as string ?? "";
+    var officeGroup = ViewData["OfficeGroup"] as string ?? "";
+    var officeMode = officeId is int;
+    var groupLabel = officeGroup == "said" ? "الصعيد" : officeGroup == "cairo" ? "القاهرة" : "";
+    // اسم المكتب يبدأ غالبًا بكلمة «مكتب»، فلا نكرّرها في العنوان.
+    var officeShort = officeName.StartsWith("مكتب ") ? officeName.Substring(5) : officeName;
+    ViewData["Title"] = officeMode ? ("حسابات مكتب " + officeShort) : "حسابات الموظفين";
+}
+<div class="ptop">
+    <div>
+        @if (officeMode)
+        {
+            <h1>حسابات مكتب @officeShort</h1>
+            <div class="sub">
+                <a class="btn sm gray" asp-action="Staff">→ كل الحسابات</a>
+                @if (groupLabel.Length > 0) { <span style="margin-inline-start:8px">المجموعة: <b>@groupLabel</b></span> }
+                <span style="margin-inline-start:8px">حسابات هذا المكتب: <b>@total</b>. الحذف إبطال (تعطيل) لا محو، والحساب القديم للمكتب محمي. كلمات المرور يعيّنها المالك وحده.</span>
+            </div>
+        }
+        else
+        {
+            <h1>حسابات الموظفين</h1>
+            <div class="sub">شاشة مستقلة لحسابات الدخول المرتبطة بالمكاتب: مرتّبة أبجديًّا، بالمكتب والدور والحالة. الحذف إبطال (تعطيل) لا محو، والحساب القديم لكل مكتب محمي. كلمات المرور يعيّنها المالك وحده من شاشة الحسابات.</div>
+        }
+    </div>
+    @if (canManage) { <button type="button" class="btn or" onclick="document.getElementById('stCreate').style.display='block'">＋ حساب</button> }
+</div>
+
+<div class="card">
+    <form method="get" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+        @if (officeMode) { <input type="hidden" name="officeId" value="@officeId" /> }
+        <label style="flex:1;min-width:220px">بحث (اسم الدخول أو الاسم أو المكتب)
+            <input name="q" value="@q" placeholder="مثال: شطورة أو OF1-3" />
+        </label>
+        <button type="submit" class="btn">بحث</button>
+        @if (q.Length > 0) { <a class="btn gray" asp-action="Staff" asp-route-officeId="@officeId">إلغاء البحث</a> }
+        <div class="small muted">المعروض: <b>@shown</b> من <b>@total</b> حسابًا@(officeMode ? " في هذا المكتب" : " مرتبطًا بمكتب")</div>
+    </form>
+    @if (!officeMode)
+    {
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+            @foreach (var c in counts)
+            {
+                <span class="badge" style="background:#eef2ff;color:#3730a3;border-radius:10px;padding:3px 9px;font-size:12px">@c.Office <b>@c.Count</b></span>
+            }
+        </div>
+    }
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>اسم الدخول</th><th>الاسم</th><th>المكتب</th><th>الدور</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var u in Model)
+            {
+                <tr>
+                    <td dir="ltr" style="font-weight:700">@u.UserName</td>
+                    <td>@u.FullName</td>
+                    <td>
+                        @if (u.OfficeId > 0)
+                        {
+                            <a asp-action="Staff" asp-route-officeId="@u.OfficeId" title="فتح صفحة حسابات هذا المكتب">@u.OfficeName</a>
+                        }
+                        else { @u.OfficeName }
+                    </td>
+                    <td>@u.Role.Ar()</td>
+                    <td style="font-weight:700;color:@(u.IsActive ? "#15803d" : "#b91c1c")">@(u.IsActive ? "مفعّل" : "موقوف")</td>
+                    <td style="white-space:nowrap">
+                        @if (canManage)
+                        {
+                            <button type="button" class="btn sm gray" data-id="@u.Id" data-name="@u.FullName" data-role="@((int)u.Role)" data-office="@u.OfficeId" onclick="stEdit(this)">تعديل</button>
+                            @if (u.IsLegacy)
+                            {
+                                <span class="small muted" title="الحساب القديم للمكتب — محمي من الحذف">🔒 قديم</span>
+                            }
+                            else if (u.IsActive)
+                            {
+                                <form method="post" asp-action="StaffVoid" style="display:inline" onsubmit="return confirm('تعطيل هذا الحساب؟ يبقى في القاعدة ولا يُمحى.')">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="userId" value="@u.Id" />
+                                    <button type="submit" class="btn sm gray">حذف</button>
+                                </form>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">لا حساب مطابق.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (canManage)
+{
+    <div class="modal" id="stCreate" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60">
+        <div class="mbox" style="background:#fff;max-width:460px;width:100%;padding:16px;margin:8vh auto;border-radius:12px">
+            <form method="post" asp-action="StaffCreate">
+                @Html.AntiForgeryToken()
+                <h3 style="margin:0 0 10px">حساب موظف جديد</h3>
+                <label>المكتب
+                    <select name="officeId" required>
+                        @foreach (var o in offices) { <option value="@o.Id" selected="@(o.Id == officeId)">@o.Name</option> }
+                    </select>
+                </label>
+                <label style="margin-top:8px">الاسم (اختياري — يُكتب تلقائيًّا باسم المكتب ورقمه)<input name="fullName" /></label>
+                <label style="margin-top:8px">الدور
+                    <select name="role">
+                        @foreach (var r in roles) { <option value="@r" selected="@(r == Role.BookingClerk)">@r.Ar()</option> }
+                    </select>
+                </label>
+                <div class="small muted" style="margin-top:8px">لا تُعيَّن كلمة مرور هنا: يُنشأ الحساب بكلمة عشوائية غير معروفة لأحد، ويعيّن المالك كلمته من شاشة الحسابات.</div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="document.getElementById('stCreate').style.display='none'">إلغاء</button>
+                    <button type="submit" class="btn or">إنشاء</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="stEdit" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60">
+        <div class="mbox" style="background:#fff;max-width:460px;width:100%;padding:16px;margin:8vh auto;border-radius:12px">
+            <form method="post" asp-action="StaffUpdate">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="userId" id="stId" />
+                <h3 style="margin:0 0 10px">تعديل حساب</h3>
+                <label>الاسم<input name="fullName" id="stName" required /></label>
+                <label style="margin-top:8px">المكتب
+                    <select name="officeId" id="stOffice">
+                        @foreach (var o in offices) { <option value="@o.Id">@o.Name</option> }
+                    </select>
+                </label>
+                <label style="margin-top:8px">الدور
+                    <select name="role" id="stRole">
+                        @foreach (var r in roles) { <option value="@r">@r.Ar()</option> }
+                    </select>
+                </label>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="document.getElementById('stEdit').style.display='none'">إلغاء</button>
+                    <button type="submit" class="btn or">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script>
+        function stEdit(b){
+            document.getElementById('stId').value=b.dataset.id;
+            document.getElementById('stName').value=b.dataset.name||'';
+            document.getElementById('stOffice').value=b.dataset.office||'';
+            document.getElementById('stRole').value=b.dataset.role||'';
+            document.getElementById('stEdit').style.display='block';
+        }
+    </script>
+}

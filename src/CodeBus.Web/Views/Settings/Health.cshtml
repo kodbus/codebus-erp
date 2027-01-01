@@ -1,0 +1,79 @@
+@model HealthViewModel
+@{
+    ViewData["Title"] = "فحص السلامة";
+}
+<div class="ptop">
+    <div>
+        <h1>فحص السلامة</h1>
+        <div class="sub">فحص داخلي للقاعدة والنسخ والترحيل والخزائن والرخص والرحلات — قراءة فقط، لا يغيّر شيئًا. آخر فحص: @Fmt.DateTime12(Model.CheckedAtUtc)</div>
+    </div>
+    <div class="row" style="gap:6px">
+        <a class="btn btn-ghost" asp-action="Health">🔄 إعادة الفحص</a>
+        <a class="btn btn-ghost" asp-action="ScreenHealth">🏥 صحة الشاشات</a>
+    </div>
+</div>
+
+@{
+    var lastAuto = ViewData["LastAuto"] as CodeBus.Core.Services.HealthCheckService.Snapshot;
+    var autoDiff = ViewData["AutoDiff"] as IReadOnlyList<string>;
+    var nextAuto = ViewData["NextAuto"] is DateTime na ? na : DateTime.UtcNow;
+}
+<div class="card" style="margin-bottom:12px">
+    <div class="card-head"><div>
+        <h3 class="card-title">الفحص التلقائي اليومي</h3>
+        <div class="card-sub">
+            @if (lastAuto is null)
+            {
+                <span>لم يُشغَّل فحص تلقائي بعد. الموعد القادم: <b>@Fmt.DateTime12(nextAuto)</b> (٦:٠٠ ص بتوقيت القاهرة، من داخل التطبيق).</span>
+            }
+            else
+            {
+                <span>آخر فحص تلقائي: <b>@Fmt.DateTime12(lastAuto.RunAtUtc)</b> · النتيجة:
+                    <b style="color:@(lastAuto.State == "fail" ? "#dc2626" : lastAuto.State == "warn" ? "#d97706" : "#16a34a")">@lastAuto.StateName</b>
+                    (سليم @lastAuto.OkCount · تنبيه @lastAuto.WarnCount · خطأ @lastAuto.FailCount) · الموعد القادم: <b>@Fmt.DateTime12(nextAuto)</b></span>
+            }
+        </div>
+    </div></div>
+    @if (autoDiff is not null && autoDiff.Count > 0)
+    {
+        <div style="margin-top:6px">
+            <b class="small">ما تغيّر عن الفحص السابق:</b>
+            <ul class="small" style="margin:6px 0 0;padding-inline-start:18px">
+                @foreach (var d in autoDiff) { <li>@d</li> }
+            </ul>
+        </div>
+    }
+    else if (lastAuto is not null)
+    {
+        <p class="muted small" style="margin:6px 0 0">لا تغيير عن الفحص السابق.</p>
+    }
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>سليم</span><b style="color:#16a34a">@Fmt.Int(Model.OkCount)</b></div>
+    <div class="kpi"><span>تنبيه</span><b style="color:#d97706">@Fmt.Int(Model.WarnCount)</b></div>
+    <div class="kpi"><span>خطأ</span><b style="color:#dc2626">@Fmt.Int(Model.FailCount)</b></div>
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الفحص</th><th>الحالة</th><th>التفصيل</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.Checks)
+            {
+                <tr>
+                    <td><b>@c.Title</b></td>
+                    <td>
+                        @if (c.State == "ok") { <span style="color:#16a34a;font-weight:700">سليم</span> }
+                        else if (c.State == "warn") { <span style="color:#d97706;font-weight:700">تنبيه</span> }
+                        else { <span style="color:#dc2626;font-weight:700">خطأ</span> }
+                    </td>
+                    <td class="small">@c.Detail</td>
+                    <td>@if (c.Link is not null) { <a class="small" href="@c.Link">@(c.LinkText ?? "فتح")</a> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

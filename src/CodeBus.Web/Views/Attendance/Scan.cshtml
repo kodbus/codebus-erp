@@ -1,0 +1,33 @@
+@model ScanViewModel
+@{
+    ViewData["Title"] = "تسجيل حضور بالمسح";
+}
+<div class="card">
+    @if (Model.Employee is null)
+    {
+        <div class="alert alert-warn">الكارت غير معروف أو الموظف موقوف. راجع المشرف.</div>
+    }
+    else
+    {
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">@Model.Employee.FullName</h3>
+                <div class="card-sub">@Model.Employee.Job</div>
+            </div>
+        </div>
+        <div class="row" style="gap:12px;flex-wrap:wrap">
+            <form method="post" asp-controller="Attendance" asp-action="CheckIn">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="employeeId" value="@Model.Employee.Id" />
+                <input type="hidden" name="source" value="qr" />
+                <button type="submit" class="btn btn-primary">تسجيل حضور</button>
+            </form>
+            <form method="post" asp-controller="Attendance" asp-action="CheckOut">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="employeeId" value="@Model.Employee.Id" />
+                <button type="submit" class="btn btn-navy">تسجيل انصراف</button>
+            </form>
+            <a class="btn btn-ghost" asp-controller="Attendance" asp-action="Statement" asp-route-employeeId="@Model.Employee.Id">كشف الحساب</a>
+        </div>
+    }
+</div>

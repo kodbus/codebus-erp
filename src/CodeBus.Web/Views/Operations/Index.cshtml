@@ -1,0 +1,198 @@
+@model OperationsBoardViewModel
+@{
+    ViewData["Title"] = "حركة تشغيل اليوم";
+    var b = Model.Board;
+    var i = b.Indicators;
+    var ro = Model.Roster;
+}
+<div class="ptop">
+    <div>
+        <h1>🚦 حركة تشغيل اليوم — @b.Date</h1>
+        <div class="sub">نظرة واحدة على رحلات اليوم: ما بلا مركبة أو سائق، وما يحتاج قرارًا، والمبيعات — مع إجراءات لكل رحلة</div>
+    </div>
+    <div class="row">
+        <form method="get" asp-action="Index" class="row" style="gap:6px;align-items:flex-end">
+            <div class="field"><label for="d">اليوم</label><input id="d" name="date" type="date" lang="en-GB" value="@b.Date" /></div>
+            <button class="btn btn-ghost" type="submit">عرض</button>
+            @* البند ٩٢: شاشة مراجعة التخطيط الآلي — اقتراح فقط، والتثبيت بيد المستخدم. *@
+            <a class="btn btn-ghost" asp-action="Plan" asp-route-date="@b.Date" title="اقتراح حافلة وسائق لكل رحلة بلا إسناد — للمراجعة قبل التثبيت">🧭 تخطيط آلي</a>
+        </form>
+    </div>
+</div>
+
+<div class="row" style="gap:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">رحلات اليوم</div><div style="font-size:26px;font-weight:700">@i.Trips</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">بلا مركبة أو سائق</div><div style="font-size:26px;font-weight:700;color:#b42318">@i.MissingCrew</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">تحتاج قرارًا</div><div style="font-size:26px;font-weight:700;color:#b54708">@i.NeedsDecision</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">تذاكر اليوم</div><div style="font-size:26px;font-weight:700">@i.Tickets</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">مبيعات اليوم</div><div style="font-size:26px;font-weight:700;color:#067647">@Fmt.Money(i.Sales)</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">إشغال اليوم</div><div style="font-size:26px;font-weight:700">@i.OccupancyPercent%</div><div class="card-sub">@i.SeatsSold من @i.SeatsCapacity مقعدًا</div></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">رحلات اليوم</h3>
+        <div class="card-sub">منطلقة @i.Departed · ملغاة @i.Cancelled · الإشغال من المقاعد المبيعة</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الميعاد</th><th>الخط</th><th>المركبة</th><th>السائق</th><th>المضيف</th><th>الإشغال</th><th>المبيعات</th><th>الحالة</th><th>التتبّع</th><th>إجراءات</th></tr></thead>
+            <tbody>
+            @if (b.Rows.Count == 0)
+            {
+                <tr><td colspan="10" class="muted">لا رحلات في هذا اليوم.</td></tr>
+            }
+            @foreach (var r in b.Rows)
+            {
+                <tr>
+                    <td class="small">@Fmt.Time12(r.DepartureAtUtc)</td>
+                    <td class="small">@r.LineName</td>
+                    <td class="small">@r.BusNumber @(r.MissingCrew ? "⚠️" : "")</td>
+                    <td class="small">@(r.DriverName ?? "—")</td>
+                    <td class="small">@(r.SupervisorName ?? "—")</td>
+                    <td class="num">@r.Sold@(r.Capacity > 0 ? "/" + r.Capacity : "")</td>
+                    <td class="num">@Fmt.Money(r.Sales)</td>
+                    <td class="small">@r.Status @(r.NeedsDecision ? " · تحتاج قرارًا" : "")</td>
+                    <td class="small">
+                        @if (r.LastSignalUtc is null)
+                        {
+                            <span class="badge badge-danger" title="لا إشارة GPS لهذه الحافلة">بلا إشارة</span>
+                        }
+                        else
+                        {
+                            <span>@Fmt.DateTime12(r.LastSignalUtc.Value)</span>
+                            @if (r.SpeedKmh is not null) { <div class="small muted">@r.SpeedKmh كم/س</div> }
+                            @if (r.Silent) { <span class="badge badge-warn" title="مضى على آخر إشارة أكثر من ٤٠ دقيقة">صامتة</span> }
+                        }
+                        @if (r.ShipmentProblems > 0)
+                        {
+                            <div class="small" style="color:#7f1d1d">@r.ShipmentProblems شحنة عليها مشكلة</div>
+                        }
+                    </td>
+                    <td>
+                        <div class="row" style="gap:4px;flex-wrap:wrap;align-items:center">
+                            <a class="btn btn-sm btn-ghost" asp-controller="Trips" asp-action="Details" asp-route-id="@r.Id">فتح الرحلة</a>
+                            @if (Model.CanAct && r.Status != "ملغاة")
+                            {
+                                <form method="post" asp-controller="Trips" asp-action="Delay" class="js-delay-form" data-trip="@r.Id" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@r.Id" />
+                                    <input type="hidden" name="minutes" value="30" />
+                                    <button class="btn btn-sm btn-ghost" type="submit">تأخير ٣٠د</button>
+                                </form>
+                                <form method="post" asp-controller="Trips" asp-action="ChangeStatus" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@r.Id" />
+                                    <input type="hidden" name="status" value="4" />
+                                    <button class="btn btn-sm btn-danger" type="submit" onclick="return confirm('إلغاء الرحلة؟ لا يمكن التراجع إلا بإعادة فتحها.');">إلغاء الرحلة</button>
+                                </form>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@* البند ١٩: جدول تشغيل المركبات والسائقين — ورديات اليوم والمتاح والتعارضات *@
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div>
+        <h3 class="card-title">🗓️ جدول تشغيل المركبات والسائقين — @ro.Date</h3>
+        <div class="card-sub">وردية كل مركبة وكل سائق في اليوم، ومن هو متاح، وتنبيه عند تعارض موعدين لنفس المركبة أو نفس السائق.</div>
+    </div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <span class="btn sm gray">مركبات عاملة: @Fmt.Int(ro.Vehicles.Count)</span>
+        <span class="btn sm gray">مركبات متاحة: @Fmt.Int(ro.IdleVehicles.Count)</span>
+        <span class="btn sm gray">سائقون عاملون: @Fmt.Int(ro.Drivers.Count)</span>
+        <span class="btn sm gray">سائقون متاحون: @Fmt.Int(ro.IdleDrivers.Count)</span>
+        <span class="btn sm gray" style="font-weight:800;color:@(ro.Conflicts > 0 ? "#b42318" : "#0f7a3d")">تعارضات: @Fmt.Int(ro.Conflicts)</span>
+    </div>
+
+    <div class="sech" style="margin:6px 0;font-weight:800;color:#0f2a4a">المركبات</div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>المركبة</th><th>السائق</th><th>الخط</th><th>الانطلاق</th><th>حتى</th><th>الحالة</th><th>تعارض</th></tr></thead>
+            <tbody>
+            @if (ro.Vehicles.Count == 0)
+            {
+                <tr><td colspan="7" class="muted">لا مركبات مشغّلة في هذا اليوم.</td></tr>
+            }
+            @foreach (var v in ro.Vehicles)
+            {
+                <tr>
+                    <td data-l="المركبة" class="small">@v.BusNumber</td>
+                    <td data-l="السائق" class="small">@(v.DriverName ?? "—")</td>
+                    <td data-l="الخط" class="small">@v.Line</td>
+                    <td data-l="الانطلاق" class="small">@Fmt.Time12(v.DepartureAtUtc)</td>
+                    <td data-l="حتى" class="small">@Fmt.Time12(v.ArrivalAtUtc)</td>
+                    <td data-l="الحالة" class="small">@v.Status</td>
+                    <td data-l="تعارض" class="small" style="color:@(v.Conflict ? "#b42318" : "#0f7a3d");font-weight:700">@(v.Conflict ? "⚠️ تعارض" : "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (ro.IdleVehicles.Count > 0)
+    {
+        <p class="sub" style="margin:8px 0 0">مركبات متاحة (بلا وردية اليوم): <span>@string.Join(" · ", ro.IdleVehicles)</span></p>
+    }
+
+    <div class="sech" style="margin:14px 0 6px;font-weight:800;color:#0f2a4a">السائقون</div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>السائق</th><th>المركبة</th><th>الخط</th><th>الانطلاق</th><th>حتى</th><th>الحالة</th><th>تعارض</th></tr></thead>
+            <tbody>
+            @if (ro.Drivers.Count == 0)
+            {
+                <tr><td colspan="7" class="muted">لا سائقين مشغّلين في هذا اليوم.</td></tr>
+            }
+            @foreach (var d in ro.Drivers)
+            {
+                <tr>
+                    <td data-l="السائق" class="small">@d.DriverName</td>
+                    <td data-l="المركبة" class="small">@(d.BusNumber ?? "—")</td>
+                    <td data-l="الخط" class="small">@d.Line</td>
+                    <td data-l="الانطلاق" class="small">@Fmt.Time12(d.DepartureAtUtc)</td>
+                    <td data-l="حتى" class="small">@Fmt.Time12(d.ArrivalAtUtc)</td>
+                    <td data-l="الحالة" class="small">@d.Status</td>
+                    <td data-l="تعارض" class="small" style="color:@(d.Conflict ? "#b42318" : "#0f7a3d");font-weight:700">@(d.Conflict ? "⚠️ تعارض" : "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (ro.IdleDrivers.Count > 0)
+    {
+        <p class="sub" style="margin:8px 0 0">سائقون متاحون (بلا وردية اليوم): <span>@string.Join(" · ", ro.IdleDrivers)</span></p>
+    }
+</div>
+
+@* إصلاح: زر التأخير كان يرسل النموذج إلى إجراء يعيد JSON، فيرى الموظف نصًا خامًا بلا رسالة عربية.
+   الآن يُرسَل بالخلفية ويُقرأ الرد: نجاح ← الموعدان السابق والجديد ثم تحديث الصفحة؛ فشل ← نص الخطأ العربي كما هو. *@
+@section Scripts {
+<script>
+(function () {
+    document.querySelectorAll('form.js-delay-form').forEach(function (f) {
+        f.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            if (!confirm('تأخير الرحلة ٣٠ دقيقة وإبلاغ الركاب؟')) return;
+            var body = new URLSearchParams(new FormData(f)).toString();
+            fetch('/Trips/Delay', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body,
+                credentials: 'same-origin'
+            }).then(function (r) { return r.json().catch(function () { return {}; }); })
+              .then(function (j) {
+                  if (j && j.ok) {
+                      alert('تم تأخير الرحلة ٣٠ دقيقة.\nالموعد السابق: ' + j.previous + '\nالموعد الجديد: ' + j.next);
+                      location.reload();
+                  } else {
+                      alert((j && j.error) || 'تعذّر تأخير الرحلة.');
+                  }
+              }).catch(function () { alert('تعذّر الاتصال بالخادم — لم يُغيَّر موعد الرحلة.'); });
+        });
+    });
+})();
+</script>
+}

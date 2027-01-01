@@ -1,0 +1,165 @@
+@model GroupMessageViewModel
+@{
+    ViewData["Title"] = "رسالة جماعية";
+    var trip = Model.Selected;
+    var template = string.IsNullOrWhiteSpace(Model.Template)
+        ? "أهلًا {الاسم}،\nتذكرة رحلتك {الرحلة} يوم {التاريخ} الساعة {الوقت} — المقعد {المقعد}.\nكود باص — للاستفسار: {هاتف الشركة}"
+        : Model.Template;
+    var tripTitle = trip is null ? "" : $"{trip.OriginCity} ← {trip.DestinationCity}";
+}
+<div class="ptop">
+    <div>
+        <h1>💬 رسالة جماعية</h1>
+        <div class="sub">رسالة واحدة لكل ركاب الرحلة عبر واتساب — لا تُرسل من نفسها، تفتح رابطًا جاهزًا لكل راكب</div>
+    </div>
+    <div class="row">
+        @if (trip is not null)
+        {
+            <a class="btn gray" asp-controller="Trips" asp-action="Manifest" asp-route-id="@trip.Id">🖨 كشف الركاب</a>
+        }
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Index">
+        <label>الرحلة
+            <select name="tripId" onchange="this.form.submit()">
+                @if (Model.Trips.Count == 0)
+                {
+                    <option value="">لا توجد رحلات</option>
+                }
+                @foreach (var t in Model.Trips)
+                {
+                    <option value="@t.Id" selected="@(trip is not null && t.Id == trip.Id)">@t.OriginCity ← @t.DestinationCity · @Fmt.Date(t.DepartureAtUtc) @Fmt.Time12(t.DepartureAtUtc)@CodeBus.Core.Services.TripLabel.BusSuffix(t)</option>
+                }
+            </select>
+        </label>
+    </form>
+    <label style="margin-top:8px">نص الرسالة (يُكتب مرة واحدة)
+        <textarea id="m_tpl" rows="4">@template</textarea>
+    </label>
+    <p class="sub" style="margin:6px 0 0">يُستبدل تلقائيًا: {الاسم} · {المقعد} · {الرحلة} · {التاريخ} · {الوقت} · {هاتف الشركة}</p>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn gray" onclick="copyTemplate()">نسخ نص الرسالة</button>
+        <button type="button" class="btn gray" onclick="selAll(true)">تحديد الكل</button>
+        <button type="button" class="btn gray" onclick="selAll(false)">إلغاء التحديد</button>
+        <button type="button" class="btn" onclick="copySelected()">نسخ رسائل المحدد</button>
+        <button type="button" class="btn or" onclick="openSelected()">فتح المحدد واحدًا واحدًا</button>
+    </div>
+</div>
+
+<div class="card">
+    @if (trip is null)
+    {
+        <p class="sub">لا توجد رحلات لعرض ركابها.</p>
+    }
+    else if (Model.Passengers.Count == 0)
+    {
+        <p class="sub">لا يوجد ركاب في هذه الرحلة.</p>
+    }
+    else
+    {
+        <div class="tw">
+            <table id="paxTable">
+                <thead><tr><th></th><th>المقعد</th><th>الاسم</th><th>الهاتف</th><th>الرابط</th></tr></thead>
+                <tbody>
+                @foreach (var p in Model.Passengers)
+                {
+                    <tr data-seat="@p.SeatNumber" data-name="@p.PassengerName" data-phone="@p.PassengerPhone">
+                        <td><input type="checkbox" class="mchk" checked /></td>
+                        <td data-l="المقعد"><b>@Fmt.Int(p.SeatNumber)</b></td>
+                        <td data-l="الاسم">@p.PassengerName</td>
+                        <td data-l="الهاتف" dir="ltr">@(string.IsNullOrWhiteSpace(p.PassengerPhone) ? "—" : p.PassengerPhone)</td>
+                        <td style="white-space:nowrap">
+                            <button type="button" class="btn sm wa" onclick="openOne(this)">واتساب</button>
+                            <button type="button" class="btn sm gray" onclick="copyOne(this)">نسخ</button>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="sub" style="margin:8px 0 0">عدد الركاب: <b>@Fmt.Int(Model.Passengers.Count)</b> · لكل راكب زر واتساب يفتح الرسالة جاهزة في واتسابه.</p>
+    }
+</div>
+
+@section Scripts {
+<script>
+    var TRIP = "@tripTitle";
+    var DATE = "@(trip is null ? "" : Fmt.Date(trip.DepartureAtUtc))";
+    var TIME = "@(trip is null ? "" : Fmt.Time12(trip.DepartureAtUtc))";
+    var PHONE = "@Model.CompanyPhone";
+
+    function textFor(name, seat) {
+        var t = document.getElementById('m_tpl').value;
+        var call = name ? (name.indexOf('أستاذ') === 0 ? name : 'أستاذ ' + name) : 'أستاذ';
+        return t.replace(/\{الاسم\}/g, call)
+                .replace(/\{المقعد\}/g, seat || '')
+                .replace(/\{الرحلة\}/g, TRIP)
+                .replace(/\{التاريخ\}/g, DATE)
+                .replace(/\{الوقت\}/g, TIME)
+                .replace(/\{هاتف الشركة\}/g, PHONE);
+    }
+    function rowOf(btn) { return btn.closest('tr'); }
+    function waLink(phone, text) {
+        var digits = (phone || '').replace(/[^0-9]/g, '');
+        if (digits.indexOf('0') === 0) digits = '2' + digits;
+        var intl = window.waNum ? window.waNum(digits) : digits;
+        return intl ? 'https://wa.me/' + intl + '?text=' + encodeURIComponent(text) : '';
+    }
+    function openOne(btn) {
+        var r = rowOf(btn);
+        var phone = r.dataset.phone || '';
+        if (!phone) { alert('لا يوجد رقم هاتف لهذا الراكب'); return; }
+        window.open(waLink(phone, textFor(r.dataset.name, r.dataset.seat)), '_blank', 'noopener');
+    }
+    function copyOne(btn) {
+        var r = rowOf(btn);
+        copyText(textFor(r.dataset.name, r.dataset.seat));
+    }
+    function copyTemplate() { copyText(document.getElementById('m_tpl').value); }
+    function copyText(txt) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(txt).then(function () { flash('تم النسخ'); }, function () { fallbackCopy(txt); });
+        } else { fallbackCopy(txt); }
+    }
+    function fallbackCopy(txt) {
+        var ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); flash('تم النسخ'); } catch (e) { alert(txt); }
+        document.body.removeChild(ta);
+    }
+    function flash(msg) {
+        var d = document.createElement('div');
+        d.textContent = msg;
+        d.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#0f2a4a;color:#fff;padding:8px 16px;border-radius:10px;z-index:2000;font-size:14px';
+        document.body.appendChild(d);
+        setTimeout(function () { d.remove(); }, 1600);
+    }
+    function selAll(on) {
+        document.querySelectorAll('#paxTable .mchk').forEach(function (c) { c.checked = on; });
+    }
+    function selectedRows() {
+        return Array.from(document.querySelectorAll('#paxTable tbody tr')).filter(function (r) {
+            var c = r.querySelector('.mchk');
+            return c && c.checked;
+        });
+    }
+    function copySelected() {
+        var rows = selectedRows();
+        if (rows.length === 0) { alert('حدّد راكبًا واحدًا على الأقل'); return; }
+        var all = rows.map(function (r) { return textFor(r.dataset.name, r.dataset.seat); }).join('\n---\n');
+        copyText(all);
+    }
+    function openSelected() {
+        var rows = selectedRows();
+        if (rows.length === 0) { alert('حدّد راكبًا واحدًا على الأقل'); return; }
+        rows.forEach(function (r, i) {
+            setTimeout(function () {
+                var phone = r.dataset.phone || '';
+                if (phone) window.open(waLink(phone, textFor(r.dataset.name, r.dataset.seat)), '_blank', 'noopener');
+            }, i * 400);
+        });
+    }
+</script>
+}

@@ -1,0 +1,93 @@
+@model CodeBus.Core.Services.GlobalSearchService.Results
+@{
+    ViewData["Title"] = "بحث شامل";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">بحث شامل</h3>
+            <div class="card-sub">رقم تذكرة · اسم راكب · موبايل · اسم عميل · كود أو خط رحلة — من مربع واحد.</div>
+        </div>
+        <form method="get" asp-action="Index" class="row" style="gap:8px">
+            <input type="search" name="q" value="@Model.Query" placeholder="اكتب حرفين على الأقل…" style="min-width:260px" />
+            <button type="submit" class="btn btn-primary btn-sm">ابحث</button>
+        </form>
+    </div>
+
+    @if (Model.Query.Length < 2)
+    {
+        <div class="empty">اكتب حرفين على الأقل للبحث.</div>
+    }
+    else if (Model.Total == 0)
+    {
+        <div class="empty">لا نتيجة لـ«@Model.Query» في التذاكر ولا العملاء ولا الرحلات.</div>
+    }
+    else
+    {
+        <div class="sub" style="margin-bottom:10px">النتائج لـ«@Model.Query»: @Model.Total</div>
+
+        @if (Model.Tickets.Count > 0)
+        {
+            <h4 class="card-title" style="margin:14px 0 6px">التذاكر (@Model.Tickets.Count)</h4>
+            <div style="overflow:auto">
+                <table class="table">
+                    <thead><tr><th>رقم التذكرة</th><th>الراكب</th><th>الموبايل</th><th>الخط</th><th>الحالة</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var t in Model.Tickets)
+                    {
+                        <tr>
+                            <td dir="ltr">@t.Number</td>
+                            <td>@t.Passenger</td>
+                            <td dir="ltr">@t.Phone</td>
+                            <td>@t.TripLine</td>
+                            <td>@(t.Status == CodeBus.Core.Domain.TicketStatus.Issued ? "سارية" : t.Status == CodeBus.Core.Domain.TicketStatus.Cancelled ? "ملغاة" : "منتهية")</td>
+                            <td><a class="btn btn-sm btn-ghost" asp-controller="Tickets" asp-action="View" asp-route-id="@t.Id">فتح</a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (Model.Customers.Count > 0)
+        {
+            <h4 class="card-title" style="margin:14px 0 6px">العملاء (@Model.Customers.Count)</h4>
+            <div style="overflow:auto">
+                <table class="table">
+                    <thead><tr><th>الاسم</th><th>الموبايل</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var c in Model.Customers)
+                    {
+                        <tr>
+                            <td>@c.FullName</td>
+                            <td dir="ltr">@c.Phone</td>
+                            <td><a class="btn btn-sm btn-ghost" asp-controller="Customers" asp-action="Statement" asp-route-id="@c.Id">كشف الحساب</a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (Model.Trips.Count > 0)
+        {
+            <h4 class="card-title" style="margin:14px 0 6px">الرحلات (@Model.Trips.Count)</h4>
+            <div style="overflow:auto">
+                <table class="table">
+                    <thead><tr><th>الكود</th><th>الخط</th><th>الانطلاق</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var t in Model.Trips)
+                    {
+                        <tr>
+                            <td dir="ltr">@t.Code</td>
+                            <td>@t.Line</td>
+                            <td>@CodeBus.Core.Services.Fmt.DateTime12(CodeBus.Core.Services.Fmt.ToCairo(t.DepartureAtUtc))</td>
+                            <td><a class="btn btn-sm btn-ghost" asp-controller="Trips" asp-action="Details" asp-route-id="@t.Id">فتح</a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>

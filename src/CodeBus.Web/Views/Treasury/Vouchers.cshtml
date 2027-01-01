@@ -1,0 +1,141 @@
+@model VouchersViewModel
+@{
+    ViewData["Title"] = "سندات القبض والصرف";
+    // السند المعكوس ليس سندًا قائمًا: العدّادات تحسب السارية فقط (عيب ١ يناير).
+    var receipts = Model.Rows.Where(r => r.Kind == "قبض" && !r.Reversed && !r.IsReversal).ToList();
+    var payments = Model.Rows.Where(r => r.Kind == "صرف" && !r.Reversed && !r.IsReversal).ToList();
+    var reversedCount = Model.Rows.Count(r => r.Reversed);
+}
+<div class="ptop">
+    <div>
+        <h1>سندات القبض والصرف</h1>
+        <div class="sub">كل سند مستند مطبوع على خزنة مختارة، وقيده يُرحَّل تلقائيًا: القبض «تحصيل» يقفل الذمم، و«إيراد» يذهب للإيراد، والصرف يتبع تصنيف المصروف.</div>
+    </div>
+</div>
+
+<div class="row" style="gap:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:160px"><div class="card-sub">سندات قبض سارية@(reversedCount > 0 ? $" — ومعكوسة: {reversedCount}" : "")</div><div style="font-size:24px;font-weight:700;color:#067647">@Fmt.Int(receipts.Count) · @Fmt.Money(receipts.Sum(r => r.Amount))</div></div>
+    <div class="card" style="flex:1;min-width:160px"><div class="card-sub">سندات صرف</div><div style="font-size:24px;font-weight:700;color:#b42318">@Fmt.Int(payments.Count) · @Fmt.Money(payments.Sum(r => r.Amount))</div></div>
+</div>
+
+@if (Model.CanManage)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">سند جديد</h3>
+            <div class="card-sub">اختر الخزنة أولًا — القيد يُرحَّل على حساب خزينتها.</div></div></div>
+        <form method="post" asp-action="SaveReceipt" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">
+            @Html.AntiForgeryToken()
+            <b class="small" style="min-width:70px">قبض</b>
+            <select name="cashBoxId" required style="max-width:190px">
+                @foreach (var b in Model.Boxes) { <option value="@b.Id">@b.Name</option> }
+            </select>
+            <input name="amount" type="number" step="0.5" min="0.5" placeholder="المبلغ" required style="max-width:130px" />
+            <input name="party" placeholder="الدافع" required style="max-width:190px" />
+            <select name="reason" title="صفة القبض" style="max-width:160px">
+                <option value="تحصيل">تحصيل ذمم</option>
+                <option value="إيراد">إيراد</option>
+            </select>
+            <select name="method" title="طريقة القبض" style="max-width:140px">
+                <option value="cash">نقدي</option>
+                <option value="wallet">محفظة</option>
+                <option value="insta">إنستاباي</option>
+            </select>
+            <input name="note" placeholder="ملاحظة" style="max-width:190px" />
+            <button class="btn or">＋ سند قبض</button>
+        </form>
+        <form method="post" asp-action="SavePayment" class="row" style="gap:6px;flex-wrap:wrap">
+            @Html.AntiForgeryToken()
+            <b class="small" style="min-width:70px">صرف</b>
+            <select name="cashBoxId" required style="max-width:190px">
+                @foreach (var b in Model.Boxes) { <option value="@b.Id">@b.Name</option> }
+            </select>
+            <input name="amount" type="number" step="0.5" min="0.5" placeholder="المبلغ" required style="max-width:130px" />
+            <input name="party" placeholder="المستفيد" required style="max-width:190px" />
+            <select name="category" title="تصنيف المصروف" style="max-width:160px">
+                @foreach (var c in Model.ExpenseCategories) { <option value="@c">@c</option> }
+            </select>
+            <select name="method" title="طريقة الصرف" style="max-width:140px">
+                <option value="cash">نقدي</option>
+                <option value="wallet">محفظة</option>
+                <option value="insta">إنستاباي</option>
+            </select>
+            <input name="note" placeholder="ملاحظة" style="max-width:190px" />
+            <button class="btn or">＋ سند صرف</button>
+        </form>
+    </div>
+}
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">السندات</h3>
+        <div class="card-sub">الأحدث أولًا — اضغط «طباعة» لفتح السند جاهزًا للطبع.</div></div></div>
+    @if (Model.Rows.Count == 0)
+    {
+        <p class="sub">لا سندات مسجّلة بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>السند</th><th>النوع</th><th>التاريخ</th><th>الخزنة</th><th>البيان</th><th>المبلغ</th><th>الطريقة</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    <tr>
+                        <td data-l="السند" class="small" dir="ltr">@r.Reference</td>
+                        <td data-l="النوع" class="small">@r.Kind</td>
+                        <td data-l="التاريخ" class="small">@Fmt.DateTime12(r.OccurredAtUtc)</td>
+                        <td data-l="الخزنة" class="small">@(r.BoxName ?? "—")</td>
+                        <td data-l="البيان" class="small" style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="@r.Description">@r.Description</td>
+                        <td data-l="المبلغ" class="num">@Fmt.Money(r.Amount)</td>
+                        <td data-l="الطريقة" class="small">@(r.Method == "wallet" ? "محفظة" : r.Method == "insta" ? "إنستاباي" : "نقدي")</td>
+                        <td data-l="الحالة">
+                            @if (r.IsReversal)
+                            {
+                                <span class="tag">قيد عكسي</span>
+                            }
+                            else if (r.Reversed)
+                            {
+                                <span class="tag">ملغى بقيد عكسي</span>
+                                @if (!string.IsNullOrWhiteSpace(r.ReversalReason))
+                                {
+                                    <div class="small muted">@r.ReversalReason</div>
+                                }
+                            }
+                            else
+                            {
+                                <span class="tag ok">ساري</span>
+                            }
+                        </td>
+                        <td>
+                            <a class="btn btn-sm btn-ghost" asp-action="Voucher" asp-route-id="@r.MovementId" target="_blank">طباعة</a>
+                            @if (Model.CanManage && !r.Reversed && !r.IsReversal)
+                            {
+                                <form method="post" asp-action="ReverseVoucher" style="display:inline;margin-top:4px">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@r.MovementId" />
+                                    <input type="hidden" name="reason" class="rv-reason" />
+                                    <button type="submit" class="btn btn-sm btn-danger" onclick="return rvAsk(this);">عكس السند</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<script>
+    // عكس السند: سبب مكتوب إلزامي (٣ أحرف على الأقل) يُسأل عنه هنا بدل خانة دائمة تُضيّق الجدول.
+    function rvAsk(btn) {
+        var f = btn.form;
+        var why = window.prompt('سبب عكس السند (٣ أحرف على الأقل):', '');
+        if (why === null) return false;
+        why = (why || '').trim();
+        if (why.length < 3) { window.alert('السبب مطلوب مكتوبًا (٣ أحرف على الأقل).'); return false; }
+        if (!window.confirm('عكس هذا السند بقيد عكسي؟ لن يُحذف السند الأصلي.')) return false;
+        f.querySelector('.rv-reason').value = why;
+        return true;
+    }
+</script>

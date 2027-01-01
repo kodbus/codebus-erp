@@ -1,0 +1,117 @@
+@model IReadOnlyList<CodeBus.Core.Domain.LostItem>
+@{
+    ViewData["Title"] = "سجل المفقودات";
+    var status = ViewData["Status"] as string;
+    var buses = ViewData["Buses"] as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+}
+<div class="ptop">
+    <div>
+        <h1>🧳 سجل المفقودات</h1>
+        <div class="sub">كل غرض يُعثر عليه في حافلة يُسجَّل بمستند ويُتابع حتى التسليم لصاحبه أو الإعدام. لا حذف — تغيير حالة بسطر تدقيق.</div>
+    </div>
+    <a class="btn ghost" href="/Reports/Reviews">📝 شكاوى الركاب (تقرير التقييمات)</a>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="card">
+    <form method="get" asp-action="Index" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <div class="field"><label>من تاريخ</label><input type="date" lang="en-GB" name="from" value="@(ViewData["From"] as string)" /></div>
+        <div class="field"><label>إلى تاريخ</label><input type="date" lang="en-GB" name="to" value="@(ViewData["To"] as string)" /></div>
+        <div class="field"><label>الحالة</label>
+            <select name="status">
+                <option value="">الكل</option>
+                <option value="Registered" selected="@(status == "Registered")">مسجَّل</option>
+                <option value="Delivered" selected="@(status == "Delivered")">تم التسليم</option>
+                <option value="Disposed" selected="@(status == "Disposed")">مُعدم</option>
+            </select>
+        </div>
+        <div class="field"><label>بحث</label><input name="q" value="@(ViewData["Q"] as string)" placeholder="رقم المستند · الوصف · الحافلة · اسم المستلم · الهاتف" /></div>
+        <button type="submit" class="btn or">اعرض</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">تسجيل غرض جديد</h2>
+    <form method="post" asp-action="Add" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <div class="field"><label>وصف الغرض</label><input name="description" required placeholder="حقيبة سوداء · محفظة · هاتف…" /></div>
+        <div class="field"><label>وقت العثور</label><input name="foundAt" type="datetime-local" value="@Fmt.ToCairo(DateTime.UtcNow).ToString("yyyy-MM-ddTHH:mm")" /></div>
+        <div class="field"><label>الحافلة</label>
+            <select name="busId">
+                <option value="">—</option>
+                @foreach (var b in buses)
+                {
+                    <option value="@b.Id">@b.Number</option>
+                }
+            </select>
+        </div>
+        <div class="field"><label>مكان الحفظ</label><input name="storagePlace" placeholder="خزنة مكتب …" /></div>
+        <div class="field"><label>من وجده</label><input name="foundByName" placeholder="اسم السائق أو الموظف" /></div>
+        <div class="field"><label>ملاحظة</label><input name="note" /></div>
+        <button type="submit" class="btn or">سجّل الغرض</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">المفقودات (@Model.Count)</h2>
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا مفقودات في هذه الفترة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr>
+                    <th>المستند</th><th>وقت العثور</th><th>الغرض</th><th>الحافلة</th><th>الخط</th>
+                    <th>الحفظ</th><th>من وجده</th><th>الحالة</th><th>المستلم</th><th>إجراء</th>
+                </tr></thead>
+                <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td class="small">@r.Number</td>
+                        <td class="num">@Fmt.Date(r.FoundAtUtc) @Fmt.Time12(r.FoundAtUtc)</td>
+                        <td class="small">@r.Description</td>
+                        <td class="small">@(r.BusNumber ?? "—")</td>
+                        <td class="small">@(r.LineName ?? "—")</td>
+                        <td class="small">@(r.StoragePlace ?? "—")</td>
+                        <td class="small">@(r.FoundByName ?? "—")</td>
+                        <td><span class="badge">@CodeBus.Core.Domain.LostItemStatusNames.Of(r.Status)</span></td>
+                        <td class="small">@(r.ReceiverName ?? "—")@(string.IsNullOrWhiteSpace(r.ReceiverPhone) ? "" : " · " + r.ReceiverPhone)</td>
+                        <td>
+                            @if (r.Status == CodeBus.Core.Domain.LostItemStatus.Registered)
+                            {
+                                <form method="post" asp-action="Deliver" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@r.Id" />
+                                    <input name="receiverName" placeholder="اسم المستلم" required style="width:110px" />
+                                    <input name="receiverPhone" placeholder="هاتفه" dir="ltr" style="width:100px" />
+                                    <button type="submit" class="btn or" style="padding:2px 8px">سلّم</button>
+                                </form>
+                                <form method="post" asp-action="Dispose" style="margin-top:4px">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@r.Id" />
+                                    <button type="submit" class="btn ghost" style="padding:2px 8px">إعدام</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="small muted">@Fmt.Date(r.DeliveredAtUtc ?? r.FoundAtUtc)</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

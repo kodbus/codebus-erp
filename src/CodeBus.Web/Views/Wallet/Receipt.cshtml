@@ -1,0 +1,62 @@
+@model CodeBus.Web.Controllers.WalletReceiptModel
+@{
+    ViewData["Title"] = "إيصال شحن";
+    Layout = null;
+    var t = Model.Transaction;
+    var credit = t.Direction == CodeBus.Core.Domain.WalletDirection.Credit;
+}
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>إيصال شحن @t.Id</title>
+<style>
+@@page{size:80mm auto;margin:4mm}
+body{font-family:Tahoma,Arial,sans-serif;margin:0;padding:10px;color:#0b1f3a}
+h1{font-size:16px;margin:0 0 6px;text-align:center}
+.line{display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px dashed #d6dfec}
+.big{font-size:18px;font-weight:800;text-align:center;margin:10px 0}
+.qr{text-align:center;margin-top:8px}
+.qr img{width:110px;height:110px}
+.note{font-size:11px;color:#6b7c95;text-align:center;margin-top:6px}
+@@media print{.noprint{display:none}}
+</style></head><body onload="void 0">
+<h1>كود باص — إيصال شحن محفظة</h1>
+<div class="line"><span>رقم الإيصال</span><b>@t.Id</b></div>
+<div class="line"><span>الراكب</span><b>@Model.Wallet.PassengerName</b></div>
+<div class="line"><span>الجوال</span><b dir="ltr">@Model.Wallet.Phone</b></div>
+<div class="line"><span>الطريقة</span><b>@CodeBus.Core.Services.WalletService.MethodName(t.Method)</b></div>
+@if (!string.IsNullOrWhiteSpace(t.Reference))
+{
+    <div class="line"><span>رقم العملية</span><b dir="ltr">@t.Reference</b></div>
+}
+<div class="line"><span>الحالة</span><b>@(t.Status == CodeBus.Core.Domain.WalletStatus.Approved ? "معتمد" : t.Status == CodeBus.Core.Domain.WalletStatus.Pending ? "معلّق حتى اعتماد المحاسب" : "مرفوض")</b></div>
+<div class="line"><span>الوقت</span><b>@Fmt.DateTime12(t.CreatedAtUtc)</b></div>
+<div class="big">@(credit ? "+" : "−")@Fmt.Money(t.Amount)</div>
+<div class="line"><span>الرصيد بعد الحركة</span><b>@Fmt.Money(Model.Balance)</b></div>
+<div class="qr"><img src="/Wallet/Qr" alt="QR" /></div>
+<div class="note">رقم الشركة: <span dir="ltr">@(ViewData["CompanyPhone"] ?? "")</span></div>
+<div class="noprint" style="text-align:center;margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+    <button onclick="window.print()" style="padding:8px 14px;border-radius:8px;border:0;background:#f2a71b;font-weight:800">طباعة</button>
+    <button onclick="waPdf()" style="padding:8px 14px;border-radius:8px;border:0;background:#25d366;color:#fff;font-weight:800">إرسال PDF واتساب</button>
+</div>
+<script>
+// إرسال الإيصال PDF وحده بلا أي نص: مشاركة الملف من المتصفح إن أمكن، وإلا يُنزَّل الملف ويُفتح واتساب على رقم الراكب.
+async function waPdf() {
+    var url = '/Wallet/ReceiptPdf/@t.Id';
+    var digits = '@Model.Wallet.Phone';
+    try {
+        var res = await fetch(url);
+        var blob = await res.blob();
+        var file = new File([blob], 'wallet-@(t.Id).pdf', { type: 'application/pdf' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file] });
+            return;
+        }
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = 'wallet-@(t.Id).pdf';
+        document.body.appendChild(a); a.click(); a.remove();
+        window.open('https://wa.me/' + digits, '_blank', 'noopener');
+    } catch (e) {
+        window.location.href = url;
+    }
+}
+</script>
+</body></html>

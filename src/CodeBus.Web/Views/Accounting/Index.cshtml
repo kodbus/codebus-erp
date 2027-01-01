@@ -1,0 +1,239 @@
+@model AccountingViewModel
+@{
+    ViewData["Title"] = "المحاسبة";
+    var accounts = CodeBus.Core.Services.AccountingService.Accounts;
+}
+@if (Model.LockDate is not null)
+{
+    <div class="alert alert-warn">
+        الحسابات مقفولة حتى <strong>@Model.LockDate</strong> — لا تُقبل حركة خزينة ولا تحصيل ولا قيد بهذا التاريخ أو قبله.
+    </div>
+}
+
+<div class="grid grid-3">
+    <div class="card stat money">
+        <div class="label">رصيد الخزينة (الفعلي)</div>
+        <div class="value num">@Fmt.Money(Model.Reconciliation.Treasury)</div>
+        <div class="hint">@Fmt.Int(Model.Reconciliation.TreasuryMovements) حركة</div>
+    </div>
+    <div class="card stat">
+        <div class="label">رصيد حساب النقدية 1010 (الدفتر)</div>
+        <div class="value num">@Fmt.Money(Model.Reconciliation.Book)</div>
+        <div class="hint">@Fmt.Int(Model.Reconciliation.BookLines) سطر قيد</div>
+    </div>
+    <div class="card stat @(Model.Reconciliation.Difference == 0 ? "" : "money-out")">
+        <div class="label">الفرق</div>
+        <div class="value num">@Fmt.Money(Model.Reconciliation.Difference)</div>
+        <div class="hint">@(Model.Reconciliation.Difference == 0 ? "مطابق تمامًا" : "يحتاج قيد تسوية")</div>
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">ميزان المراجعة</h3>
+            <div class="card-sub">مدين ودائن كل حساب؛ مجموعهما متساويان دائمًا في القيد المزدوج.</div>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الكود</th><th>الحساب</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.TrialBalance.Rows)
+            {
+                <tr>
+                    <td class="mono small">@r.Code</td>
+                    <td><strong>@r.Name</strong></td>
+                    <td class="num">@Fmt.Money(r.Debit)</td>
+                    <td class="num">@Fmt.Money(r.Credit)</td>
+                    <td class="num"><strong>@Fmt.Money(r.Balance)</strong></td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="2">الإجمالي</th>
+                    <th class="num">@Fmt.Money(Model.TrialBalance.TotalDebit)</th>
+                    <th class="num">@Fmt.Money(Model.TrialBalance.TotalCredit)</th>
+                    <th colspan="1">@(Model.TrialBalance.Balanced ? "متوازن" : "غير متوازن")</th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+@if (Model.CanLock)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">قفل الفترة (مقفّل الحسابات)</h3>
+                <div class="card-sub">بعد القفل لا تُقبل حركة أو قيد بتاريخه أو قبله. اتركه فارغًا لفتح الحسابات.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="Accounting" asp-action="Lock" class="filters">
+            @Html.AntiForgeryToken()
+            <div class="field">
+                <label for="lockDate">مقفول حتى تاريخ</label>
+                <input id="lockDate" name="lockDate" type="date" lang="en-GB" value="@Model.LockDate" />
+            </div>
+            <div class="field"><label>&nbsp;</label><button class="btn btn-primary" type="submit">تنفيذ القفل</button></div>
+        </form>
+    </div>
+}
+
+@if (Model.CanAdd)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">قيد يومية يدوي</h3>
+                <div class="card-sub">يجب أن يتساوى المدين والدائن؛ القيد غير المتوازن مرفوض.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="Accounting" asp-action="AddEntry">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="officeId" value="@Model.OfficeId" />
+            <div class="form-grid">
+                <div class="field"><label for="entryDate">التاريخ</label><input id="entryDate" name="entryDate" type="date" lang="en-GB" /></div>
+                <div class="field"><label for="memo">البيان</label><input id="memo" name="memo" placeholder="مثال: إيداع نقدية بالبنك" /></div>
+                <div class="field">
+                    <label for="drAccount">الحساب المدين</label>
+                    <select id="drAccount" name="drAccount">
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Code">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label for="drAmount">المبلغ المدين</label><input id="drAmount" name="drAmount" type="number" step="0.01" min="0" required /></div>
+                <div class="field">
+                    <label for="crAccount">الحساب الدائن</label>
+                    <select id="crAccount" name="crAccount">
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Code" selected="@(a.Code == "1010")">@a.Code — @a.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label for="crAmount">المبلغ الدائن</label><input id="crAmount" name="crAmount" type="number" step="0.01" min="0" required /></div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">تسجيل القيد</button>
+            </div>
+        </form>
+    </div>
+}
+
+@if (Model.CanAdd)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">قيد يومية مركّب (أكثر من طرف)</h3>
+                <div class="card-sub">للقيد التصحيحي الموثّق: عدة حسابات مدينة ومعددة دائنة في قيد واحد. يجب أن يتساوى مجموع المدين مع مجموع الدائن.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="Accounting" asp-action="AddCompoundEntry" id="compoundForm">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="officeId" value="@Model.OfficeId" />
+            <div class="form-grid">
+                <div class="field"><label for="cEntryDate">التاريخ</label><input id="cEntryDate" name="entryDate" type="date" lang="en-GB" /></div>
+                <div class="field" style="grid-column:span 2"><label for="cMemo">البيان</label><input id="cMemo" name="memo" placeholder="مثال: قيد تصحيحي بأمر المالك" /></div>
+            </div>
+            <div id="cRows" style="margin-top:8px">
+                @for (var i = 0; i < 3; i++)
+                {
+                    <div class="form-grid c-row" style="margin-bottom:6px">
+                        <div class="field">
+                            <label>الحساب</label>
+                            <select name="account">
+                                <option value="">— اختر —</option>
+                                @foreach (var a in accounts)
+                                {
+                                    <option value="@a.Code">@a.Code — @a.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field"><label>مدين</label><input name="debit" type="number" step="0.01" min="0" value="0" /></div>
+                        <div class="field"><label>دائن</label><input name="credit" type="number" step="0.01" min="0" value="0" /></div>
+                    </div>
+                }
+            </div>
+            <div class="row" style="gap:8px;align-items:center;margin-top:6px">
+                <button type="button" class="btn btn-sm" id="cAddRow">+ سطر</button>
+                <span class="sub small" id="cTotals">مدين 0.00 · دائن 0.00</span>
+                <button type="submit" class="btn btn-primary" id="cSubmit">تسجيل القيد المركّب</button>
+            </div>
+        </form>
+    </div>
+    <script>
+    (function () {
+        var rows = document.getElementById('cRows');
+        var totals = document.getElementById('cTotals');
+        var submit = document.getElementById('cSubmit');
+        function recalc() {
+            var dr = 0, cr = 0;
+            rows.querySelectorAll('.c-row').forEach(function (r) {
+                dr += parseFloat(r.querySelector('input[name=debit]').value || 0) || 0;
+                cr += parseFloat(r.querySelector('input[name=credit]').value || 0) || 0;
+            });
+            var ok = Math.abs(dr - cr) < 0.005 && dr > 0;
+            totals.textContent = 'مدين ' + dr.toFixed(2) + ' · دائن ' + cr.toFixed(2) + (ok ? ' · متوازن' : ' · غير متوازن');
+            totals.style.color = ok ? '#15803d' : '#b91c1c';
+            if (submit) submit.disabled = !ok;
+        }
+        document.getElementById('cAddRow').addEventListener('click', function () {
+            var first = rows.querySelector('.c-row');
+            var copy = first.cloneNode(true);
+            copy.querySelectorAll('input').forEach(function (i) { i.value = i.name === 'debit' || i.name === 'credit' ? '0' : ''; });
+            copy.querySelectorAll('select').forEach(function (s) { s.selectedIndex = 0; });
+            rows.appendChild(copy);
+            recalc();
+        });
+        rows.addEventListener('input', recalc);
+        rows.addEventListener('change', recalc);
+        recalc();
+    })();
+    </script>
+}
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">دفتر اليومية</h3>
+            <div class="card-sub">أحدث @Fmt.Int(Model.Entries.Count) قيدًا، بأطرافها.</div>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>التاريخ</th><th>المرجع</th><th>البيان</th><th>مدين</th><th>دائن</th></tr></thead>
+            <tbody>
+            @if (Model.Entries.Count == 0)
+            {
+                <tr><td colspan="5" class="muted">لا توجد قيود بعد.</td></tr>
+            }
+            @foreach (var e in Model.Entries)
+            {
+                <tr>
+                    <td class="small mono">@e.EntryDate</td>
+                    <td class="mono small">@e.Reference</td>
+                    <td>
+                        <div>@e.Memo</div>
+                        <div class="small muted">
+                            @foreach (var l in e.Lines)
+                            {
+                                <span>@l.AccountCode @CodeBus.Core.Services.AccountingService.AccountName(l.AccountCode):
+                                    @(l.Debit > 0 ? "مدين " + Fmt.Money(l.Debit) : "دائن " + Fmt.Money(l.Credit))</span>
+                                <span> · </span>
+                            }
+                        </div>
+                    </td>
+                    <td class="num">@Fmt.Money(e.Lines.Sum(l => l.Debit))</td>
+                    <td class="num">@Fmt.Money(e.Lines.Sum(l => l.Credit))</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

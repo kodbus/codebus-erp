@@ -1,0 +1,62 @@
+@model IReadOnlyList<CodeBus.Core.Domain.PayrollInsuranceRow>
+@{
+    ViewData["Title"] = "كشف التأمينات الاجتماعية";
+    var month = ViewData["Month"] as string ?? "";
+    var monthName = ViewData["MonthName"] as string ?? month;
+    var totalBase = Model.Sum(r => r.BaseSalary);
+    var totalEmp = Model.Sum(r => r.EmployeeShare);
+    var totalComp = Model.Sum(r => r.CompanyShare);
+}
+<div class="page-head">
+    <div>
+        <h2>📄 كشف التأمينات الاجتماعية</h2>
+        <div class="sub">حصة الموظف تُخصم من الراتب، وحصة الشركة تُصرف عليها، والاثنتان تُرحَّلان على حساب التأمينات المستحقة 2020.</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Index" asp-route-month="@month">↩ شاشة المرتبات</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Insurance" class="filters" style="margin:0">
+        <div class="field"><label>الشهر</label><input name="month" type="month" value="@month" dir="ltr" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">عرض</button></div>
+        <div class="field"><label>&nbsp;</label><span class="muted small">نسبة الموظف: @(ViewData["EmployeePercent"] ?? "0")% · نسبة الشركة: @(ViewData["CompanyPercent"] ?? "0")%</span></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">شهر @monthName</h3>
+        <div class="card-sub">@Model.Count موظفًا · إجمالي الأساسي @CodeBus.Core.Services.Fmt.Money(totalBase) · حصة الموظف @CodeBus.Core.Services.Fmt.Money(totalEmp) · حصة الشركة @CodeBus.Core.Services.Fmt.Money(totalComp) · الإجمالي @CodeBus.Core.Services.Fmt.Money(totalEmp + totalComp)</div></div></div>
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا يوجد تشغيل مرتبات لهذا الشهر. أنشئ تشغيلًا من شاشة المرتبات أولًا.</p>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr>
+                <th>الموظف</th><th>الراتب الأساسي</th><th>حصة الموظف</th><th>حصة الشركة</th><th>إجمالي التأمينات</th><th>الصافي المدفوع</th><th>الحالة</th>
+            </tr></thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td>@r.EmployeeName</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.BaseSalary)</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.EmployeeShare)</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.CompanyShare)</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.EmployeeShare + r.CompanyShare)</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.Net)</td>
+                    <td>@(r.Status == "draft" ? "مسودة" : "معتمد")</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot><tr style="font-weight:800">
+                <td>الإجمالي</td><td>@CodeBus.Core.Services.Fmt.Money(totalBase)</td><td>@CodeBus.Core.Services.Fmt.Money(totalEmp)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(totalComp)</td><td>@CodeBus.Core.Services.Fmt.Money(totalEmp + totalComp)</td><td></td><td></td>
+            </tr></tfoot>
+        </table>
+    }
+</div>

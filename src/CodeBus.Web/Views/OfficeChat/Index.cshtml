@@ -1,0 +1,141 @@
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "محادثة المكاتب";
+    var rows = ViewData["Rows"] as IReadOnlyList<CodeBus.Core.Services.OfficeMessageService.Row>
+        ?? new List<CodeBus.Core.Services.OfficeMessageService.Row>();
+    var offices = ViewData["Offices"] as List<Office> ?? new List<Office>();
+    var groups = CodeBus.Core.Services.OfficeMessageService.Groups;
+    var trips = ViewData["Trips"] as List<Trip> ?? new List<Trip>();
+    var buses = ViewData["Buses"] as List<Bus> ?? new List<Bus>();
+    var myOffice = ViewData["MyOffice"] as string;
+    var seesAll = ViewData["SeesAll"] as bool? ?? false;
+    var mine = ViewData["Mine"] as bool? ?? false;
+}
+<div class="ptop">
+    <div>
+        <h1>💬 محادثة المكاتب</h1>
+        <div class="sub">
+            رسائل داخل البرنامج بين مكاتب الشركة. مكتبك: <b>@(myOffice ?? "—")</b>@(seesAll ? " — وترى كل الرسائل" : " — وترى ما يخصك فقط").
+            لا حذف: الإلغاء بحالة.
+        </div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost @(mine ? "" : "btn-primary")" asp-action="Index">الوارد والصادر</a>
+        <a class="btn btn-ghost @(mine ? "btn-primary" : "")" asp-action="Index" asp-route-mine="true">الصادر من مكتبي</a>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <h3 style="margin-top:0">رسالة جديدة</h3>
+    <form method="post" asp-action="Send">
+        @Html.AntiForgeryToken()
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <span style="flex:1;min-width:180px"><label class="sub small">إلى مكتب</label>
+                <select name="toOfficeId" style="width:100%">
+                    <option value="">— بدون (اختر مجموعة) —</option>
+                    @foreach (var o in offices)
+                    {
+                        <option value="@o.Id">@o.Name</option>
+                    }
+                </select>
+            </span>
+            <span style="flex:1;min-width:180px"><label class="sub small">أو إلى مجموعة</label>
+                <select name="toGroup" style="width:100%">
+                    <option value="">— بدون —</option>
+                    @foreach (var (key, label) in groups)
+                    {
+                        <option value="@key">@label</option>
+                    }
+                </select>
+            </span>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:8px">
+            <span style="flex:1;min-width:200px"><label class="sub small">ربط برحلة (اختياري)</label>
+                <select name="tripId" style="width:100%">
+                    <option value="">— بلا رحلة —</option>
+                    @foreach (var t in trips)
+                    {
+                        <option value="@t.Id">@t.Code · @t.LineName · @CodeBus.Core.Services.Fmt.DateTime12(t.DepartureAtUtc)@CodeBus.Core.Services.TripLabel.BusSuffix(t)</option>
+                    }
+                </select>
+            </span>
+            <span style="flex:1;min-width:150px"><label class="sub small">ربط بحافلة (اختياري)</label>
+                <select name="busId" style="width:100%">
+                    <option value="">— بلا حافلة —</option>
+                    @foreach (var b in buses)
+                    {
+                        <option value="@b.Id">@b.Number</option>
+                    }
+                </select>
+            </span>
+        </div>
+        <div class="field" style="margin-top:8px">
+            <label for="body">نص الرسالة</label>
+            <textarea id="body" name="body" rows="3" required minlength="2" maxlength="2000" style="width:100%"></textarea>
+        </div>
+        <div class="form-actions" style="margin-top:8px"><button type="submit" class="btn btn-primary">إرسال</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">الرسائل (@rows.Count)</h3>
+    @if (rows.Count == 0)
+    {
+        <div class="sub">لا رسائل بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>الوقت</th><th>من</th><th>إلى</th><th>الرسالة</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr style="@(r.Status == "canceled" ? "opacity:.55" : "")">
+                        <td class="small">@CodeBus.Core.Services.Fmt.DateTime12(r.SentAtUtc)</td>
+                        <td class="small"><b>@r.FromOffice</b><br /><span class="sub small">@r.FromUser</span></td>
+                        <td class="small">@r.Target</td>
+                        <td>@r.Body</td>
+                        <td>
+                            @if (r.Status == "canceled")
+                            {
+                                <span class="tag warn">ملغاة</span>
+                                <div class="sub small">@(r.CancelReason ?? "")</div>
+                            }
+                            else if (r.IsRead)
+                            {
+                                <span class="tag ok">تم الاطلاع</span>
+                            }
+                            else
+                            {
+                                <span class="tag">جديدة</span>
+                            }
+                        </td>
+                        <td class="small" style="white-space:nowrap">
+                            @if (r.Status == "sent" && !r.IsRead)
+                            {
+                                <form method="post" asp-action="Read" asp-route-id="@r.Id" style="display:inline;margin:0">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-ghost">تم الاطلاع</button>
+                                </form>
+                            }
+                            @if (r.IsMine && r.Status == "sent")
+                            {
+                                <form method="post" asp-action="Cancel" asp-route-id="@r.Id" style="display:inline;margin:0">
+                                    @Html.AntiForgeryToken()
+                                    <input name="reason" placeholder="سبب الإلغاء" required minlength="2" style="max-width:120px" />
+                                    <button type="submit" class="btn btn-sm btn-ghost">إلغاء</button>
+                                </form>
+                            }
+                            @if (seesAll)
+                            {
+                                <a class="btn btn-sm btn-ghost" asp-action="Reads" asp-route-id="@r.Id">من قرأ</a>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

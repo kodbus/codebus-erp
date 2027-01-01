@@ -1,0 +1,219 @@
+@model IReadOnlyList<CodeBus.Core.Services.BookingService.TicketRow>
+@using CodeBus.Core.Services
+@{
+    var group = (string?)ViewData["Group"] ?? "said";
+    var gn = group == "cairo" ? "القاهرة" : "الصعيد";
+    var status = (string?)ViewData["Status"] ?? "active";
+    var date = (string?)ViewData["Date"] ?? "";
+    var q = (string?)ViewData["Query"] ?? "";
+    var seesBoth = ViewData["SeesBothGroups"] as bool? ?? false;
+    var repeatPhones = ViewData["RepeatPhones"] as HashSet<string> ?? new HashSet<string>(StringComparer.Ordinal);
+    var ind = ViewData["Indicators"] as CodeBus.Core.Services.BookingService.TicketIndicators
+              ?? new CodeBus.Core.Services.BookingService.TicketIndicators(0, 0m, 0m, 0);
+    var bookTrips = ViewData["BookTrips"] as IReadOnlyList<CodeBus.Web.Controllers.TicketsController.BookTrip>
+                    ?? new List<CodeBus.Web.Controllers.TicketsController.BookTrip>();
+    var bookDate = (string?)ViewData["BookDate"] ?? "";
+    var bookToday = (string?)ViewData["BookToday"] ?? "";
+    var bookTomorrow = (string?)ViewData["BookTomorrow"] ?? "";
+    ViewData["Title"] = "كراسي وتذاكر " + gn;
+}
+@if (seesBoth)
+{
+    <div class="bigtabs" style="margin-bottom:14px">
+        <a class="@(group == "said" ? "on" : "")" asp-controller="Tickets" asp-action="Search" asp-route-group="said">كراسي وتذاكر الصعيد</a>
+        <a class="@(group == "cairo" ? "on" : "")" asp-controller="Tickets" asp-action="Search" asp-route-group="cairo">كراسي وتذاكر القاهرة</a>
+    </div>
+}
+
+<div class="ptop">
+    <div>
+        <h1>كراسي وتذاكر @gn</h1>
+        <div class="sub">بيع التذاكر وخريطة المقاعد وكشف الحجوزات — مجموعة @gn فقط</div>
+    </div>
+    <div class="row">
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('bookModal').classList.add('show')">🎫 حجز جديد</button>
+    </div>
+</div>
+
+<div class="row" style="gap:10px;margin-bottom:12px">
+    <div class="card" style="flex:1;min-width:130px;text-align:center;margin:0">
+        <div style="font-size:24px;font-weight:800;color:#0f2a4a">@Fmt.Int(ind.SoldToday)</div>
+        <div class="sub">تذاكر بيعت اليوم</div>
+    </div>
+    <div class="card" style="flex:1;min-width:130px;text-align:center;margin:0">
+        <div style="font-size:24px;font-weight:800;color:#16a34a">@Fmt.Money(ind.CollectedToday)</div>
+        <div class="sub">محصّل اليوم</div>
+    </div>
+    <div class="card" style="flex:1;min-width:130px;text-align:center;margin:0">
+        <div style="font-size:24px;font-weight:800;color:#dc2626">@Fmt.Money(ind.Due)</div>
+        <div class="sub">متبقٍ على الركاب</div>
+    </div>
+    <div class="card" style="flex:1;min-width:130px;text-align:center;margin:0">
+        <div style="font-size:24px;font-weight:800;color:#64748b">@Fmt.Int(ind.Cancelled)</div>
+        <div class="sub">تذاكر ملغاة</div>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-controller="Tickets" asp-action="Search" class="row" style="margin-bottom:8px;gap:6px" id="tkForm">
+        <input type="hidden" name="group" value="@group" />
+        <button type="submit" name="status" value="active" class="btn btn-sm @(status == "active" ? "" : "btn-ghost")">سارية</button>
+        <button type="submit" name="status" value="due" class="btn btn-sm @(status == "due" ? "" : "btn-ghost")">عليها متبقٍ</button>
+        <button type="submit" name="status" value="cancelled" class="btn btn-sm @(status == "cancelled" ? "" : "btn-ghost")">ملغاة</button>
+        <button type="submit" name="status" value="all" class="btn btn-sm @(status == "all" ? "" : "btn-ghost")">الكل</button>
+        <span style="flex:1"></span>
+        <input type="date" lang="en-GB" name="date" value="@date" title="تاريخ الرحلة" style="max-width:150px" onchange="this.form.submit()" />
+        <input id="tq2" name="q" value="@q" placeholder="🔍 اسم أو هاتف أو خط" style="max-width:220px" autocomplete="off" />
+        @if (q.Trim().Length >= 3)
+        {
+            <button type="submit" class="btn btn-sm" title="يبحث في كل التواريخ لا في المحمّل فقط"
+                    onclick="document.getElementById('tkForm').querySelector('input[name=date]').value=''">🔎 بحث في كل التواريخ</button>
+        }
+    </form>
+
+    @if (Model.Count == 0)
+    {
+        <p class="sub">لا تذاكر مطابقة لهذه الفلاتر. امسح التاريخ أو اختر «الكل» لرؤية تذاكر الفترة كلها.</p>
+    }
+    else
+    {
+        <div class="table-wrap" data-live-refresh="tickets">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>الراكب</th>
+                        <th>الهاتف</th>
+                        <th>الرحلة</th>
+                        <th>المقعد</th>
+                        <th>السعر</th>
+                        <th>المدفوع</th>
+                        <th>الحالة</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model)
+                {
+                    var t = row.Ticket;
+                    <tr>
+                        <td>
+                            <b>@t.PassengerName</b>
+                            @if (repeatPhones.Contains((t.PassengerPhone ?? "").Trim()))
+                            {
+                                <span class="badge badge-warn" title="@(t.PassengerPhone)">🔁 حجز متكرر</span>
+                            }
+                        </td>
+                        <td dir="ltr" class="num">@(t.PassengerPhone ?? "—")</td>
+                        <td>
+                            @row.LineName
+                            <div class="sub">@Fmt.Date(row.TripDepartureAtUtc) · @Fmt.Time12(row.TripDepartureAtUtc)</div>
+                        </td>
+                        <td><b>@t.SeatNumber</b></td>
+                        <td class="num">@Fmt.Money(t.Price)</td>
+                        <td class="num">@Fmt.Money(t.PaidAmount)</td>
+                        <td>
+                            @if (t.Status == CodeBus.Core.Domain.TicketStatus.Cancelled)
+                            {
+                                <span class="badge badge-red">ملغاة</span>
+                            }
+                            else if (t.PaidAmount < t.Price)
+                            {
+                                <span class="badge badge-warn">متبقي @Fmt.Money(t.Price - t.PaidAmount)</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-green">مدفوعة</span>
+                            }
+                            @{
+                                var pendIds = ViewData["PayPendingIds"] as HashSet<int> ?? new HashSet<int>();
+                                var sentIds = ViewData["LinkSentIds"] as HashSet<int> ?? new HashSet<int>();
+                            }
+                            @if (t.Status != CodeBus.Core.Domain.TicketStatus.Cancelled && pendIds.Contains(t.Id))
+                            {
+                                <span class="badge badge-warn" title="أقرّ العميل بالتحويل ولم يؤكّده المكتب بعد">بانتظار دفع</span>
+                            }
+                            else if (t.Status != CodeBus.Core.Domain.TicketStatus.Cancelled && sentIds.Contains(t.Id) && t.PaidAmount < t.Price)
+                            {
+                                <span class="badge" title="أُرسل للعميل رابط دفع ولم يُدفع بعد">رابط دفع مُرسل</span>
+                            }
+                        </td>
+                        <td>
+                            <a class="btn btn-sm btn-ghost" asp-controller="Tickets" asp-action="View" asp-route-id="@t.Id">عرض</a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.Count >= 200)
+        {
+            <p class="sub">يظهر أول 200. استخدم البحث.</p>
+        }
+    }
+</div>
+
+@* نافذة «حجز جديد» — نسخة القديمة (bookNow): تاريخ السفر ثم رحلات اليوم، والضغط على رحلة يفتح نافذة البيع *@
+<div class="modal" id="bookModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:560px;width:100%;margin:0">
+        <div class="card-head">
+            <div><h3 class="card-title">حجز جديد</h3></div>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('bookModal').classList.remove('show')">✕</button>
+        </div>
+        <form method="get" asp-controller="Tickets" asp-action="Search" id="bookForm">
+            <input type="hidden" name="group" value="@group" />
+            <input type="hidden" name="status" value="@status" />
+            <input type="hidden" name="q" value="@q" />
+            <label>تاريخ السفر
+                <input type="date" lang="en-GB" name="bkDate" value="@bookDate" onchange="document.getElementById('bookForm').submit()" />
+            </label>
+            <div class="row" style="margin:8px 0;gap:8px">
+                <button type="submit" name="bkDate" value="@bookToday" class="btn btn-sm btn-ghost">اليوم</button>
+                <button type="submit" name="bkDate" value="@bookTomorrow" class="btn btn-sm btn-ghost">غدًا</button>
+            </div>
+        </form>
+        @if (bookTrips.Count == 0)
+        {
+            <p class="sub">لا توجد رحلات في هذا اليوم.</p>
+            <a class="btn btn-primary" asp-controller="Trips" asp-action="Create">＋ رحلة جديدة</a>
+        }
+        else
+        {
+            foreach (var bt in bookTrips)
+            {
+                var free = bt.Seats - bt.Sold;
+                <a class="mod" style="cursor:pointer;display:flex;align-items:center;gap:10px;text-decoration:none"
+                   asp-controller="Trips" asp-action="Details" asp-route-id="@bt.Id" asp-route-sell="1">
+                    <i>🚌</i>
+                    <div style="flex:1">
+                        <b>@bt.Title</b>
+                        <small>@Fmt.Time12(bt.DepartureUtc) · @Fmt.Money(bt.Price)</small>
+                    </div>
+                    @if (free > 0)
+                    {
+                        <span class="badge badge-green">@free مقعد متاح</span>
+                    }
+                    else
+                    {
+                        <span class="badge badge-red">مكتملة</span>
+                    }
+                </a>
+            }
+        }
+    </div>
+</div>
+
+<script>
+(function () {
+    // بحث القديمة: يبدأ بعد توقف الكتابة ٣٥٠ مللي، ويعيد المؤشر لخانة البحث.
+    var inp = document.getElementById('tq2'), form = document.getElementById('tkForm'), timer = null;
+    if (inp && form) {
+        inp.addEventListener('input', function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () { form.submit(); }, 350);
+        });
+    }
+    var bm = document.getElementById('bookModal');
+    if (bm) bm.addEventListener('click', function (ev) { if (ev.target === bm) bm.classList.remove('show'); });
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && bm) bm.classList.remove('show'); });
+})();
+</script>

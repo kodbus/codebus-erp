@@ -1,0 +1,88 @@
+@model RouteFaresViewModel
+@{
+    ViewData["Title"] = "أسعار المحطات";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">أسعار المحطات</h3>
+            <div class="card-sub">سعر التذكرة من كل محطة إلى آخر الخط. اتركه فارغًا ليُستخدم سعر الرحلة كما هو الآن.</div>
+        </div>
+        <a class="btn btn-ghost btn-sm" asp-action="Index">↩️ الخطوط والمحطات</a>
+    </div>
+
+    @if (TempData["Success"] is string ok)
+    {
+        <div class="alert alert-ok" style="margin-bottom:10px"><b>@ok</b></div>
+    }
+    @if (TempData["Error"] is string err)
+    {
+        <div class="alert alert-danger" style="margin-bottom:10px"><b>@err</b></div>
+    }
+
+    @if (Model.Routes.Count == 0)
+    {
+        <p class="muted">لا يوجد خط بعد. أنشئ خطًا أولًا من صفحة الخطوط والمحطات.</p>
+    }
+    else
+    {
+        <form method="get" asp-action="Fares" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+            <label style="margin:0">الخط</label>
+            <select name="routeId" onchange="this.form.submit()" style="max-width:340px">
+                @foreach (var r in Model.Routes)
+                {
+                    var fromName = Model.StationNames.TryGetValue(r.FromStationId, out var fn) ? fn : "—";
+                    var toName = Model.StationNames.TryGetValue(r.ToStationId, out var tn) ? tn : "—";
+                    <option value="@r.Id" selected="@(Model.Current?.Id == r.Id)">@fromName ← @toName — @Fmt.Num(r.Fare) ج.م</option>
+                }
+            </select>
+            <noscript><button type="submit" class="btn btn-sm">عرض</button></noscript>
+        </form>
+
+        @if (Model.Current is not null)
+        {
+            <p class="muted" style="margin:0 0 10px">
+                سعر التذكرة الكامل لهذا الخط: <b>@Fmt.Num(Model.Current.Fare) ج.م</b>. اكتب سعرًا للمحطات التي يصعد منها الركاب في منتصف الطريق؛ وما تكتبه هنا يُستخدم تلقائيًا في شاشة البيع عند اختيار محطة الصعود.
+            </p>
+
+            <form method="post" asp-action="SaveFares">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="routeId" value="@Model.Current.Id" />
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>#</th><th>المحطة</th><th>سعر التذكرة من هذه المحطة (ج.م)</th></tr></thead>
+                        <tbody>
+                        @for (var i = 0; i < Model.LineStations.Count; i++)
+                        {
+                            var st = Model.LineStations[i];
+                            var isLast = i == Model.LineStations.Count - 1;
+                            Model.Fares.TryGetValue(st.Id, out var price);
+                            <tr>
+                                <td class="num">@Fmt.Int(i + 1)</td>
+                                <td>
+                                    <strong>@st.Name</strong>
+                                    @if (isLast) { <span class="muted small">(آخر الخط)</span> }
+                                </td>
+                                <td>
+                                    <input type="number" step="0.5" min="0" name="fare_@st.Id"
+                                           value="@(price > 0 ? price.ToString("0.##") : "")"
+                                           placeholder="@(i == 0 ? Fmt.Num(Model.Current.Fare) : "سعر الرحلة")"
+                                           style="max-width:170px" disabled="@(!Model.CanManage)" />
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Model.CanManage)
+                {
+                    <div style="margin-top:10px"><button type="submit" class="btn btn-primary">حفظ الأسعار</button></div>
+                }
+                else
+                {
+                    <p class="muted small" style="margin-top:10px">تعديل الأسعار من صلاحية المالك فقط؛ ما تراه هنا للعرض.</p>
+                }
+            </form>
+        }
+    }
+</div>

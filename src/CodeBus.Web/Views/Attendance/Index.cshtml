@@ -1,0 +1,292 @@
+@model AttendanceViewModel
+@{
+    ViewData["Title"] = "الحضور والانصراف";
+}
+<div class="ptop">
+    <div>
+        <h1>الحضور والانصراف</h1>
+        <div class="sub">تسجيل الحضور والانصراف وحساب التأخير والخصم لكل موظف على جدوله</div>
+    </div>
+    <div class="row">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="attCfgOpen()">⚙️ إعدادات الخصم</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">🖨️ طباعة الشهر</button>
+    </div>
+</div>
+
+<form method="get" asp-controller="Attendance" asp-action="Index" class="row" style="gap:8px;margin-bottom:12px">
+    <button type="submit" name="tab" value="day" class="btn btn-sm @(Model.Tab == "day" ? "" : "btn-ghost")">لوحة اليوم</button>
+    <button type="submit" name="tab" value="mon" class="btn btn-sm @(Model.Tab == "mon" ? "" : "btn-ghost")">الملخص الشهري</button>
+    <span style="flex:1"></span>
+    @if (Model.CanChooseOffice)
+    {
+        <select name="officeId" onchange="this.form.submit()" style="max-width:170px">
+            <option value="">كل المكاتب</option>
+            @foreach (var office in Model.Offices)
+            {
+                <option value="@office.Id" selected="@(Model.OfficeId == office.Id)">@office.Name</option>
+            }
+        </select>
+    }
+    @if (Model.Tab == "mon")
+    {
+        <input type="month" name="month" value="@Model.Month" onchange="this.form.submit()" style="max-width:170px" />
+    }
+    else
+    {
+        <input type="date" lang="en-GB" name="date" value="@Model.Date" onchange="this.form.submit()" style="max-width:170px" />
+    }
+    <button type="submit" class="btn btn-sm btn-primary">عرض</button>
+</form>
+
+@if (Model.Tab == "mon")
+{
+    <div class="card">
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>الموظف</th>
+                        <th>الجدول</th>
+                        <th>أيام حضور</th>
+                        <th>مرات تأخير</th>
+                        <th>دقائق تأخير</th>
+                        <th>أيام غياب</th>
+                        <th>أجازة مدفوعة</th>
+                        <th>خصم الحضور</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.MonthRows)
+                {
+                    <tr>
+                        <td><b>@row.Employee.FullName</b><div class="sub" style="font-size:11px">@row.Employee.Job</div></td>
+                        <td class="num">@row.Schedule</td>
+                        <td class="num">@Fmt.Int(row.PresentDays)</td>
+                        <td class="num">@Fmt.Int(row.LateCount)</td>
+                        <td class="num">@Fmt.Int(row.LateMinutes)</td>
+                        <td class="num">@Fmt.Int(row.AbsentDays)</td>
+                        <td class="num">@Fmt.Int(row.LeaveDays)</td>
+                        <td class="num"><b style="color:#b91c1c">@Fmt.Money(row.Deduction)</b></td>
+                    </tr>
+                }
+                @if (Model.MonthRows.Count == 0)
+                {
+                    <tr><td colspan="8">لا موظفين</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="sub" style="margin-top:8px">خصم الحضور = خصم التأخير والانصراف المبكر + قيمة أيام الغياب (المرتب ÷ 30). يُضاف تلقائيًا في نموذج صرف المرتب.</p>
+    </div>
+}
+else
+{
+    <div class="row" style="gap:10px;margin-bottom:12px">
+        <div class="card" style="flex:1;min-width:110px;text-align:center;margin:0">
+            <div style="font-size:22px;font-weight:800;color:#16a34a">@Fmt.Int(Model.PresentCount)</div>
+            <div class="sub">حاضر</div>
+        </div>
+        <div class="card" style="flex:1;min-width:110px;text-align:center;margin:0">
+            <div style="font-size:22px;font-weight:800;color:#b45309">@Fmt.Int(Model.LateCount)</div>
+            <div class="sub">متأخر</div>
+        </div>
+        <div class="card" style="flex:1;min-width:110px;text-align:center;margin:0">
+            <div style="font-size:22px;font-weight:800;color:#dc2626">@Fmt.Int(Model.AbsentCount)</div>
+            <div class="sub">غائب</div>
+        </div>
+        <div class="card" style="flex:1;min-width:110px;text-align:center;margin:0">
+            <div style="font-size:22px;font-weight:800;color:#475569">@Fmt.Int(Model.WaitingCount)</div>
+            <div class="sub">لم يسجل</div>
+        </div>
+        <div class="card" style="flex:1;min-width:110px;text-align:center;margin:0">
+            <div style="font-size:22px;font-weight:800;color:#0f2a4a">@Fmt.Money(Model.TodayDeduction)</div>
+            <div class="sub">خصم اليوم</div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>الموظف</th>
+                        <th>الجدول</th>
+                        <th>حضور</th>
+                        <th>انصراف</th>
+                        <th>تأخير</th>
+                        <th>انصراف مبكر</th>
+                        <th>خصم</th>
+                        <th>الحالة</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    var hasIn = row.InUtc is not null;
+                    var hasOut = row.OutUtc is not null;
+                    <tr>
+                        <td>
+                            <b>@row.Employee.FullName</b>
+                            <div class="sub" style="font-size:11px">@row.Employee.Job</div>
+                        </td>
+                        <td class="num">@row.Schedule</td>
+                        <td class="num">@(hasIn ? Fmt.Time12(row.InUtc!.Value) : "—")</td>
+                        <td class="num">@(hasOut ? Fmt.Time12(row.OutUtc!.Value) : "—")</td>
+                        <td class="num">@(row.LateMinutes > 0 ? $"{row.LateMinutes} دقيقة" : "—")</td>
+                        <td class="num">@(row.EarlyMinutes > 0 ? $"{row.EarlyMinutes} دقيقة" : "—")</td>
+                        <td class="num">@(row.Deduction > 0 ? Html.Raw($"<b style=\"color:#b91c1c\">{Fmt.Money(row.Deduction)}</b>") : Html.Raw("—"))</td>
+                        <td><span class="badge @row.BadgeClass">@row.StatusText</span></td>
+                        <td>
+                            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                                @if (Model.CanRegister)
+                                {
+                                    <form method="post" asp-controller="Attendance" asp-action="CheckIn" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="employeeId" value="@row.Employee.Id" />
+                                        <button type="submit" class="btn btn-sm btn-primary" @(hasIn || row.IsOff ? "disabled" : "")>حضور</button>
+                                    </form>
+                                    <form method="post" asp-controller="Attendance" asp-action="CheckOut" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="employeeId" value="@row.Employee.Id" />
+                                        <button type="submit" class="btn btn-sm btn-ghost" @(!hasIn || hasOut || row.IsOff ? "disabled" : "")>انصراف</button>
+                                    </form>
+                                    <button type="button" class="btn btn-sm btn-ghost" onclick="attFixOpen(@row.Employee.Id, '@Html.Raw(row.Employee.FullName.Replace("'", "\\'"))', '@(hasIn ? Fmt.ToCairo(row.InUtc!.Value).ToString("HH:mm") : "")', '@(hasOut ? Fmt.ToCairo(row.OutUtc!.Value).ToString("HH:mm") : "")')">تصحيح</button>
+                                }
+                                <a class="btn btn-sm btn-ghost" asp-controller="Attendance" asp-action="Statement" asp-route-employeeId="@row.Employee.Id">كشف الحساب</a>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                @if (Model.Rows.Count == 0)
+                {
+                    <tr><td colspan="9">لا يوجد موظفون. أضف موظفًا من صفحة الموظفين.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <b>القاعدة المطبقة</b>
+        <p class="sub" style="margin-top:6px">سماح @Model.Grace دقيقة · خصم @Fmt.Money(Model.Rate) لكل دقيقة تأخير · أقصى خصم يومي @(Model.Cap > 0 ? Fmt.Money(Model.Cap) : "بلا حد") · أيام العمل الافتراضية: @Model.WorkDaysText@(string.IsNullOrWhiteSpace(Model.FromDate) ? "" : $" · يُحتسب الحضور من {(DateTime.TryParseExact(Model.FromDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var fdFmt) ? fdFmt.ToString("dd/MM/yyyy") : Model.FromDate)}")</p>
+    </div>
+}
+
+
+
+<div class="modal" id="attCfgModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:600px;width:100%;margin:0">
+        <div class="card-head"><div><h3 class="card-title">إعدادات الحضور والخصم</h3></div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="attCfgClose()">✕</button></div>
+        <form method="post" asp-controller="Attendance" asp-action="SaveConfig" onsubmit="attCfgSync()">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="date" value="@Model.Date" />
+                <div class="grid">
+                    <label class="field">بداية احتساب الحضور<input id="from" name="from" type="date" lang="en-GB" value="@(Model.FromDate ?? "")" /></label>
+                    <label class="field">سماح التأخير (دقيقة)<input id="grace" name="grace" type="number" min="0" value="@Model.Grace" /></label>
+                    <label class="field">وحدة الخصم<select id="unit" name="unit"><option value="min" selected="@(Model.Unit == "min")">لكل دقيقة تأخير</option><option value="hour" selected="@(Model.Unit == "hour")">لكل ساعة تأخير</option></select></label>
+                    <label class="field">قيمة الخصم (جنيه)<input id="rate" name="rate" type="number" step="0.25" min="0" value="@Model.Rate.ToString("0.##")" /></label>
+                    <label class="field">أقصى خصم في اليوم (جنيه، 0 = بلا حد)<input id="cap" name="cap" type="number" min="0" value="@Model.Cap.ToString("0.##")" /></label>
+                    <label class="field">بداية العمل الافتراضية
+                        <div class="tpick" dir="ltr">
+                            <select class="tp_h" id="ac_s_h">@for (var i = 0; i < 12; i++) { var hh = i == 0 ? 12 : i; <option value="@hh" selected="@(int.Parse(Model.DefaultStart.Split(':')[0]) % 12 == (hh == 12 ? 0 : hh))">@hh.ToString("00")</option> }</select>
+                            <span class="tp_c">:</span>
+                            <select class="tp_m" id="ac_s_m">@for (var m = 0; m < 60; m++) { var mm = m; <option value="@mm.ToString("00")" selected="@(Model.DefaultStart.Split(':')[1] == mm.ToString("00"))">@mm.ToString("00")</option> }</select>
+                            <div class="tp_ap" id="ac_s_ap" dir="rtl"><button type="button" class="tp_a @(int.Parse(Model.DefaultStart.Split(':')[0]) >= 12 ? "on" : "")" data-v="pm" onclick="tpSetAp(this)">م</button><button type="button" class="tp_a @(int.Parse(Model.DefaultStart.Split(':')[0]) < 12 ? "on" : "")" data-v="am" onclick="tpSetAp(this)">ص</button></div>
+                        </div>
+                        <input class="tp_t" id="ac_s_t" placeholder="أو اكتب الوقت: 0900 أو 9:00" />
+                        <input type="hidden" name="start" id="ac_s" value="@Model.DefaultStart.Replace(":", "")" />
+                    </label>
+                    <label class="field">نهاية العمل الافتراضية
+                        <div class="tpick" dir="ltr">
+                            <select class="tp_h" id="ac_e_h">@for (var i = 0; i < 12; i++) { var hh = i == 0 ? 12 : i; <option value="@hh" selected="@(int.Parse(Model.DefaultEnd.Split(':')[0]) % 12 == (hh == 12 ? 0 : hh))">@hh.ToString("00")</option> }</select>
+                            <span class="tp_c">:</span>
+                            <select class="tp_m" id="ac_e_m">@for (var m = 0; m < 60; m++) { var mm = m; <option value="@mm.ToString("00")" selected="@(Model.DefaultEnd.Split(':')[1] == mm.ToString("00"))">@mm.ToString("00")</option> }</select>
+                            <div class="tp_ap" id="ac_e_ap" dir="rtl"><button type="button" class="tp_a @(int.Parse(Model.DefaultEnd.Split(':')[0]) >= 12 ? "on" : "")" data-v="pm" onclick="tpSetAp(this)">م</button><button type="button" class="tp_a @(int.Parse(Model.DefaultEnd.Split(':')[0]) < 12 ? "on" : "")" data-v="am" onclick="tpSetAp(this)">ص</button></div>
+                        </div>
+                        <input class="tp_t" id="ac_e_t" placeholder="أو اكتب الوقت: 0900 أو 9:00" />
+                        <input type="hidden" name="end" id="ac_e" value="@Model.DefaultEnd.Replace(":", "")" />
+                    </label>
+                </div>
+                <div style="margin-top:10px"><b style="font-size:14px">أيام العمل الافتراضية</b>
+                    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
+                        @for (var i = 0; i < 7; i++)
+                        {
+                            var idx = i;
+                            <label style="display:flex;gap:5px;align-items:center;background:#f1f5f9;padding:6px 10px;border-radius:9px"><input type="checkbox" class="ac_wd" name="workdays" value="@idx" checked="@Model.WorkDays.Contains(idx)" />@CodeBus.Web.Controllers.AttendanceController.WorkDayNamesPublic[idx]</label>
+                        }
+                    </div>
+                </div>
+                <p class="sub" style="margin-top:10px">تُحسب هذه القواعد تلقائيًا لكل موظف على جدوله الخاص، وتظهر في خصم المرتب عند الصرف. «بداية احتساب الحضور»: كل يوم قبل هذا التاريخ لا يُحسب غيابًا ولا يترتب عليه خصم.</p>
+                <div class="row" style="margin-top:12px"><button class="btn btn-primary" type="submit">حفظ الإعدادات</button><button type="button" class="btn btn-ghost" onclick="attCfgClose()">إلغاء</button></div>
+            </form>
+    </div>
+</div>
+<style>
+.tpick{display:flex;align-items:center;gap:4px}
+.tpick select{width:auto;min-width:64px;padding:6px 8px}
+.tpick .tp_c{font-weight:700}
+.tp_ap{display:flex;gap:2px;margin-inline-start:4px}
+.tp_a{border:1px solid #e2e8f0;background:#f8fafc;border-radius:7px;padding:4px 8px;font-size:13px;cursor:pointer}
+.tp_a.on{background:#f59e0b;border-color:#f59e0b;color:#fff}
+.tp_t{margin-top:4px;font-size:13px}
+</style>
+<script>
+function tpSetAp(btn){var box=btn.parentElement;[...box.children].forEach(function(b){b.classList.remove('on')});btn.classList.add('on')}
+function tpVal(hId,mId,apBoxId,tId){
+  var txt=document.getElementById(tId).value.replace(/\s/g,'');
+  if(txt){var d=txt.replace(/\D/g,'');if(d.length===3)d='0'+d;if(d.length===4){var h=+d.substr(0,2),mm=+d.substr(2,2);if(h<=23&&mm<=59)return ('0'+h).slice(-2)+('0'+mm).slice(-2);}}
+  var h=+document.getElementById(hId).value,mm=+document.getElementById(mId).value;
+  var ap=document.querySelector('#'+apBoxId+' .tp_a.on');
+  var pm=ap&&ap.getAttribute('data-v')==='pm';
+  var h24=pm?(h===12?12:h+12):(h===12?0:h);
+  return ('0'+h24).slice(-2)+('0'+mm).slice(-2);
+}
+function attCfgSync(){
+  document.getElementById('ac_s').value=tpVal('ac_s_h','ac_s_m','ac_s_ap','ac_s_t');
+  document.getElementById('ac_e').value=tpVal('ac_e_h','ac_e_m','ac_e_ap','ac_e_t');
+}
+(function () {
+    var m = document.getElementById('attCfgModal');
+    window.attCfgOpen = function () { if (m) m.classList.add('show'); };
+    window.attCfgClose = function () { if (m) m.classList.remove('show'); };
+    if (m) m.addEventListener('click', function (e) { if (e.target === m) window.attCfgClose(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') window.attCfgClose(); });
+})();
+</script>
+
+<div class="modal" id="attFixModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:520px;width:100%;margin:0">
+        <div class="card-head"><div><h3 class="card-title">تصحيح حضور</h3><div class="card-sub" id="attFixSub"></div></div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="attFixClose()">✕</button></div>
+        <form method="post" asp-controller="Attendance" asp-action="Fix">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="employeeId" id="attFixEmp" />
+            <input type="hidden" name="date" value="@Model.Date" />
+            <div class="form-grid">
+                <div class="field"><label for="attFixIn">الحضور</label><input id="attFixIn" name="inTime" type="time" /></div>
+                <div class="field"><label for="attFixOut">الانصراف</label><input id="attFixOut" name="outTime" type="time" /></div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">حفظ التصحيح</button><button type="button" class="btn btn-ghost" onclick="attFixClose()">رجوع</button></div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    var m = document.getElementById('attFixModal');
+    window.attFixOpen = function (id, name, inT, outT) {
+        if (!m) return;
+        document.getElementById('attFixEmp').value = id;
+        document.getElementById('attFixSub').textContent = name + ' · ' + '@Model.Date';
+        document.getElementById('attFixIn').value = inT || '';
+        document.getElementById('attFixOut').value = outT || '';
+        m.classList.add('show');
+    };
+    window.attFixClose = function () { if (m) m.classList.remove('show'); };
+    if (m) m.addEventListener('click', function (e) { if (e.target === m) window.attFixClose(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') window.attFixClose(); });
+})();
+</script>
+
+<a class="btn btn-primary" asp-controller="Trips" asp-action="Index" style="position:fixed;bottom:16px;left:16px;z-index:60;border-radius:999px;padding:12px 18px;box-shadow:0 6px 18px rgba(15,42,74,.25)">＋ سريع</a>

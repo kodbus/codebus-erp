@@ -1,0 +1,50 @@
+@model CodeBus.Web.Models.UsersTreeModel
+@{
+    ViewData["Title"] = "شجرة حسابات الدخول";
+    var total = Model.TotalOfficeUsers;
+}
+<div class="container-fluid" dir="rtl">
+  <h3 class="mb-3">شجرة حسابات الدخول</h3>
+  <div class="alert alert-light border">
+    المكاتب: <b>@Model.TotalOffices</b> · الحسابات المرتبطة بمكتب: <b>@total</b> · المستهدف لكل مكتب: <b>@Model.TargetPerOffice</b> حسابًا
+  </div>
+
+  @foreach (var g in Model.Groups)
+  {
+    <details class="mb-2" open>
+      <summary style="cursor:pointer;font-size:1.05rem;font-weight:700;padding:6px 0">
+        @g.Title
+        <span class="badge bg-secondary">@g.Offices.Count مكتب</span>
+        <span class="badge bg-info text-dark">@g.UserCount حساب</span>
+      </summary>
+      @foreach (var o in g.Offices)
+      {
+        <details class="ms-4 mb-1">
+          <summary style="cursor:pointer;padding:4px 0">
+            @o.Name <span class="text-muted small">(@o.Code)</span>
+            <span class="badge bg-primary">@o.Users.Count / @Model.TargetPerOffice</span>
+            @if (!o.IsActive) { <span class="badge bg-danger">موقوف</span> }
+          </summary>
+          <table class="table table-sm table-striped ms-4 mt-1" style="max-width:720px">
+            <thead><tr><th>اسم الدخول</th><th>الاسم</th><th>الدور</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @if (o.Users.Count == 0)
+            {
+              <tr><td colspan="4" class="text-muted">لا حسابات على هذا المكتب بعد.</td></tr>
+            }
+            @foreach (var u in o.Users)
+            {
+              <tr>
+                <td>@u.UserName</td>
+                <td>@u.FullName</td>
+                <td>@u.Role.Ar()</td>
+                <td>@(u.IsActive ? "مفعّل" : "موقوف")</td>
+              </tr>
+            }
+            </tbody>
+          </table>
+        </details>
+      }
+    </details>
+  }
+</div>

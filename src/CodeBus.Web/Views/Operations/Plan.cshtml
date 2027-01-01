@@ -1,0 +1,76 @@
+@model CodeBus.Core.Services.AutoPlanService.PlanResult
+@{
+    var canApply = (bool)(ViewBag.CanApply ?? false);
+    var d = (string?)ViewData["PlanDate"] ?? Model.Date;
+}
+<div class="ptop">
+    <div>
+        <h1>🧭 تخطيط الحافلات والسائقين آليًا</h1>
+        <div class="sub">اقتراح لكل رحلة بلا حافلة أو سائق — <b>للمراجعة فقط</b>، ولا يُثبَّت شيء إلا بضغطتك.</div>
+    </div>
+    <div class="row">
+        <form method="get" asp-action="Plan" class="row" style="gap:6px;align-items:flex-end">
+            <div class="field"><label for="d">اليوم</label><input id="d" name="date" type="date" lang="en-GB" value="@d" /></div>
+            <button class="btn btn-ghost" type="submit">عرض</button>
+        </form>
+        <a class="btn btn-ghost" asp-action="Index" asp-route-date="@d">رجوع للتشغيل</a>
+    </div>
+</div>
+
+<div class="row" style="gap:12px;flex-wrap:wrap;margin-bottom:12px">
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">رحلات تحتاج إسنادًا</div><div style="font-size:26px;font-weight:700">@Model.Proposals.Count</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">بمقترح جاهز</div><div style="font-size:26px;font-weight:700;color:#067647">@Model.Assigned</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">بلا مقترح</div><div style="font-size:26px;font-weight:700;color:#b42318">@Model.Unassignable</div></div>
+</div>
+
+<div class="card">
+    @if (Model.Proposals.Count == 0)
+    {
+        <p class="sub">لا رحلات تحتاج إسنادًا في هذا اليوم — كل رحلة لها حافلة وسائق.</p>
+    }
+    else
+    {
+        <div class="tw">
+            <table>
+                <thead><tr><th>الوقت</th><th>الرحلة</th><th>الخط</th><th>المباع</th><th>الحافلة المقترحة</th><th>السائق المقترح</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var p in Model.Proposals)
+                {
+                    <tr>
+                        <td data-l="الوقت">@Fmt.Time12(p.DepartureAtUtc)</td>
+                        <td data-l="الرحلة"><a asp-controller="Trips" asp-action="Details" asp-route-id="@p.TripId" class="mono">@p.TripCode</a></td>
+                        <td data-l="الخط">@p.Line</td>
+                        <td data-l="المباع">@Fmt.Int(p.SeatsSold)</td>
+                        <td data-l="الحافلة المقترحة">@(p.BusNumber ?? "—")</td>
+                        <td data-l="السائق المقترح">@(p.DriverName ?? "—")</td>
+                        <td data-l="الحالة">
+                            @if (p.Reason is null)
+                            {
+                                <span class="badge badge-ok">مقترح</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-danger">لا يوجد مقترح</span>
+                                <div class="small muted">@p.Reason</div>
+                            }
+                        </td>
+                        <td>
+                            @if (canApply && p.Reason is null && (p.BusId is not null || p.DriverId is not null))
+                            {
+                                <form method="post" asp-action="ApplyPlan" style="margin:0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="tripId" value="@p.TripId" />
+                                    <input type="hidden" name="busId" value="@p.BusId" />
+                                    <input type="hidden" name="driverId" value="@p.DriverId" />
+                                    <input type="hidden" name="date" value="@d" />
+                                    <button type="submit" class="btn btn-primary btn-sm">تثبيت المقترح</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

@@ -1,0 +1,29 @@
+@model CodeBus.Core.Services.NightlyReportService.Report
+@{
+    ViewData["Title"] = "التقرير الليلي";
+    var scopeAll = ViewData["ScopeAll"] is bool sa && sa;
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">تقرير @CodeBus.Core.Services.Fmt.Date(Model.DayCairo)</h3>
+            <div class="card-sub">@(scopeAll ? "أرقام اليوم من التذاكر والخزينة والرحلات — كل رقم من بيانات مسجّلة." : "أرقام مكاتبك فقط لهذا اليوم — لا رقم من مكتب آخر.")</div>
+        </div>
+        <div class="row" style="gap:8px">
+            <a class="btn btn-sm btn-ghost" asp-action="Index">لوحة الإشعارات</a>
+            <form method="post" asp-action="SaveNightly" style="display:inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-sm btn-primary">حفظه في اللوحة</button>
+            </form>
+        </div>
+    </div>
+    <div class="row" style="gap:10px;flex-wrap:wrap">
+        <span class="tag ok">تذاكر سارية: @Model.Tickets</span>
+        <span class="tag ok">إيراد: @CodeBus.Core.Services.Fmt.Money(Model.Revenue) ج</span>
+        <span class="tag" style="background:#fee2e2;color:#991b1b">إلغاءات: @Model.Cancelled</span>
+        <span class="tag">رحلات: @Model.Trips</span>
+        <span class="tag">خزينة داخل: @CodeBus.Core.Services.Fmt.Money(Model.TreasuryIn) ج</span>
+        <span class="tag">خارج: @CodeBus.Core.Services.Fmt.Money(Model.TreasuryOut) ج</span>
+    </div>
+    <pre style="margin-top:14px;white-space:pre-wrap;background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:12px">@Model.Text</pre>
+</div>

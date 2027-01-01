@@ -1,0 +1,56 @@
+@{
+    var d = ViewData["Details"] as CodeBus.Core.Services.TripDetails;
+    ViewData["Title"] = "تذكير ركاب الرحلة";
+    var trip = d!.Trip;
+    var tickets = d.Tickets.Where(t => t.Status == CodeBus.Core.Domain.TicketStatus.Issued).ToList();
+    string Msg(string name, int seat)
+    {
+        var when = Fmt.DateTime12(trip.DepartureAtUtc);
+        var line = string.IsNullOrWhiteSpace(trip.LineName) ? (trip.OriginCity + " - " + trip.DestinationCity) : trip.LineName;
+        return $"مرحبًا {name}، نذكّرك برحلتك مع كود باص: {line} — الموعد {when} — مقعدك رقم {seat}. برجاء التواجد قبل الموعد بعشر دقائق. شكرًا لك.";
+    }
+    string Wa(string? phone, string text)
+    {
+        var digits = (CodeBus.Core.Services.WhatsAppNumber.Normalize(phone ?? "") ?? "");
+        if (digits.StartsWith("00")) digits = digits[2..];
+        if (digits.StartsWith("0")) digits = "20" + digits[1..];
+        if (digits.Length < 8) return "";
+        return "https://wa.me/" + digits + "?text=" + Uri.EscapeDataString(text);
+    }
+}
+<div class="card" style="border:2px solid #f5a623">
+    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+            <b style="font-size:16px">تذكير ركاب الرحلة</b>
+            <div class="sub" style="margin-top:3px">@trip.Code · @trip.LineName · @Fmt.DateTime12(trip.DepartureAtUtc)</div>
+        </div>
+        <a class="btn btn-sm btn-ghost" href="/Trips/Details/@trip.Id">رجوع إلى الرحلة</a>
+    </div>
+    <div class="sub" style="margin-top:8px">لكل راكب رسالة جاهزة فيها الموعد والخط ورقم المقعد، وتُفتح بضغطة واحدة في واتساب. لا إرسال جماعي آلي — الإرسال بيدك راكبًا راكبًا.</div>
+</div>
+
+<div class="card" style="margin-top:12px">
+    <b>الركاب (@tickets.Count)</b>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+        @foreach (var t in tickets)
+        {
+            var m = Msg(t.PassengerName, t.SeatNumber);
+            var link = Wa(t.PassengerPhone, m);
+            <div style="border:1px solid #e2e8f0;border-radius:12px;padding:10px">
+                <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                    <div><b>@t.PassengerName</b> <span class="sub">· مقعد @t.SeatNumber · @t.PassengerPhone</span></div>
+                    @if (!string.IsNullOrEmpty(link))
+                    {
+                        <a class="btn btn-sm" href="@link" target="_blank" rel="noopener">فتح واتساب</a>
+                    }
+                    else
+                    {
+                        <span class="sub">لا رقم صالح</span>
+                    }
+                </div>
+                <div class="sub" style="margin-top:6px;line-height:1.7">@m</div>
+            </div>
+        }
+        @if (tickets.Count == 0) { <div class="sub">لا ركاب على هذه الرحلة.</div> }
+    </div>
+</div>

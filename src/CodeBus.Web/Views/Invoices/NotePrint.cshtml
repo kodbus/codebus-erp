@@ -1,0 +1,63 @@
+@model CodeBus.Core.Domain.CreditNote
+@{
+    Layout = null;
+    var company = ViewData["Company"] as string ?? "كود باص";
+    var phone = ViewData["CompanyPhone"] as string ?? "";
+    var taxNo = ViewData["CompanyTaxNumber"] as string ?? "";
+    var invNo = ViewData["InvoiceNumber"] as string;
+    var cancelled = Model.Status == "cancelled";
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>@CodeBus.Core.Domain.CreditNote.KindName(Model.Kind) @Model.Number</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: "Segoe UI", Tahoma, sans-serif; margin: 0; padding: 16px; color: #0f2a4a; }
+        .sheet { width: 100%; max-width: 680px; margin: 0 auto; border: 2px solid #0f2a4a; border-radius: 10px; padding: 18px; }
+        .head { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; border-bottom: 2px dashed #9fb3c8; padding-bottom: 10px; margin-bottom: 12px; }
+        .brand { font-size: 22px; font-weight: 800; }
+        .kind { font-size: 20px; font-weight: 800; padding: 6px 14px; border-radius: 8px; color: #fff; background: #0f2a4a; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { border-bottom: 1px solid #e3e9f1; padding: 7px 5px; font-size: 14px; text-align: right; word-break: break-word; }
+        th { background: #f4f7fb; color: #52627a; width: 32%; }
+        .amount { font-size: 20px; font-weight: 800; }
+        .void { border: 2px solid #b91c1c; color: #b91c1c; padding: 6px 12px; border-radius: 8px; font-weight: 800; display: inline-block; margin-top: 10px; }
+        .print { text-align: center; margin: 14px 0; }
+        @@media print { .print { display: none; } body { padding: 0; } }
+    </style>
+</head>
+<body>
+    <div class="print"><button onclick="window.print()">🖨️ طباعة</button></div>
+    <div class="sheet">
+        <div class="head">
+            <div>
+                <div class="brand">@company</div>
+                @if (!string.IsNullOrWhiteSpace(phone)) { <div style="font-size:13px;color:#52627a">@phone</div> }
+                @if (!string.IsNullOrWhiteSpace(taxNo)) { <div style="font-size:13px;color:#52627a">الرقم الضريبي: <span dir="ltr">@taxNo</span></div> }
+            </div>
+            <div>
+                <div class="kind">@CodeBus.Core.Domain.CreditNote.KindName(Model.Kind)</div>
+                <div style="font-size:13px;margin-top:6px" dir="ltr">@Model.Number</div>
+                <div style="font-size:13px;color:#52627a">@Fmt.DateTime12(Model.IssuedAtUtc)</div>
+            </div>
+        </div>
+        <table>
+            <tr><th>العميل</th><td>@Model.CustomerName</td></tr>
+            <tr><th>الفاتورة المرتبطة</th><td dir="ltr">@(string.IsNullOrWhiteSpace(invNo) ? "— (مستند مستقل)" : invNo)</td></tr>
+            <tr><th>المبلغ</th><td class="amount">@Fmt.Money(Model.Amount)</td></tr>
+            <tr><th>السبب</th><td>@Model.Reason</td></tr>
+            <tr><th>الحالة</th><td>@CodeBus.Core.Domain.CreditNote.StatusName(Model.Status)@(cancelled && !string.IsNullOrWhiteSpace(Model.CancelReason) ? " — سبب الإلغاء: " + Model.CancelReason : "")</td></tr>
+        </table>
+        @if (cancelled)
+        {
+            <div class="void">ملغى — لا يُعمل به</div>
+        }
+        <p style="font-size:12px;color:#52627a;margin-top:14px">
+            @(Model.Kind == "debit" ? "إشعار مدين يزيد المستحق على العميل" : "إشعار دائن يخفّض المستحق على العميل") — صادر إلكترونيًا من نظام @company.
+            لا يُحذف أي مستند: الإلغاء يُسجَّل بالسبب ويُعكس قيده.
+        </p>
+    </div>
+</body>
+</html>

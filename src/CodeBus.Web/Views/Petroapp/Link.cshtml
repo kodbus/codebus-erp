@@ -1,0 +1,158 @@
+@{
+    ViewData["Title"] = "ربط بتروآب";
+    var state = ViewData["State"] as CodeBus.Core.Domain.PetroAppState;
+    var batches = ViewData["Batches"] as IReadOnlyList<CodeBus.Core.Domain.PetroAppBatch> ?? new List<CodeBus.Core.Domain.PetroAppBatch>();
+    var fills = ViewData["Fills"] as IReadOnlyList<CodeBus.Core.Domain.PetroAppFill> ?? new List<CodeBus.Core.Domain.PetroAppFill>();
+    var consumption = ViewData["Consumption"] as IReadOnlyList<(int BusId, string BusNumber, decimal Litres, decimal? Per100, bool Over)> ?? new List<(int, string, decimal, decimal?, bool)>();
+    var isOwner = ViewData["IsOwner"] is true;
+    var unmapped = ViewData["Unmapped"] as int? ?? 0;
+    var standard = ViewData["Standard"] as decimal? ?? 37m;
+    var tolerance = ViewData["Tolerance"] as decimal? ?? 10m;
+}
+<div class="ptop">
+    <div>
+        <h1>⛽ ربط بتروآب — تعبئات السوّار</h1>
+        <div class="sub">فواتير الوقود من بوابة بتروآب: تُستورد بلا تكرار (برقم الفاتورة)، وتُقيَّد مصروفًا على مركز تكلفة الحافلة، وتُحسب لتر/١٠٠كم مقابل القياسي.</div>
+    </div>
+</div>
+
+<div class="card">
+    <h3 class="card-title" style="margin-top:0">الحالة</h3>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+        <div class="kpi"><span>آخر جلب ناجح</span><b>@(state?.LastSuccessUtc is DateTime ls ? Fmt.DateTime12(ls) : "لم يحدث بعد")</b></div>
+        <div class="kpi"><span>آخر قراءة</span><b>@(state?.LastRead ?? 0) سطر</b></div>
+        <div class="kpi"><span>جديد / مكرر</span><b>@(state?.LastNew ?? 0) / @(state?.LastDuplicate ?? 0)</b></div>
+        <div class="kpi"><span>الجلسة</span><b style="color:@(state?.SessionOk == true ? "#15803d" : "#b45309")">@(state?.SessionOk == true ? "صالحة" : "غير مؤكدة")</b></div>
+        <div class="kpi"><span>المهمة</span><b style="color:@(state?.Halted == true ? "#b91c1c" : "#15803d")">@(state?.Halted == true ? "متوقفة" : "تعمل")</b></div>
+        <div class="kpi"><span>لوحات غير مربوطة</span><b style="color:@(unmapped > 0 ? "#b91c1c" : "#15803d")">@unmapped</b></div>
+    </div>
+    @if (state?.Halted == true)
+    {
+        <div class="empty" style="margin-top:8px;border-color:#fecaca;background:#fff7f7">
+            توقفت المهمة: <b>@state.HaltedReason</b> — لا تعود تلقائيًا حتى يضغط المالك «جلب الآن».
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(state?.LastError))
+    {
+        <div class="small" style="margin-top:6px;color:#b45309">آخر خطأ (@(state!.LastErrorUtc is DateTime le ? Fmt.DateTime12(le) : "—")): @state.LastError</div>
+    }
+    <form method="post" asp-action="FetchNow" style="margin-top:10px">
+        @Html.AntiForgeryToken()
+        <button class="btn">⟳ جلب الآن</button>
+    </form>
+</div>
+
+@if (isOwner)
+{
+    <div class="card">
+        <h3 class="card-title" style="margin-top:0">بيانات الدخول والحدود (للمالك وحده — تُخزَّن مشفَّرة)</h3>
+        <div class="small" style="margin-bottom:8px">
+            المحفوظ الآن: اسم المستخدم <b>@ViewData["MaskedUser"]</b> · كلمة المرور <b>@ViewData["MaskedPass"]</b> ·
+            دفع الجلسة <b>@(ViewData["SessionPathEnabled"] is true ? "مفعّل" : "معطّل")</b> ·
+            مفتاح الدفع <b>@(ViewData["HasApiKey"] is true ? "مضبوط" : "غير مضبوط")</b> ·
+            كوكيز الجلسة <b>@(ViewData["HasCookies"] is true ? "محفوظة" : "غير محفوظة")</b>.
+            لا تُعرض القيم بعد الحفظ في أي شاشة ولا تصدير ولا سجل.
+        </div>
+        <form method="post" asp-action="SaveCredentials" class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+            @Html.AntiForgeryToken()
+            <label>اسم مستخدم البوابة <input name="userName" autocomplete="off" style="max-width:180px" /></label>
+            <label>كلمة المرور <input name="password" type="password" autocomplete="new-password" style="max-width:180px" /></label>
+            <label>مفتاح الدفع (X-Api-Key) <input name="apiKey" autocomplete="off" style="max-width:220px" /></label>
+            <label>كوكيز الجلسة <input name="cookies" autocomplete="off" placeholder="اختياري" style="max-width:240px" /></label>
+            <label>الاستهلاك القياسي <input name="standard" type="number" step="0.1" min="1" value="@standard.ToString("0.##")" style="max-width:110px" /></label>
+            <label>سماح التجاوز % <input name="tolerance" type="number" step="1" min="0" value="@tolerance.ToString("0.##")" style="max-width:100px" /></label>
+            <button class="btn or">حفظ</button>
+        </form>
+    </div>
+}
+
+<div class="card">
+    <h3 class="card-title" style="margin-top:0">لتر/١٠٠ كم آخر ٣٠ يومًا (القياسي @standard.ToString("0.##") · السماح @tolerance.ToString("0.##")%)</h3>
+    @if (consumption.Count == 0)
+    {
+        <div class="empty">لا تعبئات مستوردة بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>لترات</th><th>لتر/١٠٠كم</th><th>الحالة</th></tr></thead>
+                <tbody>
+                @foreach (var c in consumption)
+                {
+                    <tr>
+                        <td>@c.BusNumber</td>
+                        <td class="num">@Fmt.Money(c.Litres)</td>
+                        <td class="num">@(c.Per100 is decimal p ? p.ToString("0.0") : "غير محسوب")</td>
+                        <td style="font-weight:700;color:@(c.Per100 is null ? "#6b7280" : c.Over ? "#b91c1c" : "#15803d")">@(c.Per100 is null ? "غير محسوب — لا قراءة عدّاد" : c.Over ? "تجاوز الحد" : "داخل الحد")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h3 class="card-title" style="margin-top:0">آخر التعبئات المستوردة</h3>
+    @if (fills.Count == 0)
+    {
+        <div class="empty">لا تعبئات بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الفاتورة</th><th>التاريخ</th><th>اللوحة</th><th>السواق</th><th>لتر</th><th>التكلفة</th><th>لتر/١٠٠</th><th>الحافلة</th></tr></thead>
+                <tbody>
+                @foreach (var f in fills)
+                {
+                    <tr>
+                        <td dir="ltr" style="font-weight:700">@f.InvoiceNumber</td>
+                        <td class="small">@Fmt.DateTime12(f.AtUtc)</td>
+                        <td dir="ltr" class="small">@f.PlateNumber</td>
+                        <td class="small">@f.DriverName</td>
+                        <td class="num">@Fmt.Money(f.Litres)</td>
+                        <td class="num">@Fmt.Money(f.Cost)</td>
+                        <td class="num">@(f.ConsumptionPer100 is decimal c ? c.ToString("0.0") : "غير محسوب")</td>
+                        <td>@(f.BusId is null ? "⚠ غير مربوطة" : "#" + f.BusId)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h3 class="card-title" style="margin-top:0">دفعات الاستيراد</h3>
+    @if (batches.Count == 0)
+    {
+        <div class="empty">لا دفعات بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الدفعة</th><th>الوقت</th><th>من دفع</th><th>قرأ</th><th>جديد</th><th>مكرر</th><th>بلا ربط</th><th>ملاحظة</th></tr></thead>
+                <tbody>
+                @foreach (var b in batches)
+                {
+                    <tr>
+                        <td dir="ltr" class="small">@b.BatchKey</td>
+                        <td class="small">@Fmt.DateTime12(b.AtUtc)</td>
+                        <td class="small">@b.RequestedBy</td>
+                        <td class="num">@b.Read</td>
+                        <td class="num">@b.New</td>
+                        <td class="num">@b.Duplicate</td>
+                        <td class="num">@b.Unmapped</td>
+                        <td class="small">@b.Note</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<partial name="_PushTool" />

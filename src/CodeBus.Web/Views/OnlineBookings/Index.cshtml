@@ -1,0 +1,161 @@
+@model IReadOnlyList<CodeBus.Core.Domain.OnlineBooking>
+@{
+    ViewData["Title"] = "الحجوزات الإلكترونية";
+    var trips = ViewData["Trips"] as Dictionary<int, string> ?? new();
+}
+<div class="ptop">
+    <div>
+        <h1>🌐 الحجوزات الإلكترونية</h1>
+        <div class="sub">حجوزات وصلت من صفحة الحجز العامة. <b>لا تصدر تذكرة إلا بضغطتك</b> — رقم العملية للتدقيق، والتحقق بعينك في محفظتك.</div>
+    </div>
+</div>
+
+@* أمر المالك ٣١ ديسمبر: إشعار بالحجز الإلكتروني الجديد — عدّاد + شريط يذكر الراكب والرحلة والمقعد ووقت الحجز.
+   فحص خفيف كل ٤٥ ثانية على عدّاد فقط، بلا تحميل الجدول وبلا خدمة مدفوعة. *@
+<div id="obNewBar" class="card" data-after="@ViewData["MaxOnlineId"]" data-paid="@ViewData["PaidAfterIso"]" hidden
+     style="margin-bottom:10px;border-right:6px solid #1d4ed8;background:#eff6ff">
+    <div class="row" style="justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+        <div>
+            <b id="obNewTitle" style="font-size:15px;color:#1e3a8a">🔔 حجز إلكتروني جديد</b>
+            <div class="sub" style="margin-top:2px">وصل من صفحة الحجز العامة — راجعه ثم أكّده بضغطتك.</div>
+        </div>
+        <div class="row" style="gap:8px;align-items:center">
+            <span id="obNewCount" class="badge" style="background:#1d4ed8;color:#fff;font-size:14px;padding:4px 10px">0</span>
+            <a class="btn btn-primary" href="/OnlineBookings">تحديث القائمة</a>
+        </div>
+    </div>
+    <ul id="obNewList" style="margin:8px 0 0;padding-inline-start:18px;font-size:14px"></ul>
+    @* أمر المالك ٣١ ديسمبر: سطر «دفع إلكتروني جديد» — بلون وأيقونة مختلفين عن سطر الحجز الجديد. *@
+    <ul id="obPaidList" style="margin:6px 0 0;padding-inline-start:18px;font-size:14px"></ul>
+</div>
+<script>
+(function () {
+    var bar = document.getElementById('obNewBar');
+    if (!bar) return;
+    var after = parseInt(bar.getAttribute('data-after') || '0', 10) || 0;
+    var list = document.getElementById('obNewList');
+    var paidList = document.getElementById('obPaidList');
+    var paidAfter = bar.getAttribute('data-paid') || '';
+    var countEl = document.getElementById('obNewCount');
+    var titleEl = document.getElementById('obNewTitle');
+    function hhmm(at) {
+        var t = at ? new Date(at) : null;
+        return t ? t.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
+    }
+    function render(data) {
+        if (!data) return;
+        var nb = data.count || 0, np = data.paidCount || 0, total = nb + np;
+        if (!total) return;
+        bar.hidden = false;
+        countEl.textContent = total;
+        titleEl.textContent = (nb && np) ? '🔔 حجوزات ومدفوعات جديدة'
+            : (np ? '💳 ' + (np === 1 ? 'دفع إلكتروني جديد' : np + ' مدفوعات إلكترونية جديدة')
+                  : '🔔 ' + (nb === 1 ? 'حجز إلكتروني جديد' : nb + ' حجوزات إلكترونية جديدة'));
+        list.innerHTML = '';
+        (data.items || []).forEach(function (it) {
+            var li = document.createElement('li');
+            li.style.color = '#1e3a8a';
+            li.textContent = '🔔 ' + it.name + ' — ' + it.trip + ' — مقعد ' + it.seat + ' — ' + it.status
+                + (hhmm(it.at) ? ' — ' + hhmm(it.at) : '') + ' — كود ' + it.code;
+            list.appendChild(li);
+        });
+        paidList.innerHTML = '';
+        (data.paidItems || []).forEach(function (it) {
+            var li = document.createElement('li');
+            li.style.color = '#065f46';
+            li.style.fontWeight = '700';
+            li.textContent = '💳 دفع إلكتروني جديد: ' + it.name + ' — ' + Number(it.amount).toFixed(2) + ' ج.م'
+                + ' — عملية ' + (it.paymentRef || '—') + ' — آخر ٤ أرقام ' + (it.last4 || '—')
+                + ' — ' + it.trip + ' — مقعد ' + it.seat
+                + (hhmm(it.at) ? ' — ' + hhmm(it.at) : '') + ' — كود ' + it.code;
+            paidList.appendChild(li);
+        });
+    }
+    function poll() {
+        fetch('/OnlineBookings/NewFeed?afterId=' + after + '&afterPaid=' + encodeURIComponent(paidAfter), { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(render)
+            .catch(function () { });
+    }
+    setInterval(poll, 45000);
+    setTimeout(poll, 4000);
+})();
+</script>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success" style="margin-bottom:10px">@ok</div> }
+@if (TempData["Error"] is string er) { <div class="alert alert-warning" style="margin-bottom:10px">@er</div> }
+
+<div class="card">
+    <form method="get" class="filters" style="margin:0">
+        <div class="field" style="flex:1;min-width:220px"><label>بحث</label>
+            <input name="q" value="@ViewData["Q"]" placeholder="كود الحجز أو رقم العملية أو الهاتف أو الاسم" /></div>
+        <div class="field"><label>&nbsp;</label><button class="btn btn-primary" type="submit">بحث</button></div>
+    </form>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card"><p class="muted">لا حجوزات إلكترونية معلّقة الآن.</p></div>
+}
+else
+{
+    foreach (var b in Model)
+    {
+        var paid = b.Status == "paid_pending";
+        var late = paid && b.PaidAtUtc is DateTime p && DateTime.UtcNow - p > TimeSpan.FromHours(2);
+        <div class="card" style="margin-bottom:10px;border-right:6px solid @(paid ? (late ? "#b42318" : "#f59e0b") : "#cbd5e1")">
+            <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center">
+                <div>
+                    <b style="font-size:16px">@b.PassengerName</b>
+                    <span class="badge" style="background:@(paid ? "#fef3c7" : "#f1f5f9");color:@(paid ? "#92400e" : "#475569")">
+                        @CodeBus.Core.Domain.OnlineBooking.StatusAr(b.Status)
+                    </span>
+                    @if (late) { <span class="badge" style="background:#fee4e2;color:#b42318">تأخر التأكيد</span> }
+                </div>
+                <div class="sub small" dir="ltr">@b.Code</div>
+            </div>
+            <div class="row" style="gap:18px;flex-wrap:wrap;margin-top:8px">
+                <div><div class="sub small">الرحلة</div><b>@(trips.TryGetValue(b.TripId, out var ln) ? ln : b.TripId.ToString())</b></div>
+                <div><div class="sub small">المقعد</div><b>@b.SeatNumber</b></div>
+                <div><div class="sub small">المبلغ المطلوب</div><b>@Fmt.Money(b.Amount)</b></div>
+                <div><div class="sub small">رقم العملية</div><b dir="ltr">@(string.IsNullOrWhiteSpace(b.PaymentRef) ? "—" : b.PaymentRef)</b></div>
+                <div><div class="sub small">آخر ٤ أرقام من رقم المُحوِّل</div><b dir="ltr">@(string.IsNullOrWhiteSpace(b.PayerLast4) ? "—" : b.PayerLast4)</b></div>
+                <div><div class="sub small">الهاتف</div><b dir="ltr">@b.Phone</b></div>
+                <div><div class="sub small">وقت الدفع</div><b>@(b.PaidAtUtc is DateTime t ? Fmt.DateTime12(t) : "—")</b></div>
+            </div>
+            @{
+                var payLinks = ViewData["PayLinks"] as Dictionary<string, string> ?? new Dictionary<string, string>();
+                payLinks.TryGetValue(b.Code, out var bPay);
+                var bCall = string.IsNullOrWhiteSpace(b.PassengerName) ? "أستاذ" : (b.PassengerName.StartsWith("أستاذ") ? b.PassengerName : "أستاذ " + b.PassengerName);
+                var bDigits = (CodeBus.Core.Services.WhatsAppNumber.Normalize(b.Phone ?? "") ?? "");
+                var bWa = string.IsNullOrWhiteSpace(bPay) ? "" : (bDigits.Length >= 8
+                    ? $"https://wa.me/{bDigits}?text={Uri.EscapeDataString($"{bCall} — كود باص: رابط دفع حجزك {bPay}")}"
+                    : $"https://wa.me/?text={Uri.EscapeDataString($"{bCall} — كود باص: رابط دفع حجزك {bPay}")}");
+            }
+            @if (!string.IsNullOrWhiteSpace(bPay))
+            {
+                <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center">
+                    <b class="small">🔗 رابط الدفع:</b>
+                    <a href="@bPay" target="_blank" dir="ltr" class="small" style="word-break:break-all">@bPay</a>
+                    <a class="btn btn-sm" href="@bWa" target="_blank" rel="noopener">📲 إرسال الرابط على واتساب</a>
+                </div>
+            }
+            <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+                @if (paid)
+                {
+                    <form method="post" asp-action="Confirm" style="display:inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@b.Id" />
+                        <button class="btn btn-primary" type="submit">✅ تأكيد وإصدار التذكرة</button>
+                    </form>
+                }
+                <form method="post" asp-action="Reject" style="display:inline-flex;gap:6px;align-items:center">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@b.Id" />
+                    <input name="reason" placeholder="سبب الرفض (إلزامي)" style="min-width:220px" />
+                    <button class="btn btn-ghost" type="submit" style="color:#b42318">رفض</button>
+                </form>
+            </div>
+        </div>
+    }
+}

@@ -1,0 +1,59 @@
+@model IReadOnlyList<CodeBus.Core.Services.TripMergeSuggestionService.Suggestion>
+@{
+    ViewData["Title"] = "اقتراح دمج الرحلات الضعيفة";
+    var days = (int)(ViewData["Days"] ?? 7);
+    var pct = (int)(ViewData["ThresholdPct"] ?? 50);
+}
+<div class="ptop">
+    <div>
+        <h1>اقتراح دمج الرحلات الضعيفة</h1>
+        <div class="sub">
+            رحلتان على نفس الخط في نفس اليوم، إشغال كل منهما أقل من @pct٪، وبينهما أقل من ٣ ساعات،
+            ومجموع الركاب يتسع في حافلة واحدة. <b>اقتراح فقط</b> — لا دمج ولا إلغاء تلقائي؛ القرار للمالك.
+        </div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Trips" asp-action="Index">رجوع إلى الرحلات</a>
+    </div>
+</div>
+
+<form method="get" class="card" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    <div>
+        <label>عدد الأيام القادمة</label>
+        <input type="number" name="days" value="@days" min="1" max="60" style="width:110px" />
+    </div>
+    <button type="submit" class="btn btn-ghost">عرض</button>
+</form>
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <div class="sub">لا توجد اقتراحات الآن خلال @days يومًا — لا رحلتين ضعيفتين على نفس الخط في نفس اليوم يمكن دمجهما.</div>
+    }
+    else
+    {
+        <div class="card-head"><div><h3 class="card-title">@Model.Count اقتراح</h3></div></div>
+        <div style="overflow:auto">
+        <table class="tbl">
+            <thead>
+                <tr><th>الخط</th><th>اليوم</th><th>الرحلة الأولى</th><th>الرحلة الثانية</th><th>المجموع</th><th>الفارق</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var s in Model)
+            {
+                var gapMin = (int)(s.BDepartureUtc - s.ADepartureUtc).TotalMinutes;
+                <tr>
+                    <td style="font-weight:700">@s.LineName</td>
+                    <td>@s.Day</td>
+                    <td><a asp-controller="Trips" asp-action="Details" asp-route-id="@s.TripAId">@s.TripACode</a> · @CodeBus.Core.Services.Fmt.ToCairo(s.ADepartureUtc).ToString("HH:mm") · @s.ASold/@s.ACapacity</td>
+                    <td><a asp-controller="Trips" asp-action="Details" asp-route-id="@s.TripBId">@s.TripBCode</a> · @CodeBus.Core.Services.Fmt.ToCairo(s.BDepartureUtc).ToString("HH:mm") · @s.BSold/@s.BCapacity</td>
+                    <td><b>@s.Combined/@s.Capacity</b> (@s.OccupancyPct٪)</td>
+                    <td>@gapMin دقيقة</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+        <div class="sub" style="margin-top:8px">«الفارق» = الفرق بين وقتَي الانطلاق. اضغط رمز أي رحلة لفتحها. الدمج يدويًا من شاشة كل رحلة إن وافق المالك.</div>
+    }
+</div>

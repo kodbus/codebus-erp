@@ -1,0 +1,71 @@
+@model IReadOnlyList<CodeBus.Core.Services.UnpostedService.Row>
+@{
+    ViewData["Title"] = "حركات بلا قيد";
+    var totals = ViewData["Totals"] as CodeBus.Core.Services.UnpostedService.Totals;
+    var offices = ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Domain.Office> ?? new List<CodeBus.Core.Domain.Office>();
+    var officeId = ViewData["OfficeId"] as int?;
+}
+<div class="page-head">
+    <div>
+        <h1>⚠️ حركات بلا قيد</h1>
+        <div class="sub">كل حركة خزينة أو تحصيل بلا قيد محاسبي مقابل — بأرقامها وتاريخها ومصدرها. <b>عرض فقط:</b> لا يُنشئ النظام قيدًا من هنا ولا يصحّح شيئًا تلقائيًا.</div>
+    </div>
+    <a class="btn btn-ghost" href="/ReportsCenter">مركز التقارير</a>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <form method="get" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <label>المكتب
+            <select name="officeId">
+                <option value="">— كل المكاتب —</option>
+                @foreach (var o in offices)
+                {
+                    <option value="@o.Id" selected="@(officeId == o.Id)">@o.Name</option>
+                }
+            </select>
+        </label>
+        <button class="btn btn-primary" type="submit">عرض</button>
+    </form>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <div class="row" style="gap:18px;flex-wrap:wrap">
+        <div><div class="sub">عدد الحركات بلا قيد</div><div style="font-weight:800;font-size:20px">@(totals?.Count ?? 0)</div></div>
+        <div><div class="sub">داخل</div><div style="font-weight:800;font-size:20px;color:#0f766e">@Fmt.Money(totals?.In ?? 0m)</div></div>
+        <div><div class="sub">خارج</div><div style="font-weight:800;font-size:20px;color:#b91c1c">@Fmt.Money(totals?.Out ?? 0m)</div></div>
+        <div><div class="sub">الصافي</div><div style="font-weight:800;font-size:20px">@Fmt.Money(totals?.Net ?? 0m)</div></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>#</th><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>البند</th><th>البيان</th><th>المكتب</th><th>المصدر</th><th>التذكرة</th><th>الموظف</th><th>المرجع</th></tr></thead>
+            <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="11" class="muted">لا حركات بلا قيد — كل حركة لها قيدها. ✅</td></tr>
+            }
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td class="mono small">@r.Id</td>
+                    <td class="small">@Fmt.DateTime12(r.OccurredAtUtc)</td>
+                    <td><span class="badge @(r.Direction == "in" ? "badge-ok" : "badge-danger")">@r.DirectionName</span></td>
+                    <td class="num @(r.Direction == "in" ? "money-in" : "money-out")">@Fmt.Money(r.Amount)</td>
+                    <td class="small">@r.Category</td>
+                    <td class="small">@r.Description</td>
+                    <td class="small">@r.OfficeName</td>
+                    <td class="small">@r.Source</td>
+                    <td class="small mono">@(r.TicketNumber ?? "—")</td>
+                    <td class="small">@(r.UserName ?? "—")</td>
+                    <td class="small mono">@(string.IsNullOrWhiteSpace(r.Reference) ? "—" : r.Reference)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="muted small" style="margin-top:8px">
+        هذه الشاشة تعرض فقط. معالجة أي فرق تحتاج قرارًا صريحًا (طلب تسوية معتمد) — لا يُكتب قيد تصحيحي على البيانات الحالية من هنا.
+    </div>
+</div>

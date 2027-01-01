@@ -1,0 +1,169 @@
+@model IReadOnlyList<CodeBus.Core.Services.PermissionService.Row>
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "الصلاحيات";
+    var isOwner = ViewData["IsOwner"] is true;
+    var offices = ViewData["Offices"] as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var caps = ViewData["Capabilities"] as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var raw = ViewData["Raw"] as Dictionary<int, dynamic> ?? new();
+    // عطب ٢٨ ديسمبر: الشاشة كانت تعرض المربّعات فارغة مهما كان المحفوظ، فأي حفظ يمحو المنح الفردي القائم.
+    // هنا نقرأ المحفوظ فعلًا ونعلّم المربّعات به قبل أي حفظ.
+    var overridesById = ViewData["OverridesById"] as Dictionary<int, string> ?? new Dictionary<int, string>();
+    var scopeById = ViewData["ScopeById"] as Dictionary<int, string> ?? new Dictionary<int, string>();
+    string StoredRaw(int userId) => overridesById.TryGetValue(userId, out var v) ? (v ?? string.Empty) : string.Empty;
+    string StoredScope(int userId) => scopeById.TryGetValue(userId, out var v) ? (v ?? string.Empty) : string.Empty;
+    bool HasGrant(int userId, string key) => StoredRaw(userId).Split(',', StringSplitOptions.RemoveEmptyEntries).Any(x => x.Trim() == "+" + key);
+    bool HasDeny(int userId, string key) => StoredRaw(userId).Split(',', StringSplitOptions.RemoveEmptyEntries).Any(x => x.Trim() == "-" + key);
+    var users = ViewData["Users"] as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var drivers = ViewData["Drivers"] as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var supervisors = ViewData["SupervisorsList"] as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+}
+<div class="page-head">
+    <div>
+        <h1>🔐 الصلاحيات</h1>
+        <div class="sub">
+            نطاق المكاتب لكل مستخدم + منح/سحب صلاحية فردية فوق صلاحيات دوره.
+            الفارغ = سلوك الدور كما هو اليوم. المالك فوق الجميع ولا تُسحب منه صلاحية. كل تغيير يُسجَّل في سجل التدقيق.
+        </div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok)) { <div class="alert alert-ok">@ok</div> }
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err)) { <div class="alert alert-err">@err</div> }
+
+@if (!isOwner)
+{
+    <div class="alert alert-warn">تعديل الصلاحيات من صلاحية المالك وحده. أنت ترى المصفوفة فقط.</div>
+}
+
+<div class="card">
+    <div class="tw">
+    <table class="tbl">
+        <thead><tr><th>المستخدم</th><th>الدور</th><th>المكاتب</th><th>منح فردي</th><th>سحب فردي</th><th>الحالة</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var u in Model)
+        {
+            <tr>
+                <td style="font-weight:700">@u.FullName<div class="small muted">@u.UserName</div></td>
+                <td>@u.Role.Ar()</td>
+                <td class="small">@u.Offices</td>
+                <td class="small">@(u.Grants.Count == 0 ? "—" : string.Join(" · ", u.Grants.Select(c => CodeBus.Web.Controllers.PermissionsController.CapabilityLabel(c))))</td>
+                <td class="small">@(u.Denies.Count == 0 ? "—" : string.Join(" · ", u.Denies.Select(c => CodeBus.Web.Controllers.PermissionsController.CapabilityLabel(c))))</td>
+                <td style="color:@(u.IsActive ? "#15803d" : "#6b7280");font-weight:700">@(u.IsActive ? "نشط" : "موقوف")</td>
+                <td>
+                    @if (isOwner && u.Role != Role.Owner)
+                    {
+                        <button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById('p_@u.UserId').hidden = !document.getElementById('p_@u.UserId').hidden">تعديل</button>
+                    }
+                    else if (u.Role == Role.Owner)
+                    {
+                        <span class="small muted">ثابت</span>
+                    }
+                </td>
+            </tr>
+            @if (isOwner && u.Role != Role.Owner)
+            {
+                <tr id="p_@u.UserId" hidden>
+                    <td colspan="7">
+                        <form method="post" asp-action="Save">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="userId" value="@u.UserId" />
+                            <div style="margin-bottom:8px"><b>المكاتب المسموحة</b> <span class="small muted">(لا تختَر شيئًا = حسب الدور)</span></div>
+                            <div class="row" style="gap:10px;flex-wrap:wrap">
+                                @foreach (var o in offices)
+                                {
+                                    var oid = (int)o.Id;
+                                    var scopeStr = "";
+                                    var scopeHas = StoredScope(u.UserId).Split(',', StringSplitOptions.RemoveEmptyEntries).Any(x => x.Trim() == oid.ToString());
+                                    <label class="small" style="display:flex;gap:4px;align-items:center">
+                                        <input type="checkbox" name="officeScope" value="@oid" checked="@scopeHas" style="width:auto;min-height:0" /> @o.Name
+                                    </label>
+                                }
+                            </div>
+                            <div style="margin:12px 0 6px"><b>منح صلاحية</b> فوق صلاحيات الدور</div>
+                            <div class="row" style="gap:10px;flex-wrap:wrap">
+                                @foreach (var c in caps)
+                                {
+                                    <label class="small" style="display:flex;gap:4px;align-items:center">
+                                        <input type="checkbox" name="grants" value="@c.Key" checked="@HasGrant((int)u.UserId, (string)c.Key)" style="width:auto;min-height:0" /> @c.Label
+                                    </label>
+                                }
+                            </div>
+                            <div style="margin:12px 0 6px"><b>سحب صلاحية</b> من صلاحيات الدور <span class="small muted">(لا يحذف أي بيانات — يفقد الشاشة فقط)</span></div>
+                            <div class="row" style="gap:10px;flex-wrap:wrap">
+                                @foreach (var c in caps)
+                                {
+                                    <label class="small" style="display:flex;gap:4px;align-items:center">
+                                        <input type="checkbox" name="denies" value="@c.Key" checked="@HasDeny((int)u.UserId, (string)c.Key)" style="width:auto;min-height:0" /> @c.Label
+                                    </label>
+                                }
+                            </div>
+                            <div style="margin-top:12px"><button type="submit" class="btn btn-primary">حفظ صلاحيات @u.FullName</button></div>
+                        </form>
+                    </td>
+                </tr>
+            }
+        }
+        </tbody>
+    </table>
+    </div>
+</div>
+
+@if (isOwner)
+{
+    <div class="card" style="margin-top:14px">
+        <h3 style="margin-top:0">ربط السائقين والمشرفين بحساباتهم</h3>
+        <div class="sub">ليرى السائق أو المشرف رحلاته في «يوميتي». الربط لا يغيّر صلاحيات الحساب — يعرض له رحلاته فقط.</div>
+        <div class="tw">
+        <table class="tbl" style="margin-top:10px">
+            <thead><tr><th>السجل</th><th>النوع</th><th>الحساب المرتبط</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var d in drivers)
+            {
+                <tr>
+                    <td>@d.FullName</td>
+                    <td class="small">سائق</td>
+                    <td colspan="2">
+                        <form method="post" asp-action="LinkAccount" style="display:flex;gap:8px;align-items:center;margin:0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="kind" value="driver" />
+                            <input type="hidden" name="recordId" value="@d.Id" />
+                            <select name="userId" style="min-width:220px">
+                                <option value="0">— بلا حساب —</option>
+                                @foreach (var u in users)
+                                {
+                                    <option value="@u.Id" selected="@((int?)d.UserId == (int)u.Id)">@u.FullName (@u.UserName)</option>
+                                }
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-ghost">حفظ الربط</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            @foreach (var s2 in supervisors)
+            {
+                <tr>
+                    <td>@s2.FullName</td>
+                    <td class="small">مشرف</td>
+                    <td colspan="2">
+                        <form method="post" asp-action="LinkAccount" style="display:flex;gap:8px;align-items:center;margin:0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="kind" value="supervisor" />
+                            <input type="hidden" name="recordId" value="@s2.Id" />
+                            <select name="userId" style="min-width:220px">
+                                <option value="0">— بلا حساب —</option>
+                                @foreach (var u in users)
+                                {
+                                    <option value="@u.Id" selected="@((int?)s2.UserId == (int)u.Id)">@u.FullName (@u.UserName)</option>
+                                }
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-ghost">حفظ الربط</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    </div>
+}

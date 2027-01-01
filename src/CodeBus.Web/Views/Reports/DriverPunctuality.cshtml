@@ -1,0 +1,77 @@
+@model IReadOnlyList<CodeBus.Core.Services.DriverPunctualityService.Row>
+@{
+    ViewData["Title"] = "مؤشر التزام السائق";
+    var from = ViewData["From"] as string ?? "";
+    var to = ViewData["To"] as string ?? "";
+    var offices = ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Domain.Office> ?? Array.Empty<CodeBus.Core.Domain.Office>();
+    var officeId = ViewData["OfficeId"] as int?;
+    var canChoose = ViewData["CanChooseOffice"] is true;
+    var grace = ViewData["Grace"] as int? ?? 15;
+}
+<div class="page-head">
+    <div>
+        <h1>⏱️ مؤشر التزام السائق</h1>
+        <div class="sub">نسبة الرحلات التي انطلقت في موعدها (بهامش @grace دقيقة) من الرحلات التي انطلقت فعلًا، مع متوسط التأخير والرحلات الملغاة.</div>
+    </div>
+    <a class="btn btn-ghost" href="/ReportsCenter">مركز التقارير</a>
+</div>
+
+<div class="card">
+    <form method="get" asp-controller="Reports" asp-action="DriverPunctuality" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        <div class="field"><label for="from">من تاريخ</label><input id="from" name="from" type="date" lang="en-GB" value="@from" /></div>
+        <div class="field"><label for="to">إلى تاريخ</label><input id="to" name="to" type="date" lang="en-GB" value="@to" /></div>
+        @if (canChoose)
+        {
+            <div class="field"><label for="officeId">المكتب</label>
+                <select id="officeId" name="officeId">
+                    <option value="">كل المكاتب</option>
+                    @foreach (var o in offices)
+                    {
+                        <option value="@o.Id" selected="@(officeId == o.Id)">@o.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        <button type="submit" class="btn or">اعرض</button>
+    </form>
+</div>
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا رحلات مسجّلة لسائقين في هذه الفترة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr>
+                    <th>السائق</th><th>الرحلات</th><th>انطلقت</th><th>في الموعد</th><th>متأخرة</th>
+                    <th>نسبة الالتزام</th><th>متوسط التأخير (دقيقة)</th>
+                    <th>وصلت</th><th>وصول متأخر</th><th>متوسط تأخير الوصول (دقيقة)</th><th>ملغاة</th>
+                </tr></thead>
+                <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td class="small">@r.DriverName</td>
+                        <td class="num">@Fmt.Int(r.Trips)</td>
+                        <td class="num">@Fmt.Int(r.Departed)</td>
+                        <td class="num">@Fmt.Int(r.OnTime)</td>
+                        <td class="num">@Fmt.Int(r.Late)</td>
+                        <td class="num">
+                            <span class="badge @(r.CommitmentPercent >= 80 ? "badge-ok" : r.CommitmentPercent >= 50 ? "badge-warn" : "badge-danger")">@r.CommitmentPercent%</span>
+                        </td>
+                        <td class="num">@r.AvgDelayMinutes</td>
+                        <td class="num">@Fmt.Int(r.Arrived)</td>
+                        <td class="num">@Fmt.Int(r.ArrivedLate)</td>
+                        <td class="num">@r.AvgArrivalDelayMinutes</td>
+                        <td class="num">@Fmt.Int(r.Cancelled)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="sub small" style="margin-top:8px">التأخير يُحسب من الأوقات الفعلية: الإقلاع مقابل الانطلاق المقرر، والوصول مقابل الوصول المقرر (بهامش سماح). الالتزام يُحسب فقط للرحلات التي سُجّل انطلاقها فعليًا من شاشة الرحلة (زر «انطلقت»). الرحلات التي لم تُسجَّل لا تُحسب لها ولا عليها.</p>
+    }
+</div>

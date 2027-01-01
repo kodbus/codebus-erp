@@ -1,0 +1,260 @@
+@model IReadOnlyList<CodeBus.Core.Domain.Trip>
+@{
+    ViewData["Title"] = "احجز مقعدك";
+    var trip = ViewData["Trip"] as CodeBus.Core.Domain.Trip;
+    var free = ViewData["Seats"] as List<int> ?? new List<int>();
+    var taken = ViewData["Taken"] as HashSet<int> ?? new HashSet<int>();
+    var stations = ViewData["Stations"] as IReadOnlyList<CodeBus.Core.Services.OnlineBookingService.TripStation>
+                   ?? new List<CodeBus.Core.Services.OnlineBookingService.TripStation>();
+    var boardCount = ViewData["BoardCount"] as int? ?? Math.Max(1, stations.Count - 1);
+    var seatInfos = ViewData["SeatInfos"] as List<CodeBus.Core.Services.SeatInfo>
+                    ?? new List<CodeBus.Core.Services.SeatInfo>();
+    // أرقام دفع مكتب الصعود (أمر المالك ٣١ ديسمبر) — لكل محطة مكتبها وأرقامه.
+    var stationPay = ViewData["StationPay"] as Dictionary<int, (int OfficeId, string OfficeName, string Wallet, string Insta)>
+                     ?? new Dictionary<int, (int OfficeId, string OfficeName, string Wallet, string Insta)>();
+    var seatOfficeCount = ViewData["SeatOfficeCount"] as int? ?? 0;
+    var companyWallet = ViewData["CompanyWallet"] as string ?? "";
+    var waves = ViewData["Waves"] as Dictionary<string, string> ?? new Dictionary<string, string>();
+    var freeSet = free.ToHashSet();
+    // صفوف مخطط ٥٠ مقعدًا كما في شاشة المكتب: السواق والمقعد ٥٠ في المقدمة، ثم الصفوف والممر والدرج.
+    var rows = new (int Row, int Right, int Left, int LeftInner)[]
+    {
+        (2, 3, 4, 2), (3, 7, 8, 6), (4, 11, 12, 10), (5, 15, 16, 14), (6, 19, 20, 18),
+        (9, 25, 26, 28), (10, 31, 32, 30), (11, 35, 36, 34), (12, 39, 40, 38), (13, 43, 44, 42)
+    };
+    var rowsLeftOnly = new (int Row, int Outer, int Inner)[] { (7, 21, 22), (8, 23, 24) };
+}
+<style>
+    /* الرقم في قلب المقعد (أمر المالك ٣١ ديسمبر): قاعدة النموذج `.field label` تجعل الـlabel بلوكًا
+       فيلتصق الرقم بأعلى المربع. هنا نُعيد التوسيط داخل الخريطة وحدها، ولا نمسّ الصفوف ولا الألوان. */
+    .busmap label.bseat, .busmap .bseat { display: flex; align-items: center; justify-content: center; line-height: 1; }
+    .busmap label.bseat { font-size: 16px; }
+    .bseat.picked { outline: 3px solid #16a34a; outline-offset: 1px; }
+    /* مقعد مكتب آخر (أمر المالك ٣١ ديسمبر): يظهر باهتًا ولا يُختار — ويُحجب في الخادم أيضًا. */
+    .busmap .bseat.foreign { opacity: .32; cursor: not-allowed; filter: grayscale(60%); }
+    .busmap .bseat.foreign input { pointer-events: none; }
+</style>
+<div class="card" style="max-width:760px;margin:0 auto">
+    <div id="cbInstallBar" style="display:none;align-items:center;gap:10px;flex-wrap:wrap;background:#0b3a75;color:#fff;border-radius:12px;padding:10px 12px;margin:0 0 12px;flex-wrap:wrap">
+    <div style="flex:1 1 100%;min-width:0;font-size:14px;line-height:1.5">ثبّت تطبيق <b>كود باص</b> على هاتفك — يفتح الحجز مباشرة في كل مرة.</div>
+    <button type="button" id="cbInstallBtn" style="background:#f5a623;color:#1f1300;border:0;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer">تثبيت التطبيق</button>
+    <button type="button" id="cbInstallClose" aria-label="إغلاق" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:8px;padding:6px 10px;cursor:pointer">✕</button>
+</div>
+<script>
+// أمر المالك ٣١ ديسمبر: شريط تثبيت عند أول فتح لصفحة الحجز، بزر إغلاق، ولا يعود بعد التثبيت أو الإغلاق.
+(function () {
+    var KEY = 'cb_install_dismissed_v1';
+    var bar = document.getElementById('cbInstallBar');
+    if (!bar) return;
+    var deferred = null;
+    function hide(remember) { bar.style.display = 'none'; if (remember) { try { localStorage.setItem(KEY, '1'); } catch (e) { } } }
+    var dismissed = false;
+    try { dismissed = localStorage.getItem(KEY) === '1'; } catch (e) { dismissed = false; }
+    if (dismissed) return;
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
+    setTimeout(function () {
+        // لا يظهر الشريط بلا نصّه في أي حال (فحص ٣١ ديسمبر: ظهر «×» وحده مرة)
+        var txt = (bar.innerText || '').replace(/\s/g, '');
+        if (txt.length < 8) return;
+        bar.style.display = 'flex';
+    }, 700);
+    document.getElementById('cbInstallClose').addEventListener('click', function () { hide(true); });
+    document.getElementById('cbInstallBtn').addEventListener('click', function () {
+        if (deferred) {
+            deferred.prompt();
+            deferred.userChoice.then(function () { hide(true); });
+        } else {
+            alert('من قائمة كروم (⋮) أعلى الصفحة اختر «إضافة إلى الشاشة الرئيسية».');
+        }
+    });
+    window.addEventListener('appinstalled', function () { hide(true); });
+})();
+</script>
+<h1 style="margin:0 0 4px">🎫 احجز مقعدك</h1>
+    <div class="sub" style="margin-bottom:12px">اختر الرحلة ومحطة الصعود والنزول والمقعد، واكتب اسمك ورقمك. المقعد يُحجز باسمك ٣٠ دقيقة.</div>
+
+    @if (TempData["Error"] is string er) { <div class="alert alert-warning" style="margin-bottom:10px">@er</div> }
+
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا رحلات متاحة للحجز الآن.</p>
+    }
+    else
+    {
+        <form method="get" action="/book" class="filters" style="margin-bottom:12px">
+            <div class="field" style="flex:1;min-width:240px"><label>الرحلة</label>
+                <select name="tripId" onchange="this.form.submit()">
+                    <option value="">— اختر الرحلة —</option>
+                    @foreach (var t in Model)
+                    {
+                        <option value="@t.Id" selected="@(trip?.Id == t.Id)">@t.LineName — @Fmt.DateTime12(t.DepartureAtUtc) — @Fmt.Money(t.TicketPrice)</option>
+                    }
+                </select>
+            </div>
+        </form>
+
+        @if (trip is not null)
+        {
+            <form method="post" action="/book/create" style="margin:0" id="bookForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="tripId" value="@trip.Id" />
+                <input type="hidden" name="boardStationName" id="boardName" />
+                <input type="hidden" name="alightStationName" id="alightName" />
+
+                <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:10px">
+                    <div class="field" style="flex:1;min-width:200px"><label>محطة الصعود</label>
+                        <select name="boardStationId" id="boardSel" required>
+                            <option value="">— اختر محطة الصعود —</option>
+                            @foreach (var st in stations.Take(boardCount))
+                            {
+                                var pay = st.Id is int sid && stationPay.TryGetValue(sid, out var sp) ? sp : default;
+                                <option value="@st.Name" data-id="@(st.Id?.ToString() ?? "")" data-order="@st.Order" data-fare="@st.Fare"
+                                        data-office="@(st.Id is int sid2 && stationPay.ContainsKey(sid2) ? stationPay[sid2].OfficeId.ToString() : "")"
+                                        data-office-name="@pay.OfficeName" data-wallet="@pay.Wallet" data-insta="@pay.Insta"
+                                        data-wave="@(st.Id is int sid3 && waves.TryGetValue(sid3.ToString(), out var wv) ? wv : "")">@st.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field" style="flex:1;min-width:200px"><label>محطة النزول</label>
+                        <select name="alightStationId" id="alightSel" required>
+                            <option value="">— اختر محطة النزول —</option>
+                            @foreach (var st in stations.Skip(boardCount))
+                            {
+                                <option value="@st.Name" data-id="@(st.Id?.ToString() ?? "")" data-order="@st.Order">@st.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @* أرقام دفع مكتب الصعود (أمر المالك ٣١ ديسمبر): تُعرض بعد اختيار المحطة، وبجانبها محفظة الشركة. *@
+                <div id="payBox" class="alert alert-info" style="margin-bottom:10px;display:none;line-height:1.9">
+                    <div>مكتب الصعود: <strong id="payOfficeName">—</strong></div>
+                    <div id="payOfficeLine" style="display:none">حوّل على: محفظة <strong id="payWallet" dir="ltr">—</strong>
+                        <span id="payInstaWrap" style="display:none"> · انستاباي <strong id="payInsta" dir="ltr">—</strong></span></div>
+                    <div id="waveLine" style="display:none">🌊 موعد صعود محطتك: <strong id="waveTime">—</strong></div>
+                    <div>أو على محفظة الشركة: <strong dir="ltr">@companyWallet</strong> — واكتب رقم العملية بعد التحويل.</div>
+                </div>
+
+                <div id="priceLine" class="alert alert-ok" style="margin-bottom:10px;display:none">
+                    السعر: <strong id="priceValue">—</strong>
+                </div>
+
+                <div class="field" style="margin-bottom:10px">
+                    <label>المقعد</label>
+                    @* نفس خريطة شاشة المكتب بالحرف (نفس المكوّن ونفس التنسيق)، والمتاح زر اختيار. *@
+                    <partial name="~/Views/Trips/_BusMap.cshtml" model="new BusMapViewModel { Seats = seatInfos, Capacity = trip.SeatCapacity, TripId = trip.Id, CanBook = true, PublicMode = true }" />
+                    <span class="sub small">المتاح: @free.Count من @trip.SeatCapacity — المقعد الملوّن محجوز ولا يُختار.
+                        @if (seatOfficeCount > 0)
+                        {
+                            <span id="seatHint"> — المقاعد الباهتة لمكتب آخر، تُحجز من مكتبها.</span>
+                        }
+                    </span>
+                </div>
+
+                <div class="field" style="margin-bottom:10px"><label>الاسم</label><input name="name" required minlength="3" /></div>
+                <div class="field" style="margin-bottom:10px"><label>رقم الهاتف</label><input name="phone" required dir="ltr" placeholder="01xxxxxxxxx" /></div>
+                <button class="btn btn-primary" type="submit">احجز المقعد</button>
+            </form>
+            <script>
+                (function () {
+                    var board = document.getElementById('boardSel');
+                    var alight = document.getElementById('alightSel');
+                    var line = document.getElementById('priceLine');
+                    var price = document.getElementById('priceValue');
+                    if (!board || !alight) return;
+                    function money(v) { return Number(v).toFixed(2) + ' ج.م'; }
+                    function sync() {
+                        var b = board.options[board.selectedIndex];
+                        var bOrder = b && b.getAttribute('data-order') !== null ? parseInt(b.getAttribute('data-order'), 10) : null;
+                        // محطات النزول: ما بعد محطة الصعود فقط
+                        for (var i = 0; i < alight.options.length; i++) {
+                            var o = alight.options[i];
+                            if (!o.value) continue;
+                            var oOrder = parseInt(o.getAttribute('data-order'), 10);
+                            var ok = bOrder === null || oOrder > bOrder;
+                            o.disabled = !ok;
+                            o.hidden = !ok;
+                        }
+                        var sel = alight.options[alight.selectedIndex];
+                        if (sel && sel.disabled) alight.value = '';
+                        // السعر قبل الحجز
+                        if (b && b.value) {
+                            var fare = b.getAttribute('data-fare');
+                            price.textContent = money(fare);
+                            line.style.display = '';
+                        } else {
+                            line.style.display = 'none';
+                        }
+                    }
+                    function syncNames() {
+                        var b = board.options[board.selectedIndex];
+                        var a = alight.options[alight.selectedIndex];
+                        document.getElementById('boardName').value = b && b.value ? b.textContent.trim() : '';
+                        document.getElementById('alightName').value = a && a.value ? a.textContent.trim() : '';
+                    }
+                    // أرقام دفع مكتب الصعود + إظهار مقاعد مكتبه فقط (أمر المالك ٣١ ديسمبر)
+                    var payBox = document.getElementById('payBox');
+                    var payOfficeName = document.getElementById('payOfficeName');
+                    var payOfficeLine = document.getElementById('payOfficeLine');
+                    var payWallet = document.getElementById('payWallet');
+                    var payInsta = document.getElementById('payInsta');
+                    var payInstaWrap = document.getElementById('payInstaWrap');
+                    var seatHint = document.getElementById('seatHint');
+                    var hasOfficeMap = document.querySelector('.busmap .bseat[data-office]') !== null;
+                    function applyPay() {
+                        var b = board.options[board.selectedIndex];
+                        if (!b || !b.value) { if (payBox) payBox.style.display = 'none'; applyOffice(''); return; }
+                        var w = b.getAttribute('data-wallet') || '';
+                        var i2 = b.getAttribute('data-insta') || '';
+                        var on = b.getAttribute('data-office-name') || '';
+                        if (payBox) payBox.style.display = '';
+                        if (payOfficeName) payOfficeName.textContent = on || '—';
+                        if (payOfficeLine) payOfficeLine.style.display = (w || i2) ? '' : 'none';
+                        if (payWallet) payWallet.textContent = w || '—';
+                        if (payInsta) payInsta.textContent = i2 || '—';
+                        if (payInstaWrap) payInstaWrap.style.display = i2 ? '' : 'none';
+                        var wv = b.getAttribute('data-wave') || '';
+                        var wl = document.getElementById('waveLine');
+                        var wt = document.getElementById('waveTime');
+                        if (wl) wl.style.display = wv ? '' : 'none';
+                        if (wt && wv) wt.textContent = wv;
+                        applyOffice(b.getAttribute('data-office') || '');
+                    }
+                    function applyOffice(officeId) {
+                        if (!hasOfficeMap) return;
+                        document.querySelectorAll('.busmap .bseat[data-office]').forEach(function (el) {
+                            if (!el.classList.contains('free')) return;
+                            var inp = el.querySelector('input');
+                            var mine = officeId && el.getAttribute('data-office') === officeId;
+                            if (mine) {
+                                el.classList.remove('foreign');
+                                if (inp) inp.disabled = false;
+                                el.title = 'الكرسي ' + el.getAttribute('data-seat') + ' — متاح';
+                            } else {
+                                el.classList.add('foreign');
+                                el.classList.remove('picked');
+                                if (inp) { inp.disabled = true; inp.checked = false; }
+                                el.title = 'الكرسي ' + el.getAttribute('data-seat') + ' — لمكتب آخر، يُحجز من مكتبه';
+                            }
+                        });
+                        if (seatHint) seatHint.textContent = officeId
+                            ? ' — المقاعد الباهتة لمكتب آخر، تُحجز من مكتبها.'
+                            : ' — اختر محطة الصعود أولًا لعرض مقاعد مكتبك.';
+                    }
+                    board.addEventListener('change', function () { sync(); syncNames(); applyPay(); });
+                    alight.addEventListener('change', syncNames);
+                    syncNames();
+                    // اختيار المقعد: إبراز المختار
+                    document.querySelectorAll('.bseat.free input').forEach(function (inp) {
+                        inp.addEventListener('change', function () {
+                            document.querySelectorAll('.bseat.free').forEach(function (l) { l.classList.remove('picked'); });
+                            inp.parentElement.classList.add('picked');
+                        });
+                    });
+                    sync();
+                    applyPay();
+                })();
+            </script>
+        }
+    }
+</div>

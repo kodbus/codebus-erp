@@ -1,0 +1,89 @@
+@model IReadOnlyList<CodeBus.Core.Domain.EmployeeAdvance>
+@{
+    ViewData["Title"] = "سلف الموظفين";
+    var employees = ViewData["Employees"] as IReadOnlyList<CodeBus.Core.Domain.Employee> ?? Array.Empty<CodeBus.Core.Domain.Employee>();
+    var period = ViewData["Period"] as string ?? "";
+    var remaining = ViewData["RemainingByEmployee"] as Dictionary<int, decimal> ?? new Dictionary<int, decimal>();
+    var names = employees.ToDictionary(e => e.Id, e => e.FullName);
+    var totalRemaining = remaining.Values.Sum();
+}
+<div class="ptop">
+    <div>
+        <h1>سلف الموظفين</h1>
+        <div class="sub">سلفة بمبلغ وأقساط، والقسط يُخصم تلقائيًا في كشف المرتبات الشهري بلا خطوة يدوية. لا يُخصم أكثر من الرصيد المتبقي، وإن انتهى الرصيد توقف الخصم.</div>
+    </div>
+    <a class="btn ghost" href="/Payroll">المرتبات</a>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="card">
+    <div class="row" style="gap:18px;flex-wrap:wrap">
+        <div><div class="sub small">إجمالي الأرصدة المتبقية</div><b style="font-size:20px">@Fmt.Money(totalRemaining)</b></div>
+        <div><div class="sub small">عدد السلف</div><b style="font-size:20px">@Fmt.Int(Model.Count)</b></div>
+        <div><div class="sub small">سارية (رصيد &gt; ٠)</div><b style="font-size:20px">@Fmt.Int(Model.Count(a => CodeBus.Core.Services.PayrollService.RemainingOf(a) > 0))</b></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">تسجيل سلفة</h2>
+    <form method="post" asp-action="Advance" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="back" value="/Payroll/Advances" />
+        <div class="field"><label>الموظف</label>
+            <select name="employeeId" required>
+                @foreach (var e in employees)
+                {
+                    <option value="@e.Id">@e.FullName</option>
+                }
+            </select>
+        </div>
+        <div class="field"><label>المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" required /></div>
+        <div class="field"><label>عدد الأقساط</label><input name="installments" type="number" min="1" max="60" value="1" /></div>
+        <div class="field"><label>أول شهر خصم (اختياري)</label><input name="startPeriod" placeholder="@period" dir="ltr" /></div>
+        <div class="field"><label>ملاحظة</label><input name="note" /></div>
+        <button type="submit" class="btn or">سجّل السلفة</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">السلف (@Model.Count)</h2>
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا سلف مسجَّلة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr>
+                    <th>الموظف</th><th>التاريخ</th><th>المبلغ</th><th>الأقساط</th><th>القسط الشهري</th>
+                    <th>المتبقي</th><th>أول خصم</th><th>ملاحظة</th>
+                </tr></thead>
+                <tbody>
+                @foreach (var a in Model)
+                {
+                    var rem = CodeBus.Core.Services.PayrollService.RemainingOf(a);
+                    <tr>
+                        <td class="small">@(names.TryGetValue(a.EmployeeId, out var n) ? n : a.EmployeeId.ToString())</td>
+                        <td class="num">@Fmt.Date(a.GivenAtUtc)</td>
+                        <td class="num">@Fmt.Money(a.Amount)</td>
+                        <td class="num">@Fmt.Int(a.Installments)</td>
+                        <td class="num">@Fmt.Money(a.MonthlyAmount)</td>
+                        <td class="num"><b>@Fmt.Money(rem)</b>@(rem <= 0 ? " ✓" : "")</td>
+                        <td class="small">@(a.StartPeriod ?? "الشهر التالي")</td>
+                        <td class="small">@(a.Note ?? "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

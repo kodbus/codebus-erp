@@ -1,0 +1,125 @@
+@model StatementsViewModel
+@{
+    ViewData["Title"] = "القوائم المالية";
+}
+<div class="ptop">
+    <div>
+        <h1>📊 القوائم المالية</h1>
+        <div class="sub">كل رقم هنا مجموع سطور القيود المرحّلة في دفتر اليومية — لا يُقرأ من الخزينة ولا من التذاكر</div>
+    </div>
+    <div class="row"><a class="btn btn-ghost" asp-controller="Accounting" asp-action="Index">المحاسبة</a></div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Statements" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <div class="field"><label for="stFrom">من</label><input id="stFrom" name="from" type="date" lang="en-GB" value="@Model.From.ToString("yyyy-MM-dd")" /></div>
+        <div class="field"><label for="stTo">إلى</label><input id="stTo" name="to" type="date" lang="en-GB" value="@Model.To.ToString("yyyy-MM-dd")" /></div>
+        <button class="btn btn-primary" type="submit">عرض الفترة</button>
+    </form>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">قائمة الدخل</h3>
+        <div class="card-sub">من @Model.From.ToString("yyyy-MM-dd") إلى @Model.To.ToString("yyyy-MM-dd")</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>البند</th><th>الحساب</th><th>المبلغ</th></tr></thead>
+            <tbody>
+                @foreach (var l in Model.Income.Revenue)
+                {
+                    <tr><td>@l.Name</td><td class="mono small">@l.Code</td><td class="num">@Fmt.Money(l.Amount)</td></tr>
+                }
+                <tr><td colspan="2"><strong>إجمالي الإيرادات</strong></td><td class="num"><strong>@Fmt.Money(Model.Income.TotalRevenue)</strong></td></tr>
+                @foreach (var l in Model.Income.Expenses)
+                {
+                    <tr><td>@l.Name</td><td class="mono small">@l.Code</td><td class="num money-out">@Fmt.Money(l.Amount)</td></tr>
+                }
+                <tr><td colspan="2"><strong>إجمالي المصروفات</strong></td><td class="num money-out"><strong>@Fmt.Money(Model.Income.TotalExpenses)</strong></td></tr>
+                <tr><td colspan="2"><strong>صافي الربح</strong></td><td class="num"><strong>@Fmt.Money(Model.Income.NetProfit)</strong></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">الميزانية</h3>
+        <div class="card-sub">حتى @Model.To.ToString("yyyy-MM-dd") · @(Model.Balance.Balanced ? "متوازنة" : "غير متوازنة — راجع القيود")</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>البند</th><th>الحساب</th><th>المبلغ</th></tr></thead>
+            <tbody>
+                @foreach (var l in Model.Balance.Assets)
+                {
+                    <tr><td>@l.Name</td><td class="mono small">@l.Code</td><td class="num">@Fmt.Money(l.Amount)</td></tr>
+                }
+                <tr><td colspan="2"><strong>إجمالي الأصول</strong></td><td class="num"><strong>@Fmt.Money(Model.Balance.TotalAssets)</strong></td></tr>
+                @foreach (var l in Model.Balance.Liabilities)
+                {
+                    <tr><td>@l.Name</td><td class="mono small">@l.Code</td><td class="num">@Fmt.Money(l.Amount)</td></tr>
+                }
+                @foreach (var l in Model.Balance.Equity)
+                {
+                    <tr><td>@l.Name</td><td class="mono small">@l.Code</td><td class="num">@Fmt.Money(l.Amount)</td></tr>
+                }
+                <tr><td colspan="2">صافي الربح المرحّل</td><td class="num">@Fmt.Money(Model.Balance.NetProfit)</td></tr>
+                <tr><td colspan="2"><strong>إجمالي الالتزامات وحقوق الملكية</strong></td><td class="num"><strong>@Fmt.Money(Model.Balance.TotalLiabilitiesAndEquity)</strong></td></tr>
+                <tr><td colspan="2" style="color:#b45309">التزامات محتملة — خطابات ضمان قائمة (لا تدخل معادلة الميزانية)</td><td class="num" style="color:#b45309">@Fmt.Money(Model.Balance.ContingentGuarantees)</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">التدفق النقدي</h3>
+        <div class="card-sub">حركة النقدية (1010 وخزائن المكاتب و1030 والبنك) في الفترة</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>البيان</th><th>المبلغ</th></tr></thead>
+            <tbody>
+                <tr><td>الرصيد الافتتاحي</td><td class="num">@Fmt.Money(Model.Cash.Opening)</td></tr>
+                @foreach (var l in Model.Cash.Lines)
+                {
+                    <tr><td>@l.Label</td><td class="num">@Fmt.Money(l.Amount)</td></tr>
+                }
+                <tr><td><strong>صافي الحركة</strong></td><td class="num"><strong>@Fmt.Money(Model.Cash.Net)</strong></td></tr>
+                <tr><td><strong>الرصيد الختامي</strong></td><td class="num"><strong>@Fmt.Money(Model.Cash.Closing)</strong></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">مراكز التكلفة (حافلة/خط)</h3>
+        <div class="card-sub">ربح كل حافلة وكل خط من القيود المرحّلة في الفترة · القيود بلا رحلة لا تدخل هنا</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>المركز</th><th>الإيراد</th><th>المصروف</th><th>الصافي</th><th>الحركة النقدية</th><th>عدد القيود</th></tr></thead>
+            <tbody>
+                @if (Model.CostCenters.Count == 0)
+                {
+                    <tr><td colspan="6" class="muted">لا قيود مرتبطة برحلة في هذه الفترة بعد.</td></tr>
+                }
+                @foreach (var cc in Model.CostCenters)
+                {
+                    <tr><td>@cc.Center</td><td class="num">@Fmt.Money(cc.Revenue)</td><td class="num money-out">@Fmt.Money(cc.Expenses)</td><td class="num"><strong>@Fmt.Money(cc.Net)</strong></td><td class="num">@Fmt.Money(cc.Cash)</td><td class="num">@cc.Entries</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">أعمار الديون</h3>
+        <div class="card-sub">المتبقي على التذاكر غير المسددة، بعمر الرحلة عن اليوم · الإجمالي @Fmt.Money(Model.Ageing.Total) على @Model.Ageing.Count تذكرة</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الفئة</th><th>عدد التذاكر</th><th>المبلغ</th></tr></thead>
+            <tbody>
+                @foreach (var b in Model.Ageing.Buckets)
+                {
+                    <tr><td>@b.Label</td><td class="num">@b.Count</td><td class="num">@Fmt.Money(b.Amount)</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

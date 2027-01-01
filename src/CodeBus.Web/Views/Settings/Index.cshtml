@@ -1,0 +1,465 @@
+@model Dictionary<string, string>
+@using CodeBus.Core.Services
+@{
+    var offices = ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Domain.Office> ?? new List<CodeBus.Core.Domain.Office>();
+    var lastBackup = ViewData["LastBackup"] as BackupService.BackupFile;
+    ViewData["Title"] = "الإعدادات";
+    string Val(string key, string fallback) => Model.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : fallback;
+    var hold = Val(CodeBus.Core.Services.SettingsService.SalesHold, "0") == "1";
+}
+<div class="card" style="max-width:760px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">الإعدادات</h3>
+            <div class="card-sub">بيانات الشركة والبيع والطباعة</div>
+<form id="salesHoldForm" method="post" asp-controller="Settings" asp-action="ToggleSalesHold"></form>
+        </div>
+    </div>
+
+<div class="card" id="nightlyCard">
+    <b>التقرير الليلي التلقائي</b>
+    <div class="card-sub">يُبنى كل ليلة في الساعة المحددة ويُحفظ في لوحة الإشعارات بلا تدخل. زر «حفظه في اللوحة» اليدوي باقٍ كما هو.</div>
+    <form method="post" asp-action="SetNightlyHour" class="row" style="gap:10px;align-items:flex-end;margin-top:8px">
+        @Html.AntiForgeryToken()
+        <div class="field">
+            <label for="hour">الساعة (٠–٢٣ بتوقيت القاهرة)</label>
+            <input id="hour" name="hour" type="number" min="0" max="23" value="@(ViewData["NightlyHour"] ?? "23")" style="width:110px" />
+        </div>
+        <button type="submit" class="btn btn-primary">حفظ الساعة</button>
+        <a class="btn btn-ghost" asp-controller="Notifications" asp-action="Nightly">عرض تقرير اليوم</a>
+    </form>
+</div>
+<div class="card" id="displayCard">
+    <b>العرض · حجم الخط</b>
+    <div class="card-sub">يُطبَّق على الواجهة كلها ويُحفظ في حسابك، فيسري على أي جهاز تدخل منه.</div>
+    <div class="fontsize-grid">
+        @{ var lvl = (int?)ViewData["FontLevel"] ?? 1; }
+        <button type="button" class="fontsize-opt @(lvl == 0 ? "on" : "")" data-level="0" onclick="cbSaveFontScale(0)">صغير</button>
+        <button type="button" class="fontsize-opt @(lvl == 1 ? "on" : "")" data-level="1" onclick="cbSaveFontScale(1)">عادي</button>
+        <button type="button" class="fontsize-opt @(lvl == 2 ? "on" : "")" data-level="2" onclick="cbSaveFontScale(2)">كبير</button>
+        <button type="button" class="fontsize-opt @(lvl == 3 ? "on" : "")" data-level="3" onclick="cbSaveFontScale(3)">كبير جدًا</button>
+    </div>
+</div>
+<div class="card" id="impCard">
+    <b>استيراد العملاء من Excel / CSV</b>
+    <p class="muted small" style="margin-top:4px">يقرأ ملف CSV، ويطابق الأعمدة تلقائيًا مع إمكانية التعديل، ثم يعرض معاينة. لا يُحفظ أي شيء قبل ضغط «تأكيد استيراد».</p>
+    <div style="margin-top:8px"><a class="btn or" asp-action="Import">📥 استيراد عملاء من إكسل</a></div>
+</div>
+
+    @if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+    @if (TempData["Error"] is string err) { <div class="alert alert-danger">@err</div> }
+
+    <form method="post" asp-controller="Settings" asp-action="Index">
+        <h4 style="margin:4px 0 10px;font-weight:800;color:#0f2a4a">١. بيانات الشركة والطباعة</h4>
+        <div class="field">
+            <label for="companyName">اسم الشركة (يظهر على التذكرة)</label>
+            <input id="companyName" name="companyName" value="@Val(CodeBus.Core.Services.SettingsService.CompanyName, CodeBus.Core.Services.SettingsService.DefaultCompanyName)" />
+        </div>
+        <div class="field">
+            <label for="companyPhone">هاتف الشركة (يظهر على التذكرة)</label>
+            <input id="companyPhone" name="companyPhone" value="@Val(CodeBus.Core.Services.SettingsService.CompanyPhone, CodeBus.Core.Services.SettingsService.DefaultCompanyPhone)" dir="ltr" style="text-align:left" />
+        </div>
+        <div class="field">
+            <label for="companyWallet">رقم المحفظة التي يحوّل عليها العميل في صفحة الحجز (فودافون كاش / إنستا باي)</label>
+            <input id="companyWallet" name="companyWallet" value="@Val(CodeBus.Core.Services.SettingsService.CompanyWallet, "")" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx" />
+            <div class="sub small">يظهر في صفحة الحجز عند خطوة الدفع. اتركه فارغًا ليُستخدم هاتف الشركة أعلاه.</div>
+        </div>
+        <div class="field">
+            <label>صورة QR فودافون كاش للشركة (اختياري)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <input type="file" name="qr" accept="image/png,image/jpeg,image/webp" />
+                <button type="submit" class="btn btn-primary btn-sm" formaction="/Settings/UploadVodafoneQr" formenctype="multipart/form-data" formmethod="post">ارفع الصورة</button>
+                <button type="submit" class="btn btn-sm" style="background:#fee2e2;border-color:#fca5a5;color:#7f1d1d" formaction="/Settings/UploadVodafoneQr" formmethod="post" name="remove" value="true">احذف الصورة</button>
+            </div>
+            <div class="sub small">تُعرض في قسم فودافون كاش بكل روابط الدفع، فوق الأزرار مباشرة. إن لم ترفع صورة لا يظهر القسم إطلاقًا. الحد ٣ م.ب (PNG/JPG).</div>
+        </div>
+        <div class="field">
+            <label for="companyInstaPayLink">رابط دفع إنستاباي (IPA) للشركة</label>
+            <input id="companyInstaPayLink" name="companyInstaPayLink" value="@Val(CodeBus.Core.Services.SettingsService.CompanyInstaPayLink, "")" dir="ltr" style="text-align:left" placeholder="https://ipn.eg/S/kodbus/instapay/xxxx" />
+            <div class="sub small">من تطبيق إنستاباي: حسابي ← مشاركة رابط الدفع. يفتح التطبيق على شاشة الدفع جاهزة. أي مكتب يضع رابطًا خاصًا به يتقدّم على هذا.</div>
+        </div>
+        <div class="field">
+            <label for="companyInstaPayAddress">عنوان إنستاباي للشركة</label>
+            <input id="companyInstaPayAddress" name="companyInstaPayAddress" value="@Val(CodeBus.Core.Services.SettingsService.CompanyInstaPayAddress, "")" dir="ltr" style="text-align:left" placeholder="kodbus@instapay" />
+            <div class="sub small">يظهر في صفحة الدفع بخط واضح مع زر نسخ.</div>
+        </div>
+        <div class="field">
+            <label for="wellbeingMessage">رسالة اطمئنان للركاب بعد انتهاء الرحلة (تُرسل لكل راكب على حدة)</label>
+            <textarea id="wellbeingMessage" name="wellbeingMessage" rows="3" style="width:100%">@Val(CodeBus.Core.Services.SettingsService.WellbeingMessage, CodeBus.Core.Services.SettingsService.DefaultWellbeingMessage)</textarea>
+            <div class="sub small">يمكن استخدام: {الاسم} · {الخط} · {التاريخ} · {الوقت} · {المقعد} · {الشركة}</div>
+        </div>
+        <div class="field">
+            <label for="refundPercent">نسبة الخصم عند إلغاء التذكرة (%)</label>
+            <input id="refundPercent" name="refundPercent" type="number" min="0" max="100" value="@Val(CodeBus.Core.Services.SettingsService.RefundPercent, "0")" />
+        </div>
+        <div class="field">
+            <label for="insuranceEmployeePercent">التأمينات الاجتماعية — نسبة تُخصم من الموظف (%)</label>
+            <input id="insuranceEmployeePercent" name="insuranceEmployeePercent" type="number" step="0.01" min="0" max="30" value="@Val(CodeBus.Core.Services.SettingsService.PayrollInsurancePercent, "0")" />
+            <div class="sub small">تُخصم من الراتب الأساسي مع المرتب. لا تُثبَّت في الكود؛ تُحفظ هنا.</div>
+        </div>
+        <div class="field">
+            <label for="insuranceCompanyPercent">التأمينات الاجتماعية — نسبة تتحمّلها الشركة (%)</label>
+            <input id="insuranceCompanyPercent" name="insuranceCompanyPercent" type="number" step="0.01" min="0" max="50" value="@Val(CodeBus.Core.Services.SettingsService.PayrollInsuranceCompanyPercent, "0")" />
+            <div class="sub small">تُصرف مصروفًا على 5050 وتُرحَّل مع حصة الموظف على حساب التأمينات المستحقة 2020.</div>
+        </div>
+        <div class="field">
+            <label for="holdMinutes">مدة تثبيت الحجز المؤقت (بالدقيقة)</label>
+            <input id="holdMinutes" name="holdMinutes" type="number" min="5" max="1440" value="@Val(CodeBus.Core.Services.SettingsService.HoldMinutes, "15")" />
+
+            <label for="saleCutoff">آخر ساعة للبيع على الرحلة (٠–١٢) — بعدها تُغلق تلقائيًا</label>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <input id="saleCutoff" name="hour" type="number" min="0" max="12" value="@(ViewData["SaleCutoff"] ?? 5)" form="saleCutoffForm" style="max-width:110px" />
+                <button type="submit" class="btn btn-sm" form="saleCutoffForm">حفظ الساعة</button>
+                <span class="small" style="color:#64748b">الحالية: @(ViewData["SaleCutoff"] ?? 5):00 صباحًا من اليوم التالي للانطلاق</span>
+            </div>
+        </div>
+        <div class="field">
+            <label for="paperSize">مقاس ورق طابعة التذاكر</label>
+            <select id="paperSize" name="paperSize">
+                <option value="80" selected="@(Val(CodeBus.Core.Services.SettingsService.PaperSize, "80") == "80")">٨٠ ملم</option>
+                <option value="58" selected="@(Val(CodeBus.Core.Services.SettingsService.PaperSize, "80") == "58")">٥٨ ملم</option>
+                <option value="a4" selected="@(Val(CodeBus.Core.Services.SettingsService.PaperSize, "80") == "a4")">A4</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="printOffsetMm">الإزاحة الأفقية للطباعة (ملم) · 0 وسط الورقة، السالب يزيح لليسار</label>
+            <input id="printOffsetMm" name="printOffsetMm" type="number" min="-15" max="15" value="@Val(CodeBus.Core.Services.SettingsService.PrintOffsetMm, "0")" dir="ltr" style="text-align:left" />
+        </div>
+        <div class="field">
+            <label for="ticketDesign">شكل التذكرة المطبوعة</label>
+            <select id="ticketDesign" name="ticketDesign">
+                <option value="design" selected="@(Val(CodeBus.Core.Services.SettingsService.TicketDesign, "design") == "design")">مصمّم (الافتراضي · إطار وأقسام)</option>
+                <option value="plain" selected="@(Val(CodeBus.Core.Services.SettingsService.TicketDesign, "design") == "plain")">بسيط (احتياطي)</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="printerName">اسم طابعة التذاكر في ويندوز (لطباعة سطح المكتب الصامتة)</label>
+            <input id="printerName" name="printerName" value="@Val(CodeBus.Core.Services.SettingsService.PrinterName, "")" placeholder="XP-80C" dir="ltr" style="text-align:left" />
+        </div>
+        <div class="field">
+            <label style="display:flex;align-items:center;gap:8px">
+                <input id="printBy" name="printBy" type="checkbox" value="true" style="width:auto" checked="@(Val(CodeBus.Core.Services.SettingsService.PrintBy, "1") == "1")" />
+                طباعة سطر «بواسطة» (بريد/موظف) على التذكرة
+            </label>
+        </div>
+        <div class="row" style="margin-top:12px">
+            <button class="btn btn-primary" type="submit">حفظ</button>
+        </div>
+    </form>
+
+    @* نموذج حفظ ساعة إغلاق البيع — خارج نموذج الإعدادات: النموذج المتداخل كان يُغلق الأب مبكرًا
+       فيخرج زر «حفظ» وبعض الحقول من النموذج ولا يُحفظ شيء (عيب ١ يناير). الزر يرتبط به عبر form=. *@
+    <form method="post" asp-controller="Settings" asp-action="SaveSaleCutoff" id="saleCutoffForm" style="margin:0">@Html.AntiForgeryToken()</form>
+
+
+    </div>
+
+
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">٣. نسخة احتياطية من بياناتك</h4>
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+            <form method="post" asp-controller="Backup" asp-action="Create" style="display:inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="reason" value="نسخة يدوية من شاشة الإعدادات" />
+                <button type="submit" class="btn btn-primary">تنزيل نسخة احتياطية كاملة</button>
+            </form>
+            <a class="btn btn-ghost" asp-controller="Backup" asp-action="Index">استعادة كاملة</a>
+        </div>
+        <div class="muted" style="margin-top:6px">النسخة ملف واحد يحتوي بيانات التشغيل وإعدادات الشركة، ولا يحتوي حسابات الدخول. الاستعادة تُرجع كل شيء إلى لحظة النسخة.</div>
+    </div>
+
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">٤. المكاتب</h4>
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الاسم</th><th>الكود</th><th>المجموعة</th><th>الحالة</th></tr></thead>
+                <tbody>
+                @foreach (var o in offices)
+                {
+                    <tr>
+                        <td>@o.Name</td>
+                        <td dir="ltr">@o.Code</td>
+                        <td>@(o.Group == "said" ? "الصعيد" : o.Group == "cairo" ? "القاهرة" : "—")</td>
+                        <td>@(o.IsActive ? "تعمل" : "موقوفة")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <a class="btn btn-ghost" asp-controller="Offices" asp-action="Index" style="margin-top:8px">إضافة مكتب</a>
+    </div>
+
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">🌐 حجز الراكب أونلاين</h4>
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        @{
+            var bookable = ViewData["BookableTrips"] as IReadOnlyList<CodeBus.Core.Domain.Trip> ?? new List<CodeBus.Core.Domain.Trip>();
+        }
+        <p class="sub" style="margin:0 0 8px">علّم الرحلات التي تريد أن يحجزها الراكب بنفسه من رابط عام بلا حساب. الرابط: <span dir="ltr">/book</span></p>
+        @if (bookable.Count == 0)
+        {
+            <p class="sub">لا توجد رحلات قادمة.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>الرحلة</th><th>التاريخ</th><th>السعر</th><th>الحجز أونلاين</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var t in bookable)
+                    {
+                        <tr>
+                            <td>@t.LineName</td>
+                            <td class="num">@Fmt.Date(t.DepartureAtUtc) @Fmt.Time12(t.DepartureAtUtc)</td>
+                            <td class="num">@Fmt.Money(t.TicketPrice)</td>
+                            <td>@if (t.Bookable) { <b style="color:#16a34a">مفتوح</b> } else { <span class="sub">مغلق</span> }</td>
+                            <td>
+                                <form method="post" asp-controller="Settings" asp-action="ToggleBookable" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="tripId" value="@t.Id" />
+                                    <button type="submit" class="btn btn-sm @(t.Bookable ? "btn-ghost" : "btn-primary")">@(t.Bookable ? "إغلاق" : "فتح")</button>
+                                </form>
+                                <a class="btn btn-sm btn-ghost" href="/book?trip=@t.Id" target="_blank">الرابط</a>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">٤ب. البيانات المرجعية والعدّادات</h4>
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        <div style="font-weight:700;margin-bottom:4px">تحديث البيانات المرجعية</div>
+        <p class="sub" style="margin:0 0 8px">يضمن دليل الحسابات القياسي وقوائم طرق الدفع وتصنيفات العملاء القائمة. <b>لا يحذف ولا يعدّل</b> أي بيانات موجودة.</p>
+        <form method="post" asp-action="RefreshReferenceData" style="display:inline">
+            @Html.AntiForgeryToken()
+            <button class="btn btn-primary btn-sm" type="submit" onclick="return confirm('تحديث البيانات المرجعية؟ لا يُحذف شيء.');">تحديث البيانات المرجعية</button>
+        </form>
+        <div style="font-weight:700;margin:14px 0 4px">تصفير عدّاد «الجديد»</div>
+        <p class="sub" style="margin:0 0 8px">عدّاد «الجديد» في سجل التدقيق يبدأ من لحظة التصفير لهذا الحساب. السجل نفسه لا يُحذف ولا يُمسّ.</p>
+        <form method="post" asp-action="ResetAuditCounter" style="display:inline">
+            @Html.AntiForgeryToken()
+            <button class="btn btn-ghost btn-sm" type="submit" onclick="return confirm('تصفير عدّاد الجديد لسجل التدقيق؟');">تصفير العدّاد</button>
+        </form>
+    </div>
+
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">٥. سياسة الإلغاء والتغيير وعدم الحضور</h4>
+    @{
+        var tiers = ViewData["RefundTiers"] as IReadOnlyList<RefundPolicyService.Tier> ?? new List<RefundPolicyService.Tier>();
+        var noShow = (ViewData["NoShowPolicy"] as string) ?? "forfeit";
+        var noShowEnabled = ViewData["NoShowEnabled"] as bool? ?? false;
+        var tiersEnabled = ViewData["TiersEnabled"] as bool? ?? false;
+        var tierRows = tiers.Count > 0
+            ? tiers.OrderByDescending(t => t.Hours).Select(t => (Hours: (int?)t.Hours, Percent: (int?)t.Percent)).ToList()
+            : new List<(int? Hours, int? Percent)> { (48, 20), (24, 50), (6, 75), (0, 100) };
+        var saved = tiers.Count > 0;
+    }
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        <form method="post" asp-controller="Settings" asp-action="SaveRefundPolicy">
+            @Html.AntiForgeryToken()
+            <div style="font-weight:700;margin-bottom:4px">شرائح رسوم الإلغاء — بالساعات قبل انطلاق الرحلة</div>
+            <p class="sub" style="margin:0 0 8px">
+                كل شريحة: عدد ساعات قبل الانطلاق ونسبة الرسم. الإلغاء يقع في الشريحة التي يغطيها المتبقي من الوقت
+                (مثال: ٤٨ ساعة ← ٢٠٪ تعني أن الإلغاء قبل ٢٤ إلى ٤٨ ساعة يُخصم منه ٢٠٪). بلا شرائح محفوظة = لا رسم إلغاء.
+                @if (!saved)
+                {
+                    <text><br /><b>القيم الظاهرة الآن مقترحة وغير محفوظة</b> — اضغط «حفظ السياسة» لتطبيقها.</text>
+                }
+            </p>
+            <div class="table-wrap">
+                <table id="tierTable">
+                    <thead><tr><th>الساعات قبل الانطلاق</th><th>نسبة الرسم %</th><th>المردود من كل ١٠٠</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var row in tierRows)
+                    {
+                        <tr>
+                            <td><input name="tierHours" type="number" min="0" max="8760" value="@(row.Hours?.ToString() ?? "")" dir="ltr" style="text-align:left;max-width:120px" /></td>
+                            <td><input name="tierPercents" type="number" min="0" max="100" value="@(row.Percent?.ToString() ?? "")" dir="ltr" style="text-align:left;max-width:120px" /></td>
+                            <td class="num tier-net">@(row.Percent is int p ? (100 - p).ToString() : "—")</td>
+                            <td><button type="button" class="btn btn-sm btn-ghost tier-del">حذف</button></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-sm btn-ghost" id="tierAdd">+ شريحة</button>
+            </div>
+            <div class="field" style="margin-top:12px;padding:10px;border:1px solid #f2d489;background:#fff7e0;border-radius:10px">
+                <label for="tiersEnabled" style="display:flex;align-items:center;gap:8px;font-weight:700">
+                    <input type="checkbox" id="tiersEnabled" name="tiersEnabled" value="1" checked="@(tiersEnabled)" style="width:auto" />
+                    تفعيل شرائح رسوم الإلغاء
+                </label>
+                <div class="muted" style="margin-top:4px">
+                    <b>مطفأة افتراضيًا</b>: ما دامت مطفأة يُرد كامل المدفوع بلا أي رسم، ولو كانت الشرائح محفوظة.
+                    عند تفعيلها يُرد المتبقي بعد الرسم، ويبقى <b>المحتجز إيرادًا في الخزينة</b> (يظهر صافيًا في التقارير بلا أي حركة نقدية مضافة).
+                </div>
+            </div>
+            <div class="field" style="margin-top:12px">
+                <label for="noShowEnabled" style="display:flex;align-items:center;gap:8px;font-weight:700">
+                    <input type="checkbox" id="noShowEnabled" name="noShowEnabled" value="1" checked="@(noShowEnabled)" style="width:auto" />
+                    تفعيل سياسة عدم الحضور
+                </label>
+                <div class="muted" style="margin-top:4px">
+                    مطفأة افتراضيًا: تسجيل «لم يحضر» لا يردّ شيئًا ولا يمسّ المال. تُفعّل هنا فقط، ولا تُطبَّق تلقائيًا على أي تذكرة قائمة.
+                </div>
+            </div>
+            <div class="field" style="margin-top:12px">
+                <label for="noShow">سياسة عدم الحضور (راكب لم يستقلّ والحافلة انطلقت)</label>
+                <select id="noShow" name="noShow">
+                    <option value="forfeit" selected="@(noShow == "forfeit")">لا يُرد شيء (يُحتجز كامل المبلغ)</option>
+                    <option value="half" selected="@(noShow == "half")">يُرد النصف</option>
+                    <option value="refund" selected="@(noShow == "refund")">يُرد كامل المبلغ</option>
+                </select>
+            </div>
+            <div class="row" style="margin-top:10px">
+                <button class="btn btn-primary" type="submit">حفظ السياسة</button>
+            </div>
+        </form>
+        <div class="muted" style="margin-top:6px">تُطبَّق الشرائح عند إلغاء التذكرة من شاشة الرحلة، ويُسجَّل سطر تدقيق «رسم إلغاء» بنسبة الرسم والمبلغ المردود.</div>
+    </div>
+    <script>
+        (function () {
+            var table = document.getElementById('tierTable');
+            if (!table) return;
+            function bind(row) {
+                var del = row.querySelector('.tier-del');
+                if (del) del.onclick = function () { row.remove(); };
+                var pct = row.querySelector('input[name="tierPercents"]');
+                var net = row.querySelector('.tier-net');
+                if (pct && net) pct.oninput = function () {
+                    var v = parseInt(pct.value, 10);
+                    net.textContent = isNaN(v) ? '—' : String(100 - v);
+                };
+            }
+            Array.prototype.forEach.call(table.querySelectorAll('tbody tr'), bind);
+            var add = document.getElementById('tierAdd');
+            if (add) add.onclick = function () {
+                var body = table.querySelector('tbody');
+                var tr = document.createElement('tr');
+                tr.innerHTML = '<td><input name="tierHours" type="number" min="0" max="8760" dir="ltr" style="text-align:left;max-width:120px" /></td>' +
+                    '<td><input name="tierPercents" type="number" min="0" max="100" dir="ltr" style="text-align:left;max-width:120px" /></td>' +
+                    '<td class="num tier-net">—</td><td><button type="button" class="btn btn-sm btn-ghost tier-del">حذف</button></td>';
+                body.appendChild(tr); bind(tr);
+            };
+        })();
+    </script>
+
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">٧. النسخة الاحتياطية اليومية</h4>
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+            <form method="post" asp-controller="Backup" asp-action="Create" style="display:inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="reason" value="نسخة يومية" />
+                <button type="submit" class="btn btn-primary">نسخة الآن</button>
+            </form>
+            @if (lastBackup is not null)
+            {
+                <a class="btn btn-ghost" asp-controller="Backup" asp-action="Download" asp-route-name="@lastBackup.Name">تنزيل آخر نسخة</a>
+            }
+            else
+            {
+                <button class="btn btn-ghost" type="button" disabled title="لا توجد نسخة بعد">تنزيل آخر نسخة</button>
+            }
+        </div>
+        <div class="muted" style="margin-top:6px">
+            @if (lastBackup is not null)
+            {
+                <text>آخر نسخة: @lastBackup.Name · @CodeBus.Core.Services.Fmt.DateTime12(lastBackup.CreatedAtUtc) · @(lastBackup.Bytes / 1024) كيلوبايت</text>
+            }
+            else
+            {
+                <text>لا توجد نسخة احتياطية بعد — اضغط «نسخة الآن».</text>
+            }
+        </div>
+    </div>
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">٨. إشعارات الحجز الأولين</h4>
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        <form method="post" asp-controller="Settings" asp-action="Index" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="companyName" value="@Val(CodeBus.Core.Services.SettingsService.CompanyName, CodeBus.Core.Services.SettingsService.DefaultCompanyName)" />
+            <input type="hidden" name="companyPhone" value="@Val(CodeBus.Core.Services.SettingsService.CompanyPhone, CodeBus.Core.Services.SettingsService.DefaultCompanyPhone)" />
+            <input type="hidden" name="wellbeingMessage" value="@Val(CodeBus.Core.Services.SettingsService.WellbeingMessage, CodeBus.Core.Services.SettingsService.DefaultWellbeingMessage)" />
+            <input type="hidden" name="refundPercent" value="@Val(CodeBus.Core.Services.SettingsService.RefundPercent, "0")" />
+            <input type="hidden" name="printerName" value="@Val(CodeBus.Core.Services.SettingsService.PrinterName, "")" />
+            <input type="hidden" name="printOffsetMm" value="@Val(CodeBus.Core.Services.SettingsService.PrintOffsetMm, "0")" />
+            <input type="hidden" name="holdMinutes" value="@Val(CodeBus.Core.Services.SettingsService.HoldMinutes, "15")" />
+            <input type="hidden" name="paperSize" value="@Val(CodeBus.Core.Services.SettingsService.PaperSize, "80")" />
+            <input type="hidden" name="ticketDesign" value="@Val(CodeBus.Core.Services.SettingsService.TicketDesign, "design")" />
+            <input type="hidden" name="printBy" value="@(Val(CodeBus.Core.Services.SettingsService.PrintBy, "1") == "1" ? "true" : "false")" />
+            <span class="badge @(Val(CodeBus.Core.Services.SettingsService.NotifyFirstTwo, "0") == "1" ? "badge-green" : "badge-red")">@(Val(CodeBus.Core.Services.SettingsService.NotifyFirstTwo, "0") == "1" ? "مُشغَّل" : "متوقف")</span>
+            <input type="hidden" name="notifyFirstTwo" value="@(Val(CodeBus.Core.Services.SettingsService.NotifyFirstTwo, "0") == "1" ? "false" : "true")" />
+            <button type="submit" class="btn btn-primary">@(Val(CodeBus.Core.Services.SettingsService.NotifyFirstTwo, "0") == "1" ? "إيقاف الإشعار" : "تشغيل الإشعار")</button>
+        </form>
+        <div class="muted" style="margin-top:6px">الإشعار يخص أول حجزين في الرحلة. الحالة محفوظة وتُقرأ بعد إعادة التشغيل، وإرسال الرسائل نفسها لم يُربط بمزوّد بعد.</div>
+    </div>
+
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">٩. تعليق البيع</h4>
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        <div style="font-weight:700;margin-bottom:6px">حالة البيع في كل المكاتب</div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <span class="badge @(hold ? "badge-red" : "badge-green")" style="font-size:13px;padding:6px 12px">@(hold ? "البيع موقوف الآن" : "البيع يعمل الآن")</span>
+            <button class="btn @(hold ? "btn-primary" : "btn-danger")" type="submit" form="salesHoldForm">
+                @(hold ? "تشغيل البيع" : "إيقاف البيع مؤقتًا")
+            </button>
+        </div>
+        <div class="muted" style="margin-top:6px">الإيقاف يمنع إصدار تذاكر جديدة في كل المكاتب، والقراءة والطباعة تعمل.</div>
+        @{
+            var holdBy = Val(CodeBus.Core.Services.SettingsService.SalesHoldBy, "");
+            var holdSinceTxt = Val(CodeBus.Core.Services.SettingsService.SalesHoldSince, "");
+            DateTime? holdSince = DateTime.TryParse(holdSinceTxt, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var holdParsed) ? holdParsed.ToUniversalTime() : (DateTime?)null;
+            var holdMinutes = holdSince is null ? 0 : Math.Max(0, (int)Math.Round((DateTime.UtcNow - holdSince.Value).TotalMinutes));
+            var lastHoldBy = Val(CodeBus.Core.Services.SettingsService.SalesHoldLastBy, "");
+            var lastHoldMin = Val(CodeBus.Core.Services.SettingsService.SalesHoldLastMinutes, "");
+            var holdSpan = CodeBus.Core.Services.Fmt.ArabicSpan(TimeSpan.FromMinutes(holdMinutes));
+            var lastHoldSpan = int.TryParse(lastHoldMin, out var lhm) ? CodeBus.Core.Services.Fmt.ArabicSpan(TimeSpan.FromMinutes(lhm)) : "";
+        }
+        @if (hold)
+        {
+            <div class="muted" style="margin-top:4px">أوقفه: <b>@(string.IsNullOrWhiteSpace(holdBy) ? "غير مسجَّل (تعليق قديم)" : holdBy)</b>
+                — منذ <b>@(holdSince is null ? "—" : CodeBus.Core.Services.Fmt.DateTime12(holdSince.Value))</b>
+                — المدة حتى الآن: <b>@holdSpan</b>.</div>
+        }
+        else if (!string.IsNullOrWhiteSpace(lastHoldMin))
+        {
+            <div class="muted" style="margin-top:4px">آخر تعليق: أوقفه <b>@(string.IsNullOrWhiteSpace(lastHoldBy) ? "غير مسجَّل" : lastHoldBy)</b> واستمر <b>@lastHoldSpan</b> ثم رُفع.</div>
+        }
+    </div>
+
+
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">١٠. كلمة مرور الدخول بالبريد</h4>
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        <div style="font-weight:700;margin-bottom:6px">كلمة مرور الدخول بالبريد</div>
+        <div class="muted">هذه الكلمة تُستخدم للدخول بالبريد وكلمة المرور. لا نراها ولا نحفظها.</div>
+        <div class="muted" style="margin-top:4px">بريدك: <b dir="ltr">@(ViewData["OwnerEmail"] as string ?? "")</b></div>
+        <div style="margin-top:8px">
+            <a class="btn btn-ghost" asp-controller="Account" asp-action="ChangePassword">تغيير كلمة المرور</a>
+        </div>
+        <div class="muted" style="margin-top:6px">زر «إرسال رابط استعادة كلمة المرور» أُزيل بأمر المالك لأنه لا يرسل شيئًا (لا يوجد بريد مُهيّأ للإرسال). تعيين كلمة المرور يتم من شاشة المستخدمين.</div>
+    </div>
+
+    <h4 style="margin:18px 0 10px;font-weight:800;color:#0f2a4a">١١. معاينة التذكرة وأزرار الصف</h4>
+    <div class="field" style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc">
+        @{
+            var previewId = ViewData["PreviewTicketId"] as int?;
+        }
+        @if (previewId is > 0)
+        {
+            <div class="sub" style="margin-bottom:6px">معاينة آخر تذكرة بنفس مقاس الورق المختار:</div>
+            <iframe src="/Tickets/View/@previewId" style="width:100%;height:420px;border:1px solid #dbe3ee;border-radius:10px;background:#fff"></iframe>
+        }
+        else
+        {
+            <div class="sub">لا توجد تذكرة بعد لمعاينتها — تُعرض أول تذكرة تُصدر.</div>
+        }
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+            <a class="btn btn-ghost" asp-controller="Settings" asp-action="Archive">🗄️ أرشفة تذاكر ما قبل سنة</a>
+            <a class="btn btn-ghost" asp-controller="Settings" asp-action="ScreenHealth">🏥 صحة الشاشات</a>
+            <a class="btn btn-ghost" asp-controller="Settings" asp-action="Health">🏥 فحص السلامة</a>
+        </div>
+    </div>
+
+
+</div>

@@ -1,0 +1,106 @@
+@{
+    ViewData["Title"] = "تقارير الموارد البشرية";
+    var s = ViewData["Summary"] as CodeBus.Core.Services.HrReportsService.Summary;
+    var byOffice = ViewData["ByOffice"] as List<CodeBus.Core.Services.HrReportsService.OfficeRow> ?? new();
+    var att = ViewData["Attendance"] as List<CodeBus.Core.Services.HrReportsService.AttendanceRow> ?? new();
+    var pay = ViewData["PayrollRows"] as List<CodeBus.Core.Services.HrReportsService.PayrollRow> ?? new();
+    var period = ViewData["Period"] as string;
+    var from = ViewData["From"] as string;
+    var to = ViewData["To"] as string;
+    var totalNet = ViewData["PayrollTotalNet"] is decimal d ? d : 0m;
+    var workDays = ViewData["PayrollWorkDays"] is int w ? w : 0;
+}
+<div class="page-head">
+    <div>
+        <h2>تقارير الموارد البشرية</h2>
+        <div class="sub">أرقام مجمّعة من السجلات القائمة — للقراءة فقط، لا تعدّل شيئًا.</div>
+    </div>
+    <div class="actions">
+        <a class="btn ghost" asp-action="Export" asp-route-period="@period" asp-route-from="@from" asp-route-to="@to">تصدير CSV</a>
+    </div>
+</div>
+
+<form method="get" class="card" style="margin-bottom:12px">
+    <div class="grid g4">
+        <div class="field"><label>شهر المرتبات</label><input type="month" name="period" value="@period" /></div>
+        <div class="field"><label>الحضور من</label><input type="date" lang="en-GB" name="from" value="@from" /></div>
+        <div class="field"><label>الحضور إلى</label><input type="date" lang="en-GB" name="to" value="@to" /></div>
+        <div class="field" style="align-self:end"><button type="submit" class="btn or">تحديث الأرقام</button></div>
+    </div>
+</form>
+
+<div class="grid g4">
+    <div class="card stat"><div class="stat-label">الموظفون</div><div class="stat-value">@(s?.Employees ?? 0)</div><div class="small">نشط @(s?.Active ?? 0) · موقوف @(s?.Inactive ?? 0)</div></div>
+    <div class="card stat"><div class="stat-label">داخل فريق</div><div class="stat-value">@(s?.WithTeam ?? 0)</div><div class="small">بلا فريق @(s?.WithoutTeam ?? 0)</div></div>
+    <div class="card stat"><div class="stat-label">مستندات تحتاج متابعة</div><div class="stat-value">@((s?.DocsExpiring ?? 0) + (s?.DocsExpired ?? 0))</div><div class="small">تنتهي خلال ٣٠ يومًا @(s?.DocsExpiring ?? 0) · منتهية @(s?.DocsExpired ?? 0)</div></div>
+    <div class="card stat"><div class="stat-label">إجازات</div><div class="stat-value">@(s?.PendingLeaves ?? 0)</div><div class="small">بانتظار الاعتماد · معتمدة قادمة @(s?.UpcomingApprovedLeaves ?? 0)</div></div>
+</div>
+
+<div class="card" style="margin-top:14px">
+    <h3 class="card-title">توزيع الموظفين على المكاتب</h3>
+    @if (byOffice.Count == 0)
+    {
+        <div class="empty">لا موظفين مسجّلين بعد.</div>
+    }
+    else
+    {
+        <div class="tw">
+        <table class="table">
+            <thead><tr><th>المكتب</th><th>العدد</th><th>نشط</th><th>بلا فريق</th><th>إجمالي الرواتب الأساسية</th></tr></thead>
+            <tbody>
+            @foreach (var r in byOffice)
+            {
+                <tr><td>@r.Office</td><td class="num">@r.Total</td><td class="num">@r.Active</td><td class="num">@r.NoTeam</td><td class="num">@Fmt.Money(r.Salaries)</td></tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>
+
+<div class="card" style="margin-top:14px">
+    <h3 class="card-title">الحضور من @from إلى @to</h3>
+    <div class="sub">سجلات ملغاة لا تُحتسب في الأيام ولا في الدقائق، ويُعرض عددها في عمودها.</div>
+    @if (att.Count == 0)
+    {
+        <div class="empty">لا سجلات حضور في هذه المدة.</div>
+    }
+    else
+    {
+        <div class="tw">
+        <table class="table">
+            <thead><tr><th>الموظف</th><th>المكتب</th><th>أيام حضور</th><th>تأخير (د)</th><th>انصراف مبكر (د)</th><th>خصم</th><th>ملغاة</th></tr></thead>
+            <tbody>
+            @foreach (var r in att)
+            {
+                <tr><td>@r.Name</td><td class="small">@r.Office</td><td class="num">@r.PresentDays</td><td class="num">@r.LateMinutes</td><td class="num">@r.EarlyMinutes</td><td class="num">@Fmt.Money(r.Deduction)</td><td class="num">@r.VoidRecords</td></tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>
+
+<div class="card" style="margin-top:14px">
+    <h3 class="card-title">مرتبات @period</h3>
+    <div class="sub">من جدول المرتبات نفسه — لا اعتماد ولا صرف من هذه الشاشة. أيام العمل @workDays.</div>
+    @if (pay.Count == 0)
+    {
+        <div class="empty">لا موظفين نشطين لحساب المرتبات.</div>
+    }
+    else
+    {
+        <div class="tw">
+        <table class="table">
+            <thead><tr><th>الموظف</th><th>الوظيفة</th><th>الأساسي</th><th>البدلات</th><th>غياب (يوم)</th><th>تأخير (د)</th><th>خصم</th><th>تأمينات</th><th>سلف</th><th>الصافي</th></tr></thead>
+            <tbody>
+            @foreach (var r in pay)
+            {
+                <tr><td>@r.Name</td><td class="small">@r.Job</td><td class="num">@Fmt.Money(r.Basic)</td><td class="num">@Fmt.Money(r.Allowances)</td><td class="num">@r.AbsenceDays</td><td class="num">@r.LateMinutes</td><td class="num">@Fmt.Money(r.Deduction)</td><td class="num">@Fmt.Money(r.Insurance)</td><td class="num">@Fmt.Money(r.Advances)</td><td class="num"><b>@Fmt.Money(r.Net)</b></td></tr>
+            }
+            </tbody>
+            <tfoot><tr><th colspan="9">إجمالي الصافي</th><th class="num">@Fmt.Money(totalNet)</th></tr></tfoot>
+        </table>
+        </div>
+    }
+</div>

@@ -1,0 +1,56 @@
+@model ScreenHealthViewModel
+@{
+    ViewData["Title"] = "صحة الشاشات";
+}
+<div class="ptop">
+    <div>
+        <h1>صحة الشاشات</h1>
+        <div class="sub">من قياس الخادم نفسه (لا جهاز المستخدم): عدد الطلبات وأخطاؤها وأبطأ الصفحات. بداية القياس: @Fmt.DateTime12(Model.SinceUtc)</div>
+    </div>
+    <div class="row" style="gap:6px">
+        <a class="btn btn-ghost" asp-action="ScreenHealth">🔄 تحديث</a>
+        <a class="btn btn-ghost" asp-action="Health">🏥 فحص السلامة</a>
+    </div>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>إجمالي الطلبات</span><b>@Fmt.Int((int)Model.TotalRequests)</b></div>
+    <div class="kpi"><span>في نافذة القياس</span><b>@Fmt.Int(Model.WindowSize)</b></div>
+    <div class="kpi"><span>أخطاء الخادم (5xx)</span><b style="color:@(Model.Error5xx > 0 ? "#dc2626" : "#16a34a")">@Fmt.Int(Model.Error5xx)</b></div>
+    <div class="kpi"><span>أخطاء الطلب (4xx)</span><b>@Fmt.Int(Model.Error4xx)</b></div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">آخر الطلبات التي رجعت خطأ</h3>
+        <div class="card-sub">آخر ٣٠ طلبًا بحالة ٤٠٠ أو أعلى داخل نافذة القياس. القياس في الذاكرة فقط ويُصفَّر عند إعادة تشغيل التطبيق.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الصفحة</th><th>الوقت</th><th>الحالة</th><th>الزمن</th></tr></thead>
+            <tbody>
+            @if (Model.RecentErrors.Count == 0)
+            {
+                <tr><td colspan="4" class="muted">لا أخطاء في نافذة القياس الحالية.</td></tr>
+            }
+            @foreach (var r in Model.RecentErrors)
+            {
+                <tr><td class="mono small">@r.Path</td><td class="small">@r.When</td><td class="num">@r.Status</td><td class="num">@r.Ms.ToString("0.0") مللي</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+    <div class="card-head"><div><h3 class="card-title">أبطأ الصفحات</h3></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الصفحة</th><th>الوقت</th><th>الحالة</th><th>الزمن</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.Slowest)
+            {
+                <tr><td class="mono small">@r.Path</td><td class="small">@r.When</td><td class="num">@r.Status</td><td class="num">@r.Ms.ToString("0.0") مللي</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

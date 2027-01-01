@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · كود باص</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <link rel="icon" href="~/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" sizes="512x512" href="~/img/icon-512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="~/img/apple-touch-icon.png" />
+    <meta name="theme-color" content="#0f2a4a" />
+    <link rel="apple-touch-icon" href="~/img/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="كود باص" />
+    <meta name="mobile-web-app-capable" content="yes" />
+</head>
+<body>
+<script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/sw.js').catch(function () { });
+        });
+    }
+</script>
+<div class="auth-wrap">
+    <section class="auth-side">
+        <div>
+            <div class="brand-inline" style="display:block;text-align:center;margin-bottom:10px">
+                <img src="~/img/kodbus-logo.png" alt="كود باص — KODBUS"
+                     style="width:100%;max-width:320px;height:auto;display:block;margin:0 auto" />
+            </div>
+            <h1>نظام إدارة شركة النقل الجماعي</h1>
+            <p>رحلات وتذاكر وكراسي وخزينة وسجل تدقيق، في مكان واحد، بلا حجز مزدوج ولا أرقام مختلطة.</p>
+            <div class="features">
+                <div><span class="tick">✓</span> حجز على الكرسي مع منع البيع المزدوج</div>
+                <div><span class="tick">✓</span> خزينة تتحدث مع كل تذكرة تُصدر أو تُلغى</div>
+                <div><span class="tick">✓</span> سجل تدقيق لكل عملية ومن قام بها</div>
+                <div><span class="tick">✓</span> كل دور يرى ما يخصه فقط</div>
+            </div>
+        </div>
+        <div class="small" style="color:#8ba0ba">النسخة الجديدة · ASP.NET Core 8</div>
+    </section>
+    <section class="auth-form-side">
+        <div class="auth-card">
+            <div style="text-align:center;margin-bottom:14px">
+                <img src="~/img/kodbus-logo.png" alt="كود باص — KODBUS"
+                     style="width:100%;max-width:260px;height:auto;display:block;margin:0 auto" />
+            </div>
+            @RenderBody()
+            <div class="auth-foot">كود باص · جميع الحقوق محفوظة</div>
+        </div>
+    </section>
+</div>
+
+<div class="buildstamp" style="text-align:center;font-size:11px;color:#8a93a3;padding:10px 0 16px">
+    @CodeBus.Web.BuildInfo.Label
+</div>
+</body>
+</html>

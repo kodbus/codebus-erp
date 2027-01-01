@@ -1,0 +1,84 @@
+@model CodeBus.Core.Services.EntityReportService.Report<CodeBus.Core.Services.EntityReportService.DriverRow>
+@{
+    ViewData["Title"] = "تقرير السائقين";
+    int SumI(Func<CodeBus.Core.Services.EntityReportService.DriverRow, int> f)
+        => Model.Rows.Sum(f) + (Model.Unallocated is { } u ? f(u) : 0);
+    decimal SumD(Func<CodeBus.Core.Services.EntityReportService.DriverRow, decimal> f)
+        => Model.Rows.Sum(f) + (Model.Unallocated is { } u ? f(u) : 0m);
+    int TotalSeats = SumI(r => r.Seats), TotalSold = SumI(r => r.Sold);
+    var occ = TotalSeats > 0 ? (int)Math.Round(TotalSold * 100.0 / TotalSeats) : 0;
+}
+<div class="page-head">
+    <div>
+        <h2>تقرير أداء السائقين — الرحلات والإشغال والإيراد</h2>
+        <div class="sub">@ViewData["PeriodLabel"] · الإيراد = تذاكر سارية على رحلات السائق · الأجر = أجر السائق المسجَّل على الرحلة · الإشغال = المباع ÷ المقاعد. رحلات بلا سائق تظهر في سطر «بلا سائق مسجَّل».</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Buses">🚌 تقرير الحافلات</a>
+        <a class="btn btn-ghost" asp-action="Occupancy">إشغال الرحلات</a>
+        <a class="btn btn-ghost" asp-action="AgentCommissions">عمولات الوكلاء</a>
+        <a class="btn btn-ghost" asp-action="Cheques">تقرير الشيكات</a>
+        <a class="btn btn-ghost" asp-action="Purchases">المشتريات والموردون</a>
+        <a class="btn btn-ghost" asp-action="Subscriptions">الاشتراكات</a>
+        <a class="btn btn-ghost" asp-action="ExpensesByCategory">المصروفات حسب التصنيف</a>
+        <a class="btn btn-ghost" asp-action="Offices">🏢 تقرير المكاتب</a>
+        <a class="btn btn-ghost" asp-action="Export" asp-route-kind="drivers" asp-route-mode="@ViewData["Mode"]" asp-route-month="@ViewData["Month"]" asp-route-year="@ViewData["Year"]" asp-route-from="@ViewData["From"]" asp-route-to="@ViewData["To"]">⬇️ تصدير CSV</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Drivers" class="filters" style="margin:0">
+        <div class="field"><label>الفترة</label>
+            <select name="mode">
+                <option value="month" selected="@((string?)ViewData["Mode"] == "month")">شهر</option>
+                <option value="year" selected="@((string?)ViewData["Mode"] == "year")">سنة مالية</option>
+                <option value="range" selected="@((string?)ViewData["Mode"] == "range")">من تاريخ إلى تاريخ</option>
+            </select>
+        </div>
+        <div class="field"><label>الشهر</label><input name="month" type="month" value="@ViewData["Month"]" dir="ltr" /></div>
+        <div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="@ViewData["Year"]" dir="ltr" style="max-width:110px" /></div>
+        <div class="field"><label>من</label><input name="from" type="date" lang="en-GB" value="@ViewData["From"]" dir="ltr" /></div>
+        <div class="field"><label>إلى</label><input name="to" type="date" lang="en-GB" value="@ViewData["To"]" dir="ltr" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">عرض</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">@ViewData["PeriodLabel"]</h3>
+        <div class="card-sub">@Model.Rows.Count سائقًا · @SumI(r => r.Trips) رحلة · @TotalSold تذكرة من @TotalSeats مقعدًا (إشغال @occ٪) · الإيراد @CodeBus.Core.Services.Fmt.Money(SumD(r => r.Revenue)) · الأجور @CodeBus.Core.Services.Fmt.Money(SumD(r => r.Pay))</div></div></div>
+    <table class="table">
+        <thead><tr><th>السائق</th><th>الهاتف</th><th>رحلات</th><th>مقاعد</th><th>مباع</th><th>إشغال</th><th>الإيراد</th><th>أجره</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr>
+                <td>@r.Name</td>
+                <td dir="ltr">@r.Phone</td>
+                <td>@r.Trips</td>
+                <td>@r.Seats</td>
+                <td>@r.Sold</td>
+                <td>@r.Occupancy٪</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(r.Revenue)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(r.Pay)</td>
+            </tr>
+        }
+        @if (Model.Unallocated is { } u)
+        {
+            <tr style="background:#fff7ed">
+                <td colspan="2" style="font-weight:700">@u.Name</td>
+                <td>@u.Trips</td><td>@u.Seats</td><td>@u.Sold</td><td>@u.Occupancy٪</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(u.Revenue)</td><td>@CodeBus.Core.Services.Fmt.Money(u.Pay)</td>
+            </tr>
+        }
+        </tbody>
+        <tfoot>
+            <tr style="font-weight:800">
+                <td colspan="2">الإجمالي</td>
+                <td>@SumI(r => r.Trips)</td><td>@TotalSeats</td><td>@TotalSold</td><td>@occ٪</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(SumD(r => r.Revenue))</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(SumD(r => r.Pay))</td>
+            </tr>
+        </tfoot>
+    </table>
+</div>

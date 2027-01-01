@@ -1,0 +1,317 @@
+@model CustomersViewModel
+@{
+    ViewData["Title"] = "العملاء والمستحقات";
+    var rows = Model.Rows;
+}
+<div class="ptop">
+    <div>
+        <h1>العملاء والمستحقات</h1>
+        <div class="sub">ملف العميل يتكوّن تلقائيًا من التذاكر برقم الهاتف، والاشتراك يظهر داخل ملفه هنا</div>
+    </div>
+    <div class="row" style="gap:6px">
+        <a class="btn ghost" asp-controller="Settings" asp-action="Import">📥 استيراد إكسل</a>
+        <button class="btn or" type="button" onclick="openBox('custBox')">＋ عميل</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="kpis">
+    <div class="kpi"><span>عميل</span><b style="color:#0f2a4a">@Fmt.Int(Model.Total)</b></div>
+    <div class="kpi"><span>عليهم متبقٍ</span><b style="color:#f59e0b">@Fmt.Int(Model.WithDue)</b></div>
+    <div class="kpi"><span>إجمالي المستحق</span><b style="color:#dc2626">@Fmt.Money(Model.TotalDue)</b></div>
+    <div class="kpi"><span>عملاء متكررون</span><b style="color:#16a34a">@Fmt.Int(Model.Repeaters)</b></div>
+</div>
+<div class="kpis">
+    <div class="kpi"><span>اشتراكات سارية</span><b style="color:#0f766e">@Fmt.Int(Model.ActiveSubs)</b></div>
+    <div class="kpi"><span>رحلات متبقية في الاشتراكات</span><b style="color:#7c3aed">@Fmt.Int(Model.SubsTripsLeft)</b></div>
+    <div class="kpi"><span>اشتراك ينتهي خلال ٧ أيام</span><b style="color:#dc2626">@Fmt.Int(Model.SubsExpiring)</b></div>
+</div>
+
+<div class="card">
+    <div class="row" style="margin-bottom:8px;gap:6px;flex-wrap:wrap">
+        <a class="btn btn-sm @(Model.Filter == "all" ? "" : "btn-ghost")" asp-action="Index" asp-route-f="all" asp-route-q="@Model.Search" asp-route-officeId="@Model.OfficeId">الكل</a>
+        <a class="btn btn-sm @(Model.Filter == "due" ? "" : "btn-ghost")" asp-action="Index" asp-route-f="due" asp-route-q="@Model.Search" asp-route-officeId="@Model.OfficeId">عليهم متبقٍ</a>
+        <a class="btn btn-sm @(Model.Filter == "repeat" ? "" : "btn-ghost")" asp-action="Index" asp-route-f="repeat" asp-route-q="@Model.Search" asp-route-officeId="@Model.OfficeId">المتكررون</a>
+        <a class="btn btn-sm @(Model.Filter == "subs" ? "" : "btn-ghost")" asp-action="Index" asp-route-f="subs" asp-route-q="@Model.Search" asp-route-officeId="@Model.OfficeId">اشتراكات</a>
+        <button class="btn btn-sm btn-primary" type="button" onclick="waOpen()">📲 واتساب</button>
+        <a class="btn btn-sm btn-ghost" asp-controller="Messages" asp-action="Index">💬 سجل الرسائل</a>
+        <form method="get" asp-action="Index" style="display:flex;gap:6px;align-items:center;margin-inline-start:auto">
+            <input type="hidden" name="f" value="@Model.Filter" />
+            <input name="q" value="@Model.Search" placeholder="اسم أو هاتف" style="max-width:200px" onchange="this.form.submit()" />
+        </form>
+    </div>
+
+    @if (rows.Count == 0)
+    {
+        <p class="muted">لا يوجد عملاء بعد. يظهرون تلقائيًا عند بيع أول تذكرة</p>
+    }
+    else
+    {
+        <div class="table-wrap" data-live-refresh="customers">
+            <table>
+                <thead><tr><th>العميل</th><th>الاشتراك</th><th>الهاتف</th><th>رحلات</th><th>إجمالي المدفوع</th><th>المتبقي عليه</th><th>آخر سفر</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr>
+                        <td><b>@r.Name</b></td>
+                        <td>
+                            @{
+                                var hasSub = !string.IsNullOrWhiteSpace(r.Subscription) && r.Subscription != "—";
+                            }
+                            <div class="row" style="gap:4px;flex-wrap:wrap">
+                                <button class="btn btn-sm btn-primary" type="button"
+                                        title="بيع اشتراك لهذا العميل"
+                                        data-name="@r.Name" data-phone="@(r.Phone ?? "")"
+                                        onclick="subOpen(this.getAttribute('data-name'), this.getAttribute('data-phone'))">＋ اشتراك</button>
+                                @if (hasSub)
+                                {
+                                    <span class="badge" title="اشتراك قائم">🎟️ @r.Subscription</span>
+                                }
+                            </div>
+                        </td>
+                        <td dir="ltr">@r.Phone</td>
+                        <td class="num">@Fmt.Int(r.Trips)</td>
+                        <td class="num">@Fmt.Money(r.Paid)</td>
+                        <td class="num @(r.Due > 0 ? "neg" : "")">@(r.Due > 0 ? Fmt.Money(r.Due) : "—")</td>
+                        <td class="num small">@r.LastTrip</td>
+                        <td>
+                            <a class="btn btn-sm btn-ghost" asp-action="Profile" asp-route-id="@r.Id" title="كل رحلاته وتفضيلاته في مكان واحد">👤 بروفايل</a>
+                            <a class="btn btn-sm btn-ghost" asp-action="Statement" asp-route-id="@r.Id">كشف حساب</a>
+                            <button class="btn btn-sm btn-ghost" type="button"
+                                    onclick="document.getElementById('ed_@r.Id').hidden=false">تعديل</button>
+                        </td>
+                    </tr>
+                    <tr id="ed_@r.Id" hidden>
+                        <td colspan="8">
+                            <form method="post" asp-action="Update" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@r.Id" />
+                                <input name="fullName" value="@r.Name" placeholder="الاسم" style="max-width:200px" />
+                                <input name="phone" value="@r.Phone" dir="ltr" placeholder="الهاتف" style="max-width:160px" />
+                                <select name="stationId" style="max-width:200px">
+                                    <option value="">— بلا موقف —</option>
+                                    @foreach (var st in Model.Stations)
+                                    {
+                                        <option value="@st.Id">@st.Name</option>
+                                    }
+                                </select>
+                                <input name="note" placeholder="ملاحظة" style="max-width:220px" />
+                                <button type="submit" class="btn btn-sm btn-primary">حفظ</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@{
+    var noPackages = Model.Packages.Count == 0;
+}
+    <div class="card">
+        <div class="card-head">
+            <div><h3 class="card-title">🎟️ باقات الاشتراك</h3><div class="card-sub">الباقات التي تُعرض في شاشة البيع وعند تسجيل اشتراك لعميل.</div></div>
+            <div class="row"><a class="btn btn-ghost btn-sm" asp-controller="Subscriptions" asp-action="Index">إدارة الباقات</a></div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الباقة</th><th>المدة</th><th>السعر</th><th>رحلات</th><th>الحالة</th></tr></thead>
+                <tbody>
+                @if (noPackages)
+                {
+                    <tr><td colspan="5">لا باقات — أضف باقة أولًا</td></tr>
+                }
+                @foreach (var p in Model.Packages)
+                {
+                    <tr>
+                        <td><b>@p.Name</b></td>
+                        <td>@p.Months شهر</td>
+                        <td class="num">@Fmt.Money(p.Price)</td>
+                        <td class="num">@Fmt.Int(p.Trips)</td>
+                        <td><span class="badge @(p.IsActive ? "badge-green" : "")">@(p.IsActive ? "مفعّلة" : "موقوفة")</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+<div class="modal" id="custBox" role="dialog" aria-modal="true">
+    <div class="card">
+        <h3 class="card-title">عميل جديد</h3>
+        <form method="post" asp-action="Add" onsubmit="return custCheck(this)">
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="field"><label>اسم العميل</label><input name="fullName" required /></div>
+                <div class="field"><label>رقم الموبايل</label><input name="phone" dir="ltr" inputmode="tel" /></div>
+                <div class="field">
+                    <label>محطة الصعود</label>
+                    <select name="stationId">
+                        <option value="">— بلا موقف —</option>
+                        @foreach (var st in Model.Stations)
+                        {
+                            <option value="@st.Id">@st.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label>ملاحظة</label><input name="note" /></div>
+                <div class="field">
+                    <label>نوع الاشتراك</label>
+                    <select name="packageId" id="pkgPick" onchange="pkgFill()">
+                        <option value="">— بلا اشتراك —</option>
+                        @foreach (var pk in Model.Packages)
+                        {
+                            <option value="@pk.Id" data-trips="@pk.Trips" data-price="@pk.Price">@pk.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label>رحلات الاشتراك</label><input name="subTrips" id="subTrips" type="number" min="0" /></div>
+                <div class="field"><label>💰 تحصيل مبلغ</label><input name="subPaid" id="subPaid" type="number" step="0.5" min="0" /></div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn gray" onclick="closeBox('custBox')">إغلاق</button>
+                <button type="submit" class="btn or">حفظ كعميل</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@{
+    var waRows = rows.Take(300).Select(r => new { r.Name, Phone = r.Phone ?? "" }).ToList();
+}
+<div class="modal" id="waModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:720px;width:100%;margin:0">
+        <div class="card-head">
+            <div><h3 class="card-title">📲 واتساب</h3><div class="card-sub">اكتب الرسالة، ثم اضغط واتساب أمام العميل — تُفتح المحادثة بالرسالة جاهزة، ولا يُرسل شيء من تلقاء نفسه.</div></div>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('waModal').classList.remove('show')">✕</button>
+        </div>
+        <div class="field"><label for="waText">نص الرسالة</label><textarea id="waText" rows="3" oninput="waRender()">مرحبًا {الاسم}، معك كود باص.</textarea></div>
+        <p class="card-sub">استبدل «{الاسم}» باسم العميل تلقائيًا. عدد العملاء في القائمة: @waRows.Count</p>
+        <div class="table-wrap" style="max-height:45vh;overflow:auto">
+            <table>
+                <thead><tr><th>العميل</th><th>الهاتف</th><th></th></tr></thead>
+                <tbody id="waBody">
+                @foreach (var c in waRows)
+                {
+                    <tr>
+                        <td>@c.Name</td>
+                        <td dir="ltr">@c.Phone</td>
+                        <td>
+                            @if (!string.IsNullOrWhiteSpace(c.Phone))
+                            {
+                                <a class="btn btn-sm btn-primary" target="_blank" rel="noopener"
+                                   href="https://wa.me/@(CodeBus.Core.Services.WhatsAppNumber.Normalize(c.Phone) ?? "")?text=@Uri.EscapeDataString("مرحبًا " + (string.IsNullOrWhiteSpace(c.Name) ? "أستاذ" : (c.Name.StartsWith("أستاذ") ? c.Name : "أستاذ " + c.Name)) + "، معك كود باص.")">📲 واتساب</a>
+                            }
+                            else
+                            {
+                                <span class="muted">لا هاتف</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="subModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:560px;width:100%;margin:0">
+        <div class="card-head">
+            <div><h3 class="card-title">＋ اشتراك</h3><div class="card-sub" id="subWho"></div></div>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('subModal').classList.remove('show')">✕</button>
+        </div>
+        <form method="post" asp-action="Subscribe">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="CustomerName" id="subName" />
+            <input type="hidden" name="Phone" id="subPhone" />
+            <div class="form-grid">
+                <div class="field">
+                    <label for="subPkg">الباقة</label>
+                    <select id="subPkg" name="PackageId" onchange="subFill()">
+                        <option value="">— اختر الباقة —</option>
+                        @foreach (var pk in Model.Packages)
+                        {
+                            <option value="@pk.Id" data-trips="@pk.Trips" data-price="@pk.Price">@pk.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label for="subTrips2">عدد الرحلات</label><input id="subTrips2" name="Trips" type="number" min="1" value="12" /></div>
+                <div class="field"><label for="subPrice">السعر</label><input id="subPrice" name="Price" type="number" step="0.5" min="0" value="0" /></div>
+                <div class="field"><label for="subStart">تاريخ البداية</label><input id="subStart" name="StartDate" type="date" lang="en-GB" value="@DateTime.UtcNow.ToString("yyyy-MM-dd")" /></div>
+                <div class="field">
+                    <label for="subPay">طريقة الدفع</label>
+                    <select id="subPay" name="PaymentMethod">
+                        <option value="cash">نقدي</option>
+                        <option value="wallet">محفظة إلكترونية</option>
+                        <option value="insta">إنستاباي</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-actions"><button class="btn btn-primary" type="submit">بيع الاشتراك</button></div>
+        </form>
+    </div>
+</div>
+
+<script>
+// نافذة «عميل جديد»: كانت أزرار فتحها/إغلاقها بلا معالج (زر ميت). صارت منبثقة كالقديمة.
+window.openBox = function (id) { var b = document.getElementById(id); if (!b) return; b.classList.add('show'); var f = b.querySelector('input[name=fullName]'); if (f) setTimeout(function () { f.focus(); }, 120); };
+window.closeBox = function (id) { var b = document.getElementById(id); if (b) b.classList.remove('show'); };
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') window.closeBox('custBox'); });
+document.addEventListener('click', function (e) { var b = document.getElementById('custBox'); if (b && e.target === b) window.closeBox('custBox'); });
+function pkgFill() {
+    var s = document.getElementById('pkgPick');
+    if (!s) return;
+    var o = s.options[s.selectedIndex];
+    if (!o || !o.value) return;
+    document.getElementById('subTrips').value = o.dataset.trips || '';
+    document.getElementById('subPaid').value = o.dataset.price || '';
+}
+function custCheck(f) {
+    var n = (f.fullName.value || '').trim();
+    var p = (f.phone.value || '').replace(/[^0-9]/g, '');
+    if (!n) { alert('أدخل الاسم'); return false; }
+    if (p.length && !(p.length === 11 && p.indexOf('01') === 0)) { alert('رقم الموبايل لازم 11 رقم ويبدأ بـ 01'); return false; }
+    return true;
+}
+</script>
+
+<script>
+window.waOpen = function () { document.getElementById('waModal').classList.add('show'); waRender(); };
+window.waRender = function () {
+    var t = document.getElementById('waText'); if (!t) return;
+    var txt = t.value || '';
+    document.querySelectorAll('#waBody tr').forEach(function (tr) {
+        var a = tr.querySelector('a'); if (!a) return;
+        var name = tr.children[0].textContent.trim();
+        var phone = (tr.children[1].textContent || '').replace(/[^0-9]/g, '');
+        if (!phone) return;
+        var intl = window.waNum ? window.waNum(phone) : phone;
+        if (!intl) { alert('رقم الهاتف غير صالح — اكتب رقمًا مصريًا صحيحًا.'); return; }
+        a.href = 'https://wa.me/' + intl + '?text=' + encodeURIComponent(txt.replace(/\{الاسم\}/g, name));
+    });
+};
+window.subOpen = function (name, phone) {
+    document.getElementById('subName').value = name || '';
+    document.getElementById('subPhone').value = phone || '';
+    document.getElementById('subWho').textContent = (name || '') + (phone ? ' · ' + phone : '');
+    document.getElementById('subModal').classList.add('show');
+};
+window.subFill = function () {
+    var s = document.getElementById('subPkg'); if (!s || !s.selectedIndex) return;
+    var o = s.options[s.selectedIndex];
+    if (o.dataset.trips) document.getElementById('subTrips2').value = o.dataset.trips;
+    if (o.dataset.price) document.getElementById('subPrice').value = o.dataset.price;
+};
+</script>

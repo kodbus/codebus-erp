@@ -1,0 +1,70 @@
+@model List<CodeBus.Web.Controllers.ReportsCenterController.Item>
+@{
+    ViewData["Title"] = "مركز التقارير";
+    var sections = ViewData["Sections"] as List<string> ?? new List<string>();
+}
+<div class="page-head">
+    <div>
+        <h1>📚 مركز التقارير</h1>
+        <div class="sub">كل تقارير النظام في صفحة واحدة — ابحث بالاسم أو اختر القسم. الروابط تفتح التقارير القائمة نفسها بلا نسخة ثانية.</div>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <input id="rcSearch" placeholder="ابحث باسم التقرير…" oninput="rcFilter()" style="width:100%;font-size:18px;padding:10px" />
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px" id="rcTabs">
+        <button type="button" class="btn btn-primary" data-sec="" onclick="rcSection('')">الكل</button>
+        @foreach (var s in sections)
+        {
+            <button type="button" class="btn btn-ghost" data-sec="@s" onclick="rcSection('@s')">@s</button>
+        }
+    </div>
+</div>
+
+@foreach (var sec in sections)
+{
+    <div class="card rc-group" data-sec="@sec" style="margin-bottom:12px">
+        <h3 style="margin-top:0">@sec</h3>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+            @foreach (var i in Model.Where(x => x.Section == sec))
+            {
+                <a class="card rc-item" data-text="@(i.Title) @(i.Note) @sec" href="@i.Url"
+                   style="flex:1;min-width:230px;margin:0;text-decoration:none;color:inherit">
+                    <div style="font-weight:700">@i.Title</div>
+                    <div class="card-sub">@i.Note</div>
+                </a>
+            }
+        </div>
+    </div>
+}
+<div id="rcEmpty" class="card" style="display:none"><div class="sub">لا تقرير يطابق بحثك.</div></div>
+
+<script>
+    let rcSec = '';
+    function rcSection(sec) {
+        rcSec = sec;
+        document.querySelectorAll('#rcTabs button').forEach(b => {
+            const on = (b.dataset.sec || '') === sec;
+            b.classList.toggle('btn-primary', on);
+            b.classList.toggle('btn-ghost', !on);
+        });
+        rcFilter();
+    }
+    function rcFilter() {
+        const q = (document.getElementById('rcSearch').value || '').trim();
+        let shown = 0;
+        document.querySelectorAll('.rc-group').forEach(g => {
+            let visibleInGroup = 0;
+            g.querySelectorAll('.rc-item').forEach(it => {
+                const text = it.dataset.text || '';
+                const okQ = q.length === 0 || text.includes(q);
+                const okSec = rcSec === '' || g.dataset.sec === rcSec;
+                const show = okQ && okSec;
+                it.style.display = show ? '' : 'none';
+                if (show) { visibleInGroup++; shown++; }
+            });
+            g.style.display = visibleInGroup > 0 ? '' : 'none';
+        });
+        document.getElementById('rcEmpty').style.display = shown === 0 ? '' : 'none';
+    }
+</script>

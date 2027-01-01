@@ -1,0 +1,179 @@
+@model IReadOnlyList<CodeBus.Core.Services.CashBoxService.CashBoxLine>
+@{
+    ViewData["Title"] = "الخزائن";
+    var offices = (ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Domain.Office>) ?? new List<CodeBus.Core.Domain.Office>();
+    var accounts = (ViewData["Accounts"] as IReadOnlyList<CodeBus.Core.Domain.Account>) ?? new List<CodeBus.Core.Domain.Account>();
+    var officeId = ViewData["OfficeId"] as int?;
+    var canManage = ViewData["CanManage"] is true;
+    var canTransfer = ViewData["CanTransfer"] is true;
+    var total = Model.Sum(x => x.Balance);
+}
+<div class="ptop">
+    <div>
+        <h1>🗄️ الخزائن</h1>
+        <div class="sub">خزائن متعددة داخل المكتب الواحد: باسم حر ورصيد افتتاحي، وربط اختياري بحساب من دليل الحسابات. لا حذف لخزنة لها حركة — تُعطَّل.</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Treasury" asp-action="Index">الخزينة</a>
+    </div>
+</div>
+
+@if (canManage)
+{
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">خزنة جديدة</h3>
+                <div class="card-sub">الاسم كما تريد أن يظهر في كل القوائم. الربط بالحساب اختياري — ولا يُنشأ حساب جديد تلقائيًا.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="CashBoxes" asp-action="Create" class="form-grid">
+            @Html.AntiForgeryToken()
+            <div class="field">
+                <label for="officeId">المكتب</label>
+                <select id="officeId" name="officeId" required>
+                    @foreach (var o in offices)
+                    {
+                        <option value="@o.Id" selected="@(officeId == o.Id)">@o.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="name">اسم الخزنة</label>
+                <input id="name" name="name" placeholder="خزنة الوردية الصباحية" required />
+            </div>
+            <div class="field">
+                <label for="openingBalance">الرصيد الافتتاحي (ج.م)</label>
+                <input id="openingBalance" name="openingBalance" type="number" step="0.5" min="0" value="0" />
+            </div>
+            <div class="field">
+                <label for="accountCode">ربط بحساب (اختياري)</label>
+                <select id="accountCode" name="accountCode">
+                    <option value="">— بلا ربط: نقدية المكتب —</option>
+                    @foreach (var a in accounts)
+                    {
+                        <option value="@a.Code">@a.Code · @a.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">إضافة الخزنة</button>
+            </div>
+        </form>
+    </div>
+}
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">الخزائن وأرصدتها</h3>
+            <div class="card-sub">الرصيد = الرصيد الافتتاحي + الداخل − الخارج. إجمالي المعروض: @Fmt.Money(total)</div>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>المكتب</th><th>الخزنة</th><th>الافتتاحي</th><th>الداخل</th><th>الخارج</th><th>الرصيد</th><th>الحساب</th><th>الحالة</th><th>إدارة</th></tr></thead>
+            <tbody>
+            @foreach (var line in Model)
+            {
+                var office = offices.FirstOrDefault(o => o.Id == line.Box.OfficeId);
+                <tr>
+                    <td>@(office?.Name ?? "—")</td>
+                    <td><strong>@line.Box.Name</strong></td>
+                    <td class="num">@Fmt.Money(line.Opening)</td>
+                    <td class="num money-in">@Fmt.Money(line.In)</td>
+                    <td class="num money-out">@Fmt.Money(line.Out)</td>
+                    <td class="num"><strong>@Fmt.Money(line.Balance)</strong></td>
+                    <td class="mono small">@(string.IsNullOrEmpty(line.AccountText) ? "نقدية المكتب" : line.AccountText)</td>
+                    <td><span class="@(line.Box.IsActive ? "badge badge-ok" : "badge badge-muted")">@(line.Box.IsActive ? "نشطة" : "معطّلة")</span></td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <div class="row">
+                                <form method="post" asp-controller="CashBoxes" asp-action="Rename" class="row">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@line.Box.Id" />
+                                    <input type="hidden" name="officeId" value="@officeId" />
+                                    <input name="name" value="@line.Box.Name" style="max-width:170px" />
+                                    <button type="submit" class="btn btn-ghost btn-sm">حفظ الاسم</button>
+                                </form>
+                                <form method="post" asp-controller="CashBoxes" asp-action="ToggleActive">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@line.Box.Id" />
+                                    <input type="hidden" name="officeId" value="@officeId" />
+                                    <input type="hidden" name="active" value="@(line.Box.IsActive ? "false" : "true")" />
+                                    <button type="submit" class="btn btn-sm @(line.Box.IsActive ? "btn-danger" : "btn-ghost")">@(line.Box.IsActive ? "تعطيل" : "تنشيط")</button>
+                                </form>
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="small">—</span>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="9" class="small">لا خزائن بعد. أضف أول خزنة من الأعلى.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (canTransfer && Model.Count(x => x.Box.IsActive) >= 2)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">تحويل بين خزنتين</h3>
+                <div class="card-sub">خارج من خزنة وداخل إلى أخرى بنفس الرقم المرجعي — بالخانات الثلاث.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="CashBoxes" asp-action="Transfer" class="form-grid" id="cbTransferForm">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="officeId" value="@officeId" />
+            <div class="field">
+                <label for="fromBoxId">من خزنة</label>
+                <select id="fromBoxId" name="fromBoxId" required>
+                    @foreach (var line in Model.Where(x => x.Box.IsActive))
+                    {
+                        <option value="@line.Box.Id">@line.Box.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="toBoxId">إلى خزنة</label>
+                <select id="toBoxId" name="toBoxId" required>
+                    @foreach (var line in Model.Where(x => x.Box.IsActive))
+                    {
+                        <option value="@line.Box.Id">@line.Box.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label for="cash">نقدي (ج.م)</label><input id="cash" name="cash" type="number" step="0.5" min="0" value="0" oninput="cbTotal()" /></div>
+            <div class="field"><label for="wallet">محفظة إلكترونية (ج.م)</label><input id="wallet" name="wallet" type="number" step="0.5" min="0" value="0" oninput="cbTotal()" /></div>
+            <div class="field"><label for="insta">إنستاباي (ج.م)</label><input id="insta" name="insta" type="number" step="0.5" min="0" value="0" oninput="cbTotal()" /></div>
+            <div class="field"><label>الإجمالي</label><input id="cbTotalBox" value="0.00" readonly style="background:#f1f5f9;font-weight:800" /></div>
+            <div class="field"><label for="note">البيان</label><input id="note" name="note" placeholder="تحويل بين الخزائن" /></div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">تحويل</button></div>
+        </form>
+        <script>
+            function cbTotal() {
+                var g = function (id) { var el = document.getElementById(id); return el ? (parseFloat(el.value) || 0) : 0; };
+                var total = g('cash') + g('wallet') + g('insta');
+                var box = document.getElementById('cbTotalBox');
+                if (box) box.value = total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                return total;
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                var f = document.getElementById('cbTransferForm');
+                if (f) f.addEventListener('submit', function (e) {
+                    if (cbTotal() <= 0) { e.preventDefault(); alert('أدخل مبلغًا في خانة واحدة على الأقل.'); }
+                    if (document.getElementById('fromBoxId').value === document.getElementById('toBoxId').value) { e.preventDefault(); alert('اختر خزنتين مختلفتين.'); }
+                });
+            });
+        </script>
+    </div>
+}

@@ -1,0 +1,239 @@
+@model object
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "وكلاء الحجز";
+    var agents = ViewData["Agents"] as IReadOnlyList<AgentService.AgentRow> ?? new List<AgentService.AgentRow>();
+    var settles = ViewData["Settlements"] as IReadOnlyList<AgentSettlement> ?? new List<AgentSettlement>();
+    var tickets = ViewData["Tickets"] as IReadOnlyList<AgentService.TicketRow> ?? new List<AgentService.TicketRow>();
+    var offices = ViewData["Offices"] as IReadOnlyList<Office> ?? new List<Office>();
+    var from = ViewData["From"] as string ?? "";
+    var to = ViewData["To"] as string ?? "";
+    var agentId = (int)(ViewData["AgentId"] ?? 0);
+    var preview = ViewData["Preview"] as AgentService.Preview;
+    var paid = settles.Where(s => s.Status == "معتمد").Sum(s => s.TotalCommission);
+}
+<div class="ptop">
+    <div>
+        <h1>وكلاء الحجز</h1>
+        <div class="sub">وكلاء بالعمولة: عمولة ثابتة لكل تذكرة، ونسبة التذاكر إليهم، وتسويتها وصرفها</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Trips" asp-action="Index">🚌 الرحلات</a>
+        <a class="btn btn-ghost" asp-controller="Tickets" asp-action="Search">🔎 التذاكر</a>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('agNew').classList.add('show')">＋ وكيل</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-warn">@err</div> }
+
+<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#0f2a4a">@agents.Count(a => a.IsActive)</div>
+        <div class="sub">وكيل عامل</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#b45309">@settles.Count(s => s.Status != "معتمد")</div>
+        <div class="sub">تسوية مسودة</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#15803d">@Fmt.Money(paid)</div>
+        <div class="sub">عمولات معتمدة</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#dc2626">@agents.Count(a => a.IsActive && a.OverLimit)</div>
+        <div class="sub">تجاوزوا الحد</div>
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">الوكلاء</h3>
+    @if (agents.Count == 0)
+    {
+        <div class="sub">لا وكلاء مسجَّلون — أضف وكيلًا من زر «＋ وكيل».</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>الوكيل</th><th>الهاتف</th><th>المكتب</th><th>عمولة/تذكرة</th><th>الحد</th><th>مستحق غير مسوّى</th><th>الحالة</th><th></th><th>كشف الحساب</th></tr></thead>
+            <tbody>
+            @foreach (var a in agents)
+            {
+                <tr>
+                    <td style="font-weight:700">@a.Name</td>
+                    <td>@a.Phone</td>
+                    <td>@a.Office</td>
+                    <td class="num">@Fmt.Money(a.PerTicket)</td>
+                    <td class="num">@(a.CreditLimit is decimal lim ? Fmt.Money(lim) : "بلا حد")</td>
+                    <td class="num">
+                        @Fmt.Money(a.Unsettled)
+                        @if (a.OverLimit)
+                        {
+                            <span class="badge" style="background:#fee2e2;color:#b91c1c;margin-inline-start:6px">تجاوز الحد</span>
+                        }
+                    </td>
+                    <td style="color:@(a.IsActive ? "#15803d" : "#6b7280");font-weight:700">@(a.IsActive ? "عامل" : "موقوف")</td>
+                    <td><a class="btn btn-sm btn-ghost" asp-action="Wallet" asp-route-id="@a.Id" title="المحفظة">👛</a>
+                    <a class="btn btn-sm btn-ghost" asp-action="Statement" asp-route-id="@a.Id"
+                           title="كشف حساب الوكيل: مبيعاته ومحصّله ومستحقه وعمولته وحدّ ائتمانه">📄 كشف الحساب</a></td>
+                    <td>
+                        <form method="post" asp-action="Toggle" style="margin:0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@a.Id" />
+                            <button type="submit" class="btn btn-sm btn-ghost">@(a.IsActive ? "إيقاف" : "تفعيل")</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+<form method="get" class="card" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    <div><label>من</label><input type="date" lang="en-GB" name="from" value="@from" /></div>
+    <div><label>إلى</label><input type="date" lang="en-GB" name="to" value="@to" /></div>
+    <div>
+        <label>الوكيل (للتسوية)</label>
+        <select name="agentId" style="min-width:180px">
+            <option value="0">— اختر —</option>
+            @foreach (var a in agents)
+            {
+                <option value="@a.Id" selected="@(agentId == a.Id)">@a.Name</option>
+            }
+        </select>
+    </div>
+    <button type="submit" class="btn btn-ghost">عرض</button>
+</form>
+
+@if (agentId > 0 && preview is not null)
+{
+    <div class="card">
+        <h3 style="margin-top:0">معاينة تسوية العمولة</h3>
+        <div class="sub" style="color:#6b7280">العمولة تُرحَّل على حساب ٥٠٦٠ مصاريف إدارية.</div>
+        <div class="sub">تذاكر منسوبة للوكيل في المدة: <b>@preview.Count</b> × <b>@Fmt.Money(preview.PerTicket)</b> = <b>@Fmt.Money(preview.Total)</b>@(preview.Overlap ? " — توجد تسوية متقاطعة لنفس الوكيل، لا يمكن التسوية مرتين." : "")</div>
+        @if (!preview.Overlap && preview.Count > 0)
+        {
+            <form method="post" asp-action="Settle" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:10px">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="agentId" value="@agentId" />
+                <input type="hidden" name="from" value="@from" />
+                <input type="hidden" name="to" value="@to" />
+                <div><label>ملاحظة (اختياري)</label><input name="note" /></div>
+                <button type="submit" class="btn btn-primary">إنشاء تسوية (مسودة)</button>
+            </form>
+        }
+    </div>
+}
+
+<div class="card">
+    <h3 style="margin-top:0">تذاكر بلا وكيل (@from → @to)</h3>
+    @if (tickets.Count == 0)
+    {
+        <div class="sub">لا تذاكر غير منسوبة في هذه المدة.</div>
+    }
+    else
+    {
+        <form method="post" asp-action="Attribute">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="from" value="@from" />
+            <input type="hidden" name="to" value="@to" />
+            <div class="row" style="align-items:end;margin-bottom:8px">
+                <div>
+                    <label>نسبة التذاكر المحددة إلى</label>
+                    <select name="agentId" required style="min-width:180px">
+                        @foreach (var a in agents.Where(x => x.IsActive))
+                        {
+                            <option value="@a.Id">@a.Name</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">نسبة المحدد</button>
+            </div>
+            <table class="tbl">
+                <thead><tr><th></th><th>التذكرة</th><th>الراكب</th><th>الخط</th><th>التحرك</th><th>السعر</th></tr></thead>
+                <tbody>
+                @foreach (var t in tickets)
+                {
+                    <tr>
+                        <td><input type="checkbox" name="ticketIds" value="@t.Id" /></td>
+                        <td>@t.Code</td>
+                        <td>@t.Passenger</td>
+                        <td>@t.Trip</td>
+                        <td>@t.Date</td>
+                        <td class="num">@Fmt.Money(t.Price)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </form>
+    }
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">تسويات العمولة</h3>
+    @if (settles.Count == 0)
+    {
+        <div class="sub">لا تسويات بعد.</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>الوكيل</th><th>من</th><th>إلى</th><th>تذاكر</th><th>العمولة</th><th>الإجمالي</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var s in settles)
+            {
+                <tr>
+                    <td style="font-weight:700">@s.AgentName</td>
+                    <td>@s.FromDate</td>
+                    <td>@s.ToDate</td>
+                    <td>@s.TicketsCount</td>
+                    <td class="num">@Fmt.Money(s.CommissionPerTicket)</td>
+                    <td class="num" style="font-weight:800">@Fmt.Money(s.TotalCommission)</td>
+                    <td style="color:@(s.Status == "معتمد" ? "#15803d" : "#b45309");font-weight:700">@s.Status</td>
+                    <td>
+                        @if (s.Status != "معتمد")
+                        {
+                            <form method="post" asp-action="Approve" style="margin:0;display:flex;gap:6px;align-items:center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <label style="display:flex;gap:4px;align-items:center;font-size:12px"><input type="checkbox" name="paidNow" value="true" checked /> صرف من الخزينة</label>
+                                <button type="submit" class="btn btn-sm btn-primary">اعتماد</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="modal" id="agNew">
+    <div class="modal-box">
+        <h3 style="margin-top:0">وكيل جديد</h3>
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <label>اسم الوكيل</label>
+            <input name="name" required minlength="2" />
+            <label>الهاتف (اختياري)</label>
+            <input name="phone" />
+            <label>عمولة ثابتة لكل تذكرة (ج.م)</label>
+            <input type="number" name="perTicket" min="0" step="0.5" value="0" />
+            <label>الحد الأقصى لمستحقات العمولة (اختياري — اتركه فارغًا = بلا حد)</label>
+            <input type="number" name="creditLimit" min="0" step="1" placeholder="بلا حد" />
+            <label>المكتب (اختياري)</label>
+            <select name="officeId">
+                <option value="0">— بلا مكتب —</option>
+                @foreach (var o in offices) { <option value="@o.Id">@o.Name</option> }
+            </select>
+            <label>ملاحظة (اختياري)</label>
+            <input name="note" />
+            <div class="row" style="margin-top:12px">
+                <button type="submit" class="btn btn-primary">حفظ</button>
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('agNew').classList.remove('show')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>

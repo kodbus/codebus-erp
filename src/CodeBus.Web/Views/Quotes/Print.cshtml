@@ -1,0 +1,76 @@
+@model CodeBus.Core.Domain.Quote
+@{
+    Layout = null;
+    var company = ViewData["Company"] as string ?? "كود باص";
+    var phone = ViewData["CompanyPhone"] as string ?? "";
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>عرض سعر @Model.Number</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: "Segoe UI", Tahoma, sans-serif; margin: 0; padding: 16px; color: #0f2a4a; overflow-x: hidden; }
+        .sheet { width: 100%; max-width: 680px; margin: 0 auto; border: 2px solid #0f2a4a; border-radius: 10px; padding: 18px; }
+        .head { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; border-bottom: 2px dashed #9fb3c8; padding-bottom: 10px; margin-bottom: 12px; }
+        .brand { font-size: 22px; font-weight: 800; }
+        .kind { font-size: 20px; font-weight: 800; padding: 6px 14px; border-radius: 8px; color: #fff; background: #b54708; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed; }
+        th, td { border-bottom: 1px solid #e3e9f1; padding: 7px 5px; font-size: 14px; text-align: right; word-break: break-word; }
+        th { background: #f4f7fb; }
+        .totals td { font-weight: 700; }
+        .grand { font-size: 18px; font-weight: 800; }
+        .print { text-align: center; margin: 14px 0; }
+        @@media print { .print { display: none; } body { padding: 0; } .sheet { border-width: 1px; } }
+    </style>
+</head>
+<body>
+    <div class="print"><button onclick="window.print()">🖨️ طباعة</button></div>
+    <div class="sheet">
+        <div class="head">
+            <div>
+                <div class="brand">@company</div>
+                <div style="font-size:13px;color:#52627a">@phone</div>
+            </div>
+            <div>
+                <div class="kind">عرض سعر</div>
+                <div style="font-size:13px;margin-top:6px" dir="ltr">@Model.Number</div>
+                <div style="font-size:13px;color:#52627a">@Fmt.Date(Model.IssuedAtUtc) · صالح حتى @Fmt.Date(Model.ValidUntil)</div>
+            </div>
+        </div>
+        <table>
+            <tr><td style="width:35%;color:#52627a">العميل</td><td>@Model.CustomerName</td></tr>
+            @if (!string.IsNullOrWhiteSpace(Model.CustomerPhone))
+            {
+                <tr><td style="color:#52627a">الهاتف</td><td dir="ltr">@Model.CustomerPhone</td></tr>
+            }
+        </table>
+        <table>
+            <thead><tr><th>الوصف</th><th>الكمية</th><th>سعر الوحدة</th><th>خصم</th><th>الإجمالي</th></tr></thead>
+            <tbody>
+            @foreach (var l in Model.Lines)
+            {
+                <tr>
+                    <td>@l.Description</td>
+                    <td>@l.Quantity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)</td>
+                    <td>@Fmt.Money(l.UnitPrice)</td>
+                    <td>@Fmt.Money(l.Discount)</td>
+                    <td>@Fmt.Money(l.LineTotal)</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot class="totals">
+                <tr><td colspan="4">الإجمالي قبل الضريبة</td><td>@Fmt.Money(Model.SubTotal)</td></tr>
+                <tr><td colspan="4">ضريبة القيمة المضافة (@Model.TaxPercent٪)</td><td>@Fmt.Money(Model.TaxTotal)</td></tr>
+                <tr><td colspan="4" class="grand">الإجمالي</td><td class="grand">@Fmt.Money(Model.GrandTotal)</td></tr>
+            </tfoot>
+        </table>
+        @if (!string.IsNullOrWhiteSpace(Model.Note))
+        {
+            <p style="font-size:13px;color:#52627a">@Model.Note</p>
+        }
+        <p style="font-size:12px;color:#52627a;margin-top:14px">عرض سعر غير ملزم للدفع — يتحول إلى فاتورة ضريبية عند القبول.</p>
+    </div>
+</body>
+</html>

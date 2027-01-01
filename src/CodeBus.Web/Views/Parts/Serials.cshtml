@@ -1,0 +1,78 @@
+@{
+    var part = ViewData["Part"] as CodeBus.Core.Domain.Part;
+    var serials = ViewData["Serials"] as List<CodeBus.Core.Domain.PartSerial> ?? new List<CodeBus.Core.Domain.PartSerial>();
+    ViewData["Title"] = "الأرقام التسلسلية — " + (part?.Name ?? "");
+}
+<div class="page-head">
+    <div>
+        <h2>الأرقام التسلسلية</h2>
+        <div class="sub">
+            @part?.Code — @part?.Name
+            · طريقة التتبع: @CodeBus.Core.Domain.Part.TrackingName(part?.TrackingType ?? "none")
+        </div>
+    </div>
+    <div class="actions">
+        <a class="btn ghost" asp-action="Index">رجوع إلى المخزون</a>
+    </div>
+</div>
+
+<div class="card">
+    <h3 class="card-title">إضافة أرقام</h3>
+    <div class="sub">رقم في كل سطر (أو مفصولة بفاصلة). المكرر يُتخطّى تلقائيًا. لا يُحذف رقم أبدًا — حالته تتغيّر فقط.</div>
+    <form method="post" asp-action="AddSerials" style="margin-top:10px">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="partId" value="@part?.Id" />
+        <div class="grid g2">
+            <div class="field"><label>الأرقام</label><textarea name="serials" rows="4" placeholder="SN-0001&#10;SN-0002"></textarea></div>
+            <div class="field"><label>ملاحظة (اختياري)</label><input name="note" /></div>
+        </div>
+        <div class="actions"><button type="submit" class="btn or">إضافة الأرقام</button></div>
+    </form>
+</div>
+
+<div class="card" style="margin-top:14px">
+    <h3 class="card-title">السجل (@serials.Count)</h3>
+    @if (serials.Count == 0)
+    {
+        <div class="empty">لا أرقام مسجّلة بعد.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>الرقم التسلسلي</th><th>الحالة</th><th>ملاحظة</th><th>تاريخ الإضافة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var s in serials)
+            {
+                <tr>
+                    <td>@s.Serial</td>
+                    <td>@CodeBus.Core.Domain.PartSerial.StatusName(s.Status)</td>
+                    <td>@s.Note</td>
+                    <td>@s.AddedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>
+                        @if (s.Status != "issued")
+                        {
+                            <form method="post" asp-action="SerialStatus" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <input type="hidden" name="partId" value="@part?.Id" />
+                                <input type="hidden" name="status" value="issued" />
+                                <button type="submit" class="btn ghost sm">تسجيل كصادر</button>
+                            </form>
+                        }
+                        @if (s.Status != "void")
+                        {
+                            <form method="post" asp-action="SerialStatus" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <input type="hidden" name="partId" value="@part?.Id" />
+                                <input type="hidden" name="status" value="void" />
+                                <button type="submit" class="btn ghost sm">إلغاء (قيد عكسي)</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

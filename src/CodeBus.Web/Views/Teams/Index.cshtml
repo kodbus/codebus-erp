@@ -1,0 +1,134 @@
+@model object
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "الفرق";
+    var teams = ViewData["Teams"] as IReadOnlyList<TeamService.Row> ?? new List<TeamService.Row>();
+    var employees = ViewData["Employees"] as IReadOnlyList<Employee> ?? new List<Employee>();
+    var teamOf = ViewData["TeamOf"] as Dictionary<int, int?> ?? new Dictionary<int, int?>();
+    var active = teams.Count(t => t.IsActive);
+    var members = teamOf.Values.Count(v => v is > 0);
+}
+<div class="ptop">
+    <div>
+        <h1>الفرق</h1>
+        <div class="sub">تجميع الموظفين في فرق، ولكل فريق مدير مسؤول</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Employees" asp-action="Index">👔 الموظفون</a>
+        <a class="btn btn-ghost" asp-controller="Shifts" asp-action="Index">📅 الورديات</a>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('teamNew').classList.add('show')">＋ فريق</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-warn">@err</div> }
+
+<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#0f2a4a">@active</div>
+        <div class="sub">فريق</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#2563eb">@members</div>
+        <div class="sub">موظف داخل فريق</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#6b7280">@(employees.Count - members)</div>
+        <div class="sub">موظف بلا فريق</div>
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">الفرق المسجَّلة</h3>
+    @if (teams.Count == 0)
+    {
+        <div class="sub">لا توجد فرق بعد — أنشئ فريقًا من زر «＋ فريق».</div>
+    }
+    else
+    {
+        <div class="tw">
+        <table class="tbl">
+            <thead><tr><th>الفريق</th><th>المدير</th><th>عدد الموظفين</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @foreach (var t in teams)
+            {
+                <tr>
+                    <td style="font-weight:700">@t.Name</td>
+                    <td>@t.Manager</td>
+                    <td>@t.Members</td>
+                    <td>@(t.IsActive ? "عامل" : "موقوف")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">إلحاق الموظفين بالفرق</h3>
+    @if (employees.Count == 0)
+    {
+        <div class="sub">لا يوجد موظفون بعد.</div>
+    }
+    else
+    {
+        <div class="tw">
+        <table class="tbl">
+            <thead><tr><th>الموظف</th><th>الوظيفة</th><th>الفريق الحالي</th><th>إلحاق</th></tr></thead>
+            <tbody>
+            @foreach (var e in employees)
+            {
+                var cur = teamOf.TryGetValue(e.Id, out var tid) ? tid : null;
+                var curName = cur is int c ? teams.FirstOrDefault(x => x.Id == c)?.Name ?? "—" : "بلا فريق";
+                <tr>
+                    <td>@e.FullName</td>
+                    <td>@(string.IsNullOrWhiteSpace(e.Job) ? "—" : e.Job)</td>
+                    <td>@curName</td>
+                    <td>
+                        <form method="post" asp-action="Assign" style="display:flex;gap:6px;align-items:center;margin:0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="employeeId" value="@e.Id" />
+                            <select name="teamId" style="min-width:140px">
+                                <option value="0">بلا فريق</option>
+                                @foreach (var t in teams)
+                                {
+                                    <option value="@t.Id" selected="@(cur == t.Id)">@t.Name</option>
+                                }
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-primary">حفظ</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>
+
+<div class="modal" id="teamNew">
+    <div class="modal-box">
+        <h3 style="margin-top:0">فريق جديد</h3>
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <label>اسم الفريق</label>
+            <input name="name" required minlength="2" placeholder="مثال: فريق الكاشير" />
+            <label>مدير الفريق (اختياري)</label>
+            <select name="managerEmployeeId">
+                <option value="0">— بلا مدير —</option>
+                @foreach (var e in employees)
+                {
+                    <option value="@e.Id">@e.FullName</option>
+                }
+            </select>
+            <label>ملاحظة (اختياري)</label>
+            <input name="note" placeholder="مثال: فرع سوهاج" />
+            <div class="row" style="margin-top:12px">
+                <button type="submit" class="btn btn-primary">حفظ</button>
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('teamNew').classList.remove('show')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -1,0 +1,111 @@
+@{
+    ViewData["Title"] = "جرد بالباركود";
+    var parts = ViewData["Parts"] as IReadOnlyList<CodeBus.Core.Domain.Part> ?? new List<CodeBus.Core.Domain.Part>();
+}
+<div class="ptop">
+    <div>
+        <h1>📦 جرد بالباركود</h1>
+        <div class="sub">امسح باركود الصنف أو اكتب عدده، وعدّ ما على الرف. الشاشة تقارن بالنظام وتعرض الفرق وقيمته — <b>ولا تعدّل أي رصيد</b>: التسوية قرار المالك من زر «ضبط» في شاشة القطع.</div>
+    </div>
+    <div class="row" style="gap:6px">
+        <a class="btn btn-ghost" asp-action="Index">القطع</a>
+        <a class="btn btn-ghost" asp-action="PurchaseRequest">القطع والشراء</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="row" style="gap:8px;align-items:end;flex-wrap:wrap">
+        <label>باركود الصنف
+            <input id="scan" placeholder="امسح الباركود هنا" autocomplete="off" style="min-width:240px" />
+        </label>
+        <div class="small" id="hint">المسح يضيف واحدًا للعدّ تلقائيًا.</div>
+        <a class="btn sm gray" id="csv" href="#" onclick="return exportCsv()">⬇ تصدير CSV</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+        <div class="kpi"><span>أصناف معدودة</span><b id="kCounted">0</b></div>
+        <div class="kpi"><span>مطابقة</span><b id="kMatch" class="pos">0</b></div>
+        <div class="kpi"><span>ناقص</span><b id="kShort" style="color:#b91c1c">0</b></div>
+        <div class="kpi"><span>زائد</span><b id="kSurplus" style="color:#b45309">0</b></div>
+        <div class="kpi"><span>قيمة الفرق</span><b id="kValue">0</b></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table id="tbl">
+            <thead><tr><th>الصنف</th><th>الباركود</th><th>في النظام</th><th>المعدود</th><th>الفرق</th><th>قيمة الفرق</th></tr></thead>
+            <tbody>
+            @foreach (var p in parts.Where(x => x.IsActive).OrderBy(x => x.Name))
+            {
+                <tr data-id="@p.Id" data-bar="@(p.Barcode ?? "")" data-sys="@p.Quantity" data-price="@p.UnitPrice.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)">
+                    <td>@p.Name</td>
+                    <td dir="ltr" class="small">@(string.IsNullOrWhiteSpace(p.Barcode) ? "—" : p.Barcode)</td>
+                    <td class="num">@p.Quantity</td>
+                    <td><input class="cnt" type="number" min="0" step="1" style="max-width:90px" /></td>
+                    <td class="num diff">—</td>
+                    <td class="num val">—</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="empty" style="margin-top:8px">لا يُكتب شيء في القاعدة من هذه الشاشة. الفرق الموجب = زيادة على الرف، السالب = نقص.</div>
+</div>
+
+<script>
+    (function () {
+        const rows = () => Array.from(document.querySelectorAll('#tbl tbody tr'));
+        const fmt = n => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        function recalc() {
+            let counted = 0, match = 0, short = 0, surplus = 0, value = 0;
+            rows().forEach(r => {
+                const input = r.querySelector('.cnt');
+                const sys = parseInt(r.dataset.sys, 10) || 0;
+                const price = parseFloat(r.dataset.price) || 0;
+                const has = input.value !== '';
+                const c = has ? (parseInt(input.value, 10) || 0) : sys;
+                const diff = has ? c - sys : 0;
+                const v = diff * price;
+                r.querySelector('.diff').textContent = has ? (diff > 0 ? '+' + diff : String(diff)) : '—';
+                r.querySelector('.diff').style.color = diff === 0 ? '#15803d' : (diff < 0 ? '#b91c1c' : '#b45309');
+                r.querySelector('.val').textContent = has ? fmt(v) : '—';
+                if (has) {
+                    counted++;
+                    if (diff === 0) match++; else if (diff < 0) short++; else surplus++;
+                    value += v;
+                }
+            });
+            document.getElementById('kCounted').textContent = counted;
+            document.getElementById('kMatch').textContent = match;
+            document.getElementById('kShort').textContent = short;
+            document.getElementById('kSurplus').textContent = surplus;
+            document.getElementById('kValue').textContent = fmt(value);
+        }
+        document.querySelectorAll('.cnt').forEach(i => i.addEventListener('input', recalc));
+        const scan = document.getElementById('scan');
+        scan.addEventListener('keydown', e => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const code = (scan.value || '').trim();
+            if (!code) return;
+            const row = rows().find(r => r.dataset.bar === code);
+            if (!row) { document.getElementById('hint').textContent = 'باركود غير معروف: ' + code; scan.select(); return; }
+            const input = row.querySelector('.cnt');
+            const cur = input.value === '' ? (parseInt(row.dataset.sys, 10) || 0) : (parseInt(input.value, 10) || 0);
+            input.value = cur + 1;
+            document.getElementById('hint').textContent = 'سُجّل: ' + row.querySelector('td').textContent;
+            row.style.background = '#f0fdf4';
+            scan.value = ''; recalc(); scan.focus();
+        });
+        window.exportCsv = function () {
+            const pairs = rows().filter(r => r.querySelector('.cnt').value !== '')
+                .map(r => r.dataset.id + ':' + r.querySelector('.cnt').value).join(',');
+            window.location = '@Url.Action("CountCsv", "Parts")?counted=' + encodeURIComponent(pairs);
+            return false;
+        };
+        recalc();
+    })();
+</script>

@@ -1,0 +1,36 @@
+@model CreateOfficeRequest
+@{
+    ViewData["Title"] = "مكتب جديد";
+}
+<div class="card" style="max-width:720px">
+    <div class="card-head"><h3 class="card-title">إضافة مكتب</h3></div>
+    @if (ViewData.ModelState.ErrorCount > 0)
+    {
+        <div class="alert alert-err" asp-validation-summary="All"></div>
+    }
+    <form method="post" asp-controller="Offices" asp-action="Create">
+        @Html.AntiForgeryToken()
+        <div class="form-grid">
+            <div class="field">
+                <label asp-for="Code">رمز المكتب</label>
+                <input asp-for="Code" placeholder="OFF-03" />
+            </div>
+            <div class="field">
+                <label asp-for="Name">اسم المكتب</label>
+                <input asp-for="Name" placeholder="مكتب طنطا" />
+            </div>
+            <div class="field">
+                <label asp-for="Phone">الهاتف</label>
+                <input asp-for="Phone" placeholder="040xxxxxxx" />
+            </div>
+            <div class="field">
+                <label asp-for="Address">العنوان</label>
+                <input asp-for="Address" />
+            </div>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">حفظ</button>
+            <a class="btn btn-ghost" asp-controller="Offices" asp-action="Index">رجوع</a>
+        </div>
+    </form>
+</div>

@@ -1,0 +1,466 @@
+{
+  "generatedUtc": "2026-12-29T04:05:38Z",
+  "items": [
+    {
+      "id": "REQ-001",
+      "request": "إصلاح صفحة الدردشة التي ترجع 500 على الحيّة",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-2355",
+      "screenshots": [
+        "/proof/chat-live-desktop.png",
+        "/proof/chat-live-mobile.png"
+      ],
+      "code": [
+        "CodeBus.Core/Data/DatabaseInitializer.cs · ApplySqlServerMissingTablesAsync"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-002",
+      "request": "غرف الدردشة: عامة + الصعيد + القاهرة + المديرون مع صلاحيات كل مكتب",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261228-2340",
+      "screenshots": [
+        "/proof/chat-live-desktop.png"
+      ],
+      "code": [
+        "CodeBus.Core/Services/ChatService.cs · RoomsForAsync/CanAccess",
+        "CodeBus.Web/Controllers/ChatController.cs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-003",
+      "request": "اسم الكاتب في الدردشة: اسم الموظف أو «محمود أحمد الكودي» للمالك أو اسم المكتب، بلا بريد",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0020",
+      "screenshots": [],
+      "code": [
+        "CodeBus.Core/Services/ChatService.cs · DisplayNameAsync"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-004",
+      "request": "حذف رسائل الاختبار من الغرفة العامة ومحوها محوًا كاملًا مع قيد في سجل التغييرات",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0010",
+      "screenshots": [],
+      "code": [
+        "CodeBus.Core/Data/DatabaseInitializer.cs · محو رسائل اختبار الوكيل"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-005",
+      "request": "فصل بطاقات الخزنة: حركة الخزنة / المصروفات / صافي اليوم، بلا جمع حسابين في «منصرف»",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0020",
+      "screenshots": [
+        "/proof/home-money-mobile.png"
+      ],
+      "code": [
+        "CodeBus.Web/Views/Home/Index.cshtml · بطاقات الأرقام",
+        "CodeBus.Web/Models/ViewModels.cs · TodayFuel/TodayCashInCount"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-006",
+      "request": "أيقونة حافلة SVG على الخريطة بدل الدبوس، تدور مع اتجاه السير، ومعها بيانات الكرت عند الضغط",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0020",
+      "screenshots": [
+        "/proof/bus-mobile-390.png",
+        "/proof/bus-popup.png"
+      ],
+      "code": [
+        "CodeBus.Web/Views/Tracking/Index.cshtml · busSvg/bindPopup"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-007",
+      "request": "تبويبات داخل البرنامج: كل شاشة تبقى مفتوحة وتحتفظ بحالتها",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0050",
+      "screenshots": [
+        "/proof/tabs-desktop.png",
+        "/proof/tabs-mobile.png"
+      ],
+      "code": [
+        "CodeBus.Web/Views/Shared/_Tabs.cshtml",
+        "CodeBus.Web/wwwroot/js/tabs.js"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-008",
+      "request": "قفل النمط: قالب واحد لكل شاشة + فحص يمنع النشر عند أي انحراف",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0158",
+      "screenshots": [
+        "/proof/tpl-tickets-after.png",
+        "/proof/tpl-trips-after.png"
+      ],
+      "code": [
+        "/workspace/template-lock.js",
+        "/workspace/deploy_staff.py · step lock"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-009",
+      "request": "توحيد هيكل الشاشات: عنوان واحد + تاريخ + بحث أعلى + رأس جدول",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0115",
+      "screenshots": [
+        "/proof/tpl-trips-after.png"
+      ],
+      "code": [
+        "CodeBus.Web/wwwroot/js/chrome.js"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-010",
+      "request": "لوحة «اليوم»: رحلات اليوم وحالتها، تذاكر أمس، الخزائن، الرسائل، الأخطاء، وكل مكتب — أعداد بلا مبالغ",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0158",
+      "screenshots": [
+        "/proof/today-panel.png"
+      ],
+      "code": [
+        "CodeBus.Web/Controllers/TodayController.cs",
+        "CodeBus.Web/Views/Today/Index.cshtml"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-011",
+      "request": "«الرئيسية» تفتح لوحة اليوم للمالك والمدير وإزالة المدخلة المكرّرة",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0158",
+      "screenshots": [
+        "/proof/today-panel.png"
+      ],
+      "code": [
+        "CodeBus.Web/Controllers/HomeController.cs · Index",
+        "CodeBus.Web/Controllers/AccountController.cs · Login"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-012",
+      "request": "حذف كل الرحلات بناءً على أمر المالك مع تصدير كل ما سيُحذف",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0127",
+      "screenshots": [
+        "/proof/after-del-trips.png"
+      ],
+      "code": [
+        "CodeBus.Web/Controllers/TripsResetController.cs (أُزيلت بعد التنفيذ)"
+      ],
+      "note": "نُفِّذ 00:27: 11 رحلة · 60 تذكرة · 240 حركة خزنة · تصدير trips-reset-export-20261228-222704.json"
+    },
+    {
+      "id": "REQ-013",
+      "request": "إيقاف البذر التجريبي نهائيًا حتى لا تعود رحلات تجريبية إلى قاعدة المالك",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0148",
+      "screenshots": [
+        "/proof/trips-empty-after-restart.png"
+      ],
+      "code": [
+        "CodeBus.Core/Data/DbSeeder.cs · حرمة hasHistory",
+        "CodeBus.Web/Program.cs · Seed:DemoData=false"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-014",
+      "request": "حارس بقاء: فحص دوري وإرجاع تلقائي عند توقف الموقع",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0148",
+      "screenshots": [],
+      "code": [
+        "/workspace/watchdog.js",
+        "/workspace/deploy_staff.py · auto rollback"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-015",
+      "request": "حارس نشر: إرجاع تلقائي إن لم يرجع الموقع 200 خلال 30 ثانية",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0148",
+      "screenshots": [],
+      "code": [
+        "/workspace/deploy_staff.py · step verify"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-016",
+      "request": "أرقام لوحة اليوم متاحة لوكيل التقرير الصباحي في صفحة واحدة",
+      "date": "2026-12-29",
+      "status": "pending",
+      "build": "",
+      "screenshots": [],
+      "code": [],
+      "note": "يحتاج تعريفًا من المالك: هل صفحة JSON محمية أم ملخص نصي؟"
+    },
+    {
+      "id": "REQ-017",
+      "request": "خريطة البرنامج: صفحة تعرض كل الشاشات وأزرارها وتُحدَّث تلقائيًا",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0940",
+      "screenshots": [],
+      "code": [],
+      "note": "حيّ ومنشور على 0940: /Map يفتح 200 وفيها ٢٨ بطاقة شاشة — صورة عند main: map-live-d88a8072"
+    },
+    {
+      "id": "REQ-018",
+      "request": "لوحة الأعمال الشاملة لكل الطلبات والكود المنفّذ",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0940",
+      "screenshots": [],
+      "code": [],
+      "note": "حيّ ومنشور على 0940: /Board يفتح 200 وفيها ٣٦ بطاقة وعدّادات — صورة عند main: board-live-362e71d9"
+    },
+    {
+      "id": "REQ-019",
+      "request": "تعليقات على الرحلة مع عدّاد وعلامة جديد ومنع الحذف عند وجود تعليقات",
+      "date": "2026-12-28",
+      "status": "pending",
+      "build": "",
+      "screenshots": [],
+      "code": [],
+      "note": ""
+    },
+    {
+      "id": "REQ-020",
+      "request": "الإعلان الإداري: جمهور ومدة وسجل قراءة ومن لم يقرأ",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261229-0940",
+      "screenshots": [],
+      "code": [],
+      "note": "حيّ ومنشور على 0940: /Announcements يفتح 200 — صورتان عند main: ann-banner-mobile-64783b34 و ann-counter-e1581e3b"
+    },
+    {
+      "id": "REQ-021",
+      "request": "ربط 11153400 و11158903 بالحافلة 481 ولوحة «481»",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261228-2329",
+      "screenshots": [
+        "/proof/link-481-wide.png",
+        "/proof/plate-481-set.png"
+      ],
+      "code": [
+        "سكربتات الحيّة live-link-481.js"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-022",
+      "request": "تسوية عمولة 79.89 (مدين 5090 / دائن 2010)",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261228-2329",
+      "screenshots": [],
+      "code": [
+        "قيد JE-5318A2E2"
+      ],
+      "note": "قيد محاسبي على الحيّة"
+    },
+    {
+      "id": "REQ-023",
+      "request": "عكس أثر 105 تعبئة (قيد 501) بقيد عكسي",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261228-2329",
+      "screenshots": [],
+      "code": [
+        "قيد JE-50BF10EE"
+      ],
+      "note": "لا حذف — قيد عكسي"
+    },
+    {
+      "id": "REQ-024",
+      "request": "صور التعبئة 10/10 من صورة المضخة وعدم كتابة عدّاد من صورة لا تحتويه",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261228-2329",
+      "screenshots": [
+        "/proof/meter-images-final.png"
+      ],
+      "code": [
+        "سكربت live-meter-backfill.js"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-025",
+      "request": "رقم الحافلة في كل قوائم الرحلات",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261228-2340",
+      "screenshots": [],
+      "code": [
+        "CodeBus.Core/Services/TripLabel.cs · BusSuffix"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-026",
+      "request": "خريطة تفاعلية تعمل بلا WebGL على الهواتف القديمة",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261228-2340",
+      "screenshots": [
+        "/proof/map-zoom-after.png",
+        "/proof/map-pan-after.png"
+      ],
+      "code": [
+        "CodeBus.Web/Views/Tracking/Index.cshtml · Leaflet"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-027",
+      "request": "مفتاح eTrack الجديد وتركيبه ومزامنة الأجهزة",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261228-2340",
+      "screenshots": [],
+      "code": [
+        "CodeBus.Core/Services/ETrackService.cs"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-028",
+      "request": "بطاقة «حال النظام» للمالك والمدير فقط (آخر نسخة، آخر فحص، أخطاء اليوم)",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261228-2329",
+      "screenshots": [
+        "/proof/after-del-home.png"
+      ],
+      "code": [
+        "CodeBus.Web/Views/Home/Index.cshtml"
+      ],
+      "note": ""
+    },
+    {
+      "id": "REQ-029",
+      "request": "إخفاء/حذف أزرار أو صفحات بدون علم المالك",
+      "date": "2026-12-28",
+      "status": "rejected",
+      "build": "",
+      "screenshots": [],
+      "code": [],
+      "note": "قاعدة المالك: الإبطال بدل الحذف، ولا حذف زر أو صفحة بلا علمه"
+    },
+    {
+      "id": "REQ-030",
+      "request": "نسخ احتياطية تلقائية قبل كل تعديل كبير",
+      "date": "2026-12-28",
+      "status": "done",
+      "build": "20261229-002552",
+      "screenshots": [],
+      "code": [
+        "App_Data/backups · backup-20261229-002552.sql (3,966,810 بايت)"
+      ],
+      "note": "نسخة قبل الحذف وبعده، ولا تُحذف"
+    },
+    {
+      "id": "REQ-031",
+      "request": "أضف الدردشة العامة داخل شاشة الإعلان الإداري كتويب، بنفس بيانات الغرفة الحيّة، دون حذف أو إخفاء أي تبويب قائم",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0300",
+      "screenshots": [
+        "/proof/ann-chat-tab.png"
+      ],
+      "code": [
+        "Views/Announcements/Index.cshtml · tab=chat (iframe لـ/Chat)"
+      ],
+      "note": "نفس الصفحة ونفس البيانات، لا نسخة ثانية؛ كل التبويبات القديمة باقية"
+    },
+    {
+      "id": "REQ-032",
+      "request": "تنبيه «مكتب لم يفتح البرنامج اليوم»: من عمل ومن توقف، بجانب بعضهما",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0330",
+      "screenshots": [
+        "/proof/today-offices-calm.png"
+      ],
+      "code": [
+        "Controllers/TodayController.cs (LoginAudits ← Users.OfficeId ← Offices)",
+        "Views/Today/Index.cshtml — بطاقة «المكاتب اليوم»"
+      ],
+      "note": "قرار المالك: العنوان «لم يفتح بعد» هادئًا قبل العاشرة صباحًا، وأحمر «لم يفتح اليوم» بعدها"
+    },
+    {
+      "id": "REQ-033",
+      "request": "تذكير ركاب الرحلة بواتساب: زر واحد يجهّز لكل راكب رسالة كاملة (الموعد والمحطة ورقم المقعد) تُفتح بضغطة، بلا إرسال جماعي آلي",
+      "date": "2026-12-29",
+      "status": "progress",
+      "build": "20261229-0320",
+      "screenshots": [],
+      "code": [
+        "Controllers/TripsController.cs — Reminders",
+        "Views/Trips/Reminders.cshtml",
+        "Views/Trips/Details.cshtml — زر «تذكير الركاب (واتساب)»"
+      ],
+      "note": "منشور ويعمل، لكن لا رحلة على الحيّة بعد إعادة التهيئة فلم تُصوَّر بعد؛ بانتظار إذن المالك برحلة تجربة واحدة للتصوير"
+    },
+    {
+      "id": "REQ-034",
+      "request": "انشر كل شيء (أمر المالك)",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0300",
+      "screenshots": [],
+      "code": [
+        "deploy_staff.py backup|map|static|lock|upload|verify"
+      ],
+      "note": "نُشرت 0245 ثم 0255 ثم 0300، كل نشرة بنسخة احتياطية وفحص 200 وحارس قفل"
+    },
+    {
+      "id": "REQ-035",
+      "request": "الحارس: الإرجاع يهبط على أحدث بناء دائمًا، وفحص الموقع كل دقيقتين ونصف نهارًا (٦ ص – ١٢ م) وكل خمس دقائق ليلًا، وبلا تقارير عند السلامة",
+      "date": "2026-12-29",
+      "status": "done",
+      "build": "20261229-0330",
+      "screenshots": [],
+      "code": [
+        "/workspace/watchdog.js — RESTORE_DIR من /workspace/latest (آخر بناء ناجح)",
+        "/workspace/deploy_staff.py — لقطة latest بعد كل نشرة تنجح",
+        "wakeschedule-…VMG2 (0,5,10…) + wakeschedule-…XEA0 (2,7,12…) نهارًا · wakeschedule-…BHVD ليلًا"
+      ],
+      "note": "دليل: RESTORE_DIR -> /workspace/latest (0330) بينما حزمة الإرجاع القديمة 0320؛ وجدولان متزاحمان بفارق ٢–٣ دقائق يعطيان فحصًا كل دقيقتين ونصف"
+    }
+  ]
+}

@@ -1,0 +1,121 @@
+@model IReadOnlyList<CodeBus.Core.Services.PaymentLinkView>
+@{
+    ViewData["Title"] = "بانتظار تأكيد الدفع";
+    var canDecide = ViewData["CanDecide"] as bool? ?? false;
+    var msg = ViewData["Msg"] as string;
+    var err = ViewData["Err"] as string;
+}
+<div class="ptop">
+    <div>
+        <h1>💳 بانتظار تأكيد الدفع</h1>
+        <div class="sub">تحويلات أقرّ بها العملاء من رابط الدفع. راجع التحويل في محفظتك ثم <b>أكّد</b> — التأكيد يسجّل السداد على التذكرة. أو <b>ارفض</b> بسبب مكتوب.</div>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(msg))
+{
+    <div class="card" style="margin-bottom:10px;border-right:6px solid #16a34a;background:#f0fdf4">@msg</div>
+}
+@if (!string.IsNullOrWhiteSpace(err))
+{
+    <div class="card" style="margin-bottom:10px;border-right:6px solid #dc2626;background:#fef2f2">@err</div>
+}
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <div class="muted" style="padding:14px;text-align:center">لا توجد تحويلات بانتظار التأكيد الآن.</div>
+    }
+    else
+    {
+        <div class="tw">
+            <table>
+                <thead>
+                    <tr>
+                        <th>وقت الإرسال</th>
+                        <th>التذكرة</th>
+                        <th>الراكب</th>
+                        <th>الرحلة</th>
+                        <th>المطلوب</th>
+                        <th>أقرّ العميل بتحويله</th>
+                        <th>الطريقة</th>
+                        <th>ملاحظة العميل</th>
+                        <th>الإثبات</th>
+                        <th>القرار</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var v in Model)
+                {
+                    <tr>
+                        <td class="small">@(v.Link.ClaimedAtUtc is DateTime ct ? CodeBus.Core.Services.Fmt.DateTime12(ct) : "—")</td>
+                        <td class="small"><a href="/Tickets/View/@v.Ticket.Id" dir="ltr">@v.Ticket.TicketNumber</a></td>
+                        <td class="small">
+                            @v.Ticket.PassengerName
+                            @if (!string.IsNullOrWhiteSpace(v.Ticket.PassengerPhone))
+                            {
+                                <div class="muted" dir="ltr">@v.Ticket.PassengerPhone</div>
+                            }
+                        </td>
+                        <td class="small">
+                            @(v.Trip?.LineName ?? "—")
+                            <div class="muted">@(v.Trip is null ? "" : CodeBus.Core.Services.Fmt.DateTime12(v.Trip.DepartureAtUtc))</div>
+                        </td>
+                        <td><b>@CodeBus.Core.Services.Fmt.Money(v.Due)</b></td>
+                        <td>
+                            @(v.Link.DeclaredAmount is decimal dec ? CodeBus.Core.Services.Fmt.Money(dec) : "—")
+                            @if (v.Link.DeclaredAmount is decimal dd && Math.Round(dd - v.Due, 2) != 0)
+                            {
+                                <div class="small" style="color:#92400e">فرق @CodeBus.Core.Services.Fmt.Money(Math.Abs(Math.Round(dd - v.Due, 2))) @(dd > v.Due ? "زيادة" : "نقص")</div>
+                            }
+                        </td>
+                        <td class="small">@v.MethodAr</td>
+                        <td class="small">
+                            @(string.IsNullOrWhiteSpace(v.Link.ClaimNote) ? "—" : v.Link.ClaimNote)
+                            @if (!string.IsNullOrWhiteSpace(v.Link.Code))
+                            {
+                                var match = (v.Link.ClaimNote ?? "").Contains(v.Link.Code!, StringComparison.OrdinalIgnoreCase);
+                                <div style="margin-top:3px">
+                                    <span class="badge @(match ? "badge-green" : "badge-red")">كود @v.Link.Code @(match ? "مطابق ✓" : "غير مطابق")</span>
+                                </div>
+                            }
+                        </td>
+                        <td class="small">
+                            @if (!string.IsNullOrWhiteSpace(v.Link.ProofPath))
+                            {
+                                <a class="btn btn-sm" href="/Payments/Proof/@v.Link.Id" target="_blank" rel="noopener">عرض الملف</a>
+                            }
+                            else
+                            {
+                                <span class="muted">لا يوجد</span>
+                            }
+                        </td>
+                        <td>
+                            @if (canDecide)
+                            {
+                                <form method="post" action="/Payments/Confirm/@v.Link.Id" style="display:inline-flex;gap:6px;align-items:center">
+                                    @Html.AntiForgeryToken()
+                                    <input name="amount" type="number" step="0.5" min="0.5" max="@v.Due.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                                           value="@((v.Link.DeclaredAmount is decimal da && da > 0 && da <= v.Due ? da : v.Due).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))"
+                                           title="المبلغ المؤكَّد" style="width:96px;padding:6px 8px;border:1px solid #d7dee8;border-radius:8px;font:inherit;font-size:13px" />
+                                    <button type="submit" class="btn btn-primary btn-sm" onclick="return confirm('تأكيد التحويل بالمبلغ المكتوب وتسجيل السداد على التذكرة؟')">تأكيد</button>
+                                </form>
+                                <form method="post" action="/Payments/Reject/@v.Link.Id" style="display:inline;margin-inline-start:6px">
+                                    @Html.AntiForgeryToken()
+                                    <input name="reason" placeholder="سبب الرفض" required minlength="3" maxlength="200"
+                                           style="padding:6px 8px;border:1px solid #d7dee8;border-radius:8px;font:inherit;font-size:13px;width:150px" />
+                                    <button type="submit" class="btn btn-sm" style="background:#fee2e2;border-color:#fca5a5;color:#7f1d1d">رفض</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="muted small">للعرض فقط</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

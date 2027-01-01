@@ -1,0 +1,87 @@
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "تنبيه وصول الحافلة وتأخرها";
+    var rows = ViewData["Rows"] as IReadOnlyList<CodeBus.Core.Services.TripNoticeService.Row> ?? new List<CodeBus.Core.Services.TripNoticeService.Row>();
+    var trips = ViewData["Trips"] as List<Trip> ?? new List<Trip>();
+}
+<div class="ptop">
+    <div>
+        <h1>🚌 تنبيه وصول الحافلة وتأخرها</h1>
+        <div class="sub">المكتب أو السائق يضغط «وصلت» أو «تأخرت»، فيصل التنبيه لمكاتب الخط هنا. لا يمنع إقلاعًا ولا بيعًا، ولا حذف.</div>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div><b>إشعار الركاب بالتأخر</b><div class="sub small">يُحضَّر لكل راكب نص رسالة باسمه ومقعده عند تسجيل «تأخرت» — والإرسال بيد الموظف.</div></div>
+        <a class="btn" asp-action="Passengers">📨 إشعار الركاب</a>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <h3 style="margin-top:0">تنبيه جديد</h3>
+    <form method="post" asp-action="Raise">
+        @Html.AntiForgeryToken()
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <span style="flex:2;min-width:240px"><label class="sub small">الرحلة</label>
+                <select name="tripId" required style="width:100%">
+                    <option value="">— اختر رحلة —</option>
+                    @foreach (var t in trips)
+                    {
+                        <option value="@t.Id">@t.Code · @t.LineName · @CodeBus.Core.Services.Fmt.DateTime12(t.DepartureAtUtc)</option>
+                    }
+                </select></span>
+            <span style="flex:1;min-width:130px"><label class="sub small">الحالة</label>
+                <select name="kind" style="width:100%">
+                    <option value="arrived">الحافلة وصلت</option>
+                    <option value="delayed">تأخرت</option>
+                </select></span>
+            <span style="flex:1;min-width:110px"><label class="sub small">دقائق التأخير</label>
+                <input name="delayMinutes" type="number" min="0" max="600" value="30" style="width:100%" /></span>
+            <span style="flex:2;min-width:180px"><label class="sub small">ملاحظة</label>
+                <input name="note" placeholder="اختياري" style="width:100%" /></span>
+        </div>
+        <div class="form-actions" style="margin-top:8px"><button type="submit" class="btn btn-primary">إرسال التنبيه</button></div>
+    </form>
+    <div class="sub small" style="margin-top:6px">عند ربط التتبع GPS سيُقترح الوصول تلقائيًا من موقع الحافلة — الشاشة مهيّأة لذلك ولم يُوصَّل بعد.</div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">آخر التنبيهات (@rows.Count)</h3>
+    @if (rows.Count == 0)
+    {
+        <div class="sub">لا تنبيهات بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>الوقت</th><th>الرحلة</th><th>الخط</th><th>المكتب</th><th>التنبيه</th><th>أبلغ</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr style="@(r.Status == "canceled" ? "opacity:.55" : "")">
+                    <td class="small">@CodeBus.Core.Services.Fmt.DateTime12(r.AtUtc)</td>
+                    <td class="small">@r.TripCode</td>
+                    <td class="small">@r.LineName</td>
+                    <td class="small">@r.OfficeName</td>
+                    <td>
+                        @if (r.Kind == "delayed") { <span class="tag warn">تأخرت @r.DelayMinutes دقيقة</span> }
+                        else { <span class="tag ok">وصلت</span> }
+                        @if (!string.IsNullOrWhiteSpace(r.Note)) { <div class="sub small">@r.Note</div> }
+                    </td>
+                    <td class="small">@(r.ByName ?? "—")</td>
+                    <td class="small">
+                        @if (r.Status == "live")
+                        {
+                            <form method="post" asp-action="Cancel" asp-route-id="@r.Id" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()<input name="reason" placeholder="سبب الإلغاء" required minlength="2" style="max-width:110px" />
+                                <button type="submit" class="btn btn-sm btn-ghost">إلغاء</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</div>

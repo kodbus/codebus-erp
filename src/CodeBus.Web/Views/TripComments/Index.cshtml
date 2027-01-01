@@ -1,0 +1,48 @@
+@{
+    var trip = ViewData["Trip"] as CodeBus.Core.Domain.Trip;
+    var rows = ViewData["Rows"] as IReadOnlyList<CodeBus.Core.Services.TripCommentService.Row> ?? new List<CodeBus.Core.Services.TripCommentService.Row>();
+    ViewData["Title"] = "ملاحظات الرحلة";
+}
+<div class="card" style="border:2px solid #f5a623">
+    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+            <b style="font-size:16px">ملاحظات الرحلة</b>
+            <div class="sub" style="margin-top:3px">@trip?.Code · @trip?.LineName · @Fmt.DateTime12(trip!.DepartureAtUtc)</div>
+        </div>
+        <a class="btn btn-sm btn-ghost" href="/Trips">رجوع إلى الرحلات</a>
+    </div>
+    <form method="post" action="/TripComments/Add" style="margin-top:12px">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@trip!.Id" />
+        <div class="field">
+            <label>تعليق جديد (يراه المدير والمحاسب وكل مكتب)</label>
+            <textarea name="body" rows="3" maxlength="1000" required placeholder="اكتب ملاحظتك على هذه الرحلة…"></textarea>
+        </div>
+        <button type="submit" class="btn" style="margin-top:8px">إضافة التعليق</button>
+    </form>
+</div>
+
+<div class="card" style="margin-top:12px">
+    <b>التعليقات (@rows.Count(c => !c.Deleted))</b>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+        @foreach (var c in rows)
+        {
+            <div style="border:1px solid #e2e8f0;border-radius:12px;padding:10px;@(c.Deleted ? "opacity:.6" : "")">
+                <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                    <div class="sub"><b style="color:#0f2a4a">@c.Author</b>@(string.IsNullOrWhiteSpace(c.Office) ? "" : " · " + c.Office) · @Fmt.DateTime12(c.AtUtc)</div>
+                    @if (c.CanDelete)
+                    {
+                        <form method="post" action="/TripComments/Delete" style="display:inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@c.Id" />
+                            <input type="hidden" name="tripId" value="@trip.Id" />
+                            <button type="submit" class="btn btn-sm btn-ghost">حذف</button>
+                        </form>
+                    }
+                </div>
+                <div style="margin-top:6px">@(c.Deleted ? "حُدفت" : c.Body)</div>
+            </div>
+        }
+        @if (rows.Count == 0) { <div class="sub">لا تعليقات على هذه الرحلة بعد.</div> }
+    </div>
+</div>

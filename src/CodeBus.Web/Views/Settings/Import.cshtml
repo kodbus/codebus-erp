@@ -1,0 +1,66 @@
+@model List<ImportRow>
+@{
+    ViewData["Title"] = "استيراد العملاء";
+    var newCount = Model.Count(r => r.Status == "جديد");
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">استيراد العملاء من Excel / CSV</h3>
+            <div class="card-sub">اقرأ ملف CSV (عمود أول: الاسم، ثاني: الهاتف، ثالث: ملاحظة اختيارية) أو الصق البيانات، ثم راجع المعاينة. لا يُحفظ أي شيء قبل ضغط «تأكيد الاستيراد».</div>
+        </div>
+        <a class="btn btn-ghost btn-sm" asp-action="Index">↩️ الإعدادات</a>
+    </div>
+
+    @if (TempData["Success"] is string ok)
+    {
+        <div class="alert alert-ok" style="margin-bottom:10px"><b>@ok</b></div>
+    }
+    @if (TempData["Error"] is string err)
+    {
+        <div class="alert alert-danger" style="margin-bottom:10px"><b>@err</b></div>
+    }
+
+    <form method="post" asp-action="ImportPreview" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:10px">
+        @Html.AntiForgeryToken()
+        <label>ملف CSV<input type="file" name="file" accept=".csv,text/csv" /></label>
+        <label>أو الصق البيانات هنا<textarea name="text" rows="6" placeholder="محمد سعد,01069193320,عميل قديم&#10;حسين,01000000000"></textarea></label>
+        <div><button type="submit" class="btn btn-primary">معاينة الاستيراد</button></div>
+        <p class="muted small" style="margin:0">ملفات Excel (xlsx) تحتاج حفظها كـ CSV أولًا من Excel: «حفظ باسم → CSV UTF-8». قراءة xlsx مباشرة غير مدعومة على هذه الاستضافة.</p>
+    </form>
+</div>
+
+@if (Model.Count > 0)
+{
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">المعاينة (@Fmt.Int(Model.Count) صف)</h3>
+                <div class="card-sub">جديد: @Fmt.Int(newCount) · لن يُضاف إلا الجديد؛ الموجود لا يُعدَّل ولا يُحذف.</div>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>#</th><th>الاسم</th><th>الهاتف</th><th>ملاحظة</th><th>الحالة</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td class="num">@Fmt.Int(r.Line)</td>
+                        <td>@r.Name</td>
+                        <td dir="ltr">@r.Phone</td>
+                        <td>@(string.IsNullOrWhiteSpace(r.Note) ? "—" : r.Note)</td>
+                        <td>
+                            <span class="badge @(r.Status == "جديد" ? "badge-green" : "badge-warn")">@r.Status</span>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <form method="post" asp-action="ImportApply" style="margin-top:10px">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-primary" disabled="@(newCount == 0)">تأكيد استيراد @Fmt.Int(newCount) عميل</button>
+        </form>
+    </div>
+}

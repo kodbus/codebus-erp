@@ -1,0 +1,135 @@
+@{
+    ViewData["Title"] = "مجموعات المستخدمين";
+    var groups = ViewData["Groups"] as IReadOnlyList<CodeBus.Core.Services.UserGroupService.Group> ?? Array.Empty<CodeBus.Core.Services.UserGroupService.Group>();
+    var selectedId = ViewData["SelectedId"] as int? ?? 0;
+    var offices = ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Domain.Office> ?? Array.Empty<CodeBus.Core.Domain.Office>();
+    var groupOffices = ViewData["GroupOffices"] as IReadOnlyList<(int OfficeId, string OfficeName)> ?? Array.Empty<(int, string)>();
+    var members = ViewData["Members"] as IReadOnlyList<CodeBus.Core.Services.UserGroupService.Member> ?? Array.Empty<CodeBus.Core.Services.UserGroupService.Member>();
+    var users = ViewData["Users"] as IReadOnlyList<CodeBus.Web.Controllers.UserGroupsController.UserRow> ?? Array.Empty<CodeBus.Web.Controllers.UserGroupsController.UserRow>();
+    var current = groups.FirstOrDefault(g => g.Id == selectedId);
+}
+<div class="page-head">
+    <div>
+        <h1>👥 مجموعات المستخدمين</h1>
+        <div class="sub">المجموعة لها نطاق مكاتب: من يُضاف إليها يعمل على مكاتبها فقط. المالك والمدير والمحاسب يرون كل المكاتب دائمًا. لا حذف — تعطيل فقط.</div>
+    </div>
+</div>
+
+<div class="row" style="gap:12px;flex-wrap:wrap;align-items:flex-start">
+    <div class="card" style="flex:1;min-width:280px">
+        <h3 style="margin-top:0">المجموعات</h3>
+        <form method="post" asp-action="Create" class="row" style="gap:6px;margin-bottom:10px">
+            @Html.AntiForgeryToken()
+            <input name="name" placeholder="اسم مجموعة جديدة" style="max-width:200px" required />
+            <button type="submit" class="btn btn-ghost btn-sm">أضف مجموعة</button>
+        </form>
+        @if (groups.Count == 0)
+        {
+            <p class="muted">لا مجموعات بعد.</p>
+        }
+        else
+        {
+            <table class="table">
+                <thead><tr><th>المجموعة</th><th>المكاتب</th><th>الأعضاء</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var g in groups)
+                {
+                    <tr style="@(g.Id == selectedId ? "background:#f8fafc" : "")">
+                        <td><a href="/UserGroups?id=@g.Id">@g.Name</a></td>
+                        <td class="num">@Fmt.Int(g.OfficeCount)</td>
+                        <td class="num">@Fmt.Int(g.MemberCount)</td>
+                        <td><span class="badge @(g.IsActive ? "badge-ok" : "badge-muted")">@(g.IsActive ? "نشطة" : "معطّلة")</span></td>
+                        <td>
+                            <form method="post" asp-action="SetActive">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@g.Id" />
+                                <input type="hidden" name="active" value="@(g.IsActive ? "false" : "true")" />
+                                <button type="submit" class="btn btn-ghost btn-sm">@(g.IsActive ? "تعطيل" : "تنشيط")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    @if (current is not null)
+    {
+        <div class="card" style="flex:1;min-width:320px">
+            <h3 style="margin-top:0">@current.Name</h3>
+            <div class="sub small" style="margin-bottom:8px">مكاتب المجموعة — الأعضاء يعملون عليها فقط:</div>
+            <form method="post" asp-action="AddOffice" class="row" style="gap:6px;margin-bottom:10px">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@current.Id" />
+                <select name="officeId" style="max-width:220px">
+                    @foreach (var o in offices)
+                    {
+                        <option value="@o.Id">@o.Name</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-ghost btn-sm">أضف مكتبًا</button>
+            </form>
+            @if (groupOffices.Count == 0)
+            {
+                <p class="muted small">لا مكاتب — الأعضاء بلا نطاق مجموعة حتى تُضاف مكاتب.</p>
+            }
+            else
+            {
+                <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:12px">
+                    @foreach (var (officeId, officeName) in groupOffices)
+                    {
+                        <form method="post" asp-action="RemoveOffice" class="row" style="gap:4px;align-items:center">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@current.Id" />
+                            <input type="hidden" name="officeId" value="@officeId" />
+                            <span class="badge badge-info">@officeName</span>
+                            <button type="submit" class="btn btn-danger btn-sm">إزالة</button>
+                        </form>
+                    }
+                </div>
+            }
+
+            <div class="sub small" style="margin-bottom:8px">أعضاء المجموعة:</div>
+            <form method="post" asp-action="AddUser" class="row" style="gap:6px;margin-bottom:10px">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@current.Id" />
+                <select name="userId" style="max-width:220px">
+                    @foreach (var u in users)
+                    {
+                        <option value="@u.Id">@u.FullName</option>
+                    }
+                </select>
+                <button type="submit" class="btn btn-ghost btn-sm">أضف عضوًا</button>
+            </form>
+            @if (members.Count == 0)
+            {
+                <p class="muted small">لا أعضاء بعد.</p>
+            }
+            else
+            {
+                <table class="table">
+                    <thead><tr><th>الاسم</th><th>اسم الدخول</th><th>الدور</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var m in members)
+                    {
+                        <tr>
+                            <td class="small">@m.FullName</td>
+                            <td class="mono small">@m.UserName</td>
+                            <td class="small">@m.Role.Ar()</td>
+                            <td>
+                                <form method="post" asp-action="RemoveUser">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@current.Id" />
+                                    <input type="hidden" name="userId" value="@m.UserId" />
+                                    <button type="submit" class="btn btn-ghost btn-sm">إزالة</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+</div>

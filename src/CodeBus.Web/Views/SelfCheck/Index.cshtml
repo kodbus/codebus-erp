@@ -1,0 +1,51 @@
+@model IReadOnlyList<CodeBus.Core.Services.SelfCheckService.Item>
+@{
+    ViewData["Title"] = "الفحص الذاتي";
+    var fails = Model.Count(i => !i.Ok);
+}
+<div class="page-head">
+    <div>
+        <h1 class="page-title">🔎 الفحص الذاتي</h1>
+        <div class="sub">يمرّ على شاشات النظام بجلسة المستخدم نفسه ويكتب لكل شاشة: تعمل أو خطأ مع رمز الحالة. قراءة فقط — لا يغيّر أي بيانات.</div>
+    </div>
+    <div class="row" style="gap:8px">
+        <form method="post" asp-action="Run" style="margin:0">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-primary">▶ ابدأ الفحص الآن</button>
+        </form>
+        <a class="btn btn-ghost" asp-controller="Home" asp-action="Index">رجوع</a>
+    </div>
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="card"><b>لم يُجرَ فحص بعد</b>
+        <div class="sub">اضغط «ابدأ الفحص الآن» — يستغرق ثوانٍ، والنتيجة تُحفظ وتظهر في بطاقة «حال النظام».</div></div>
+}
+else
+{
+    <div class="card" style="margin-bottom:12px">
+        <div class="tripnums">
+            <div><div class="k">الشاشات المفحوصة</div><div class="v num">@CodeBus.Core.Services.Fmt.Int(Model.Count)</div></div>
+            <div><div class="k">تعمل</div><div class="v num" style="color:#16a34a">@CodeBus.Core.Services.Fmt.Int(Model.Count - fails)</div></div>
+            <div><div class="k">خطأ</div><div class="v num" style="color:@(fails > 0 ? "#dc2626" : "#16a34a")">@CodeBus.Core.Services.Fmt.Int(fails)</div></div>
+        </div>
+    </div>
+    <div class="card">
+        <table class="table">
+            <thead><tr><th>الشاشة</th><th>المسار</th><th>النتيجة</th><th>رمز الحالة</th><th>الرسالة</th></tr></thead>
+            <tbody>
+            @foreach (var i in Model)
+            {
+                <tr>
+                    <td>@i.Name</td>
+                    <td class="mono small" dir="ltr" style="text-align:left">@i.Path</td>
+                    <td><span class="badge @(i.Ok ? "badge-green" : "badge-warn")">@(i.Ok ? "تعمل" : "خطأ")</span></td>
+                    <td class="num">@(i.Status == 0 ? "—" : i.Status.ToString())</td>
+                    <td class="small muted">@(i.Error ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

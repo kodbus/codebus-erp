@@ -1,0 +1,78 @@
+@model IReadOnlyList<CodeBus.Core.Services.DailyControlService.Row>
+@{
+    ViewData["Title"] = "مجموع التحكم اليومي";
+    var offices = ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Domain.Office> ?? Array.Empty<CodeBus.Core.Domain.Office>();
+    var officeId = ViewData["OfficeId"] as int?;
+    var canChoose = ViewData["CanChooseOffice"] is true;
+    var date = ViewData["Date"] as string ?? "";
+    var allMatch = Model.Count > 0 && Model.All(r => r.AllMatch);
+}
+<div class="page-head">
+    <div>
+        <h1>⚖️ مجموع التحكم اليومي</h1>
+        <div class="sub">يُحسب من حركات اليوم نفسها — لا يكتبه أحد بيده — ويُقارن بالخزنة والوردية والقيود.</div>
+    </div>
+    <a class="btn btn-ghost" href="/ReportsCenter">مركز التقارير</a>
+</div>
+
+<div class="card">
+    <form method="get" asp-controller="Reports" asp-action="DailyControl" class="filters" style="margin:0">
+        <div class="field"><label for="date">اليوم</label><input id="date" name="date" type="date" lang="en-GB" value="@date" /></div>
+        @if (canChoose)
+        {
+            <div class="field"><label for="officeId">المكتب</label>
+                <select id="officeId" name="officeId">
+                    <option value="">كل المكاتب</option>
+                    @foreach (var o in offices)
+                    {
+                        <option value="@o.Id" selected="@(officeId == o.Id)">@o.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        <button type="submit" class="btn or">اعرض</button>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head">
+        <h3 class="card-title">النتيجة</h3>
+        <span class="badge" style="background:@(allMatch ? "#ecfdf5" : "#fee4e2");color:@(allMatch ? "#065f46" : "#b42318")">
+            @(Model.Count == 0 ? "لا حركات" : allMatch ? "مطابق" : "فرق")
+        </span>
+    </div>
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا حركات في هذا اليوم.</p>
+    }
+    else
+    {
+        <div class="table-wrap hs">
+            <table class="table">
+                <thead><tr>
+                    <th>المكتب</th><th>إيراد التذاكر</th><th>داخل الخزنة</th><th>خارج الخزنة</th><th>صافي الخزنة</th>
+                    <th>الوردية</th><th>فرق الوردية</th><th>مدين القيود</th><th>دائن القيود</th><th>فرق القيد</th><th>الحالة</th>
+                </tr></thead>
+                <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td class="small">@r.OfficeName</td>
+                        <td class="num">@Fmt.Money(r.TicketsRevenue) <span class="sub small">(@r.TicketsCount)</span></td>
+                        <td class="num">@Fmt.Money(r.CashIn)</td>
+                        <td class="num">@Fmt.Money(r.CashOut)</td>
+                        <td class="num"><b>@Fmt.Money(r.TreasuryNet)</b></td>
+                        <td class="num">@(r.ShiftCount == 0 ? "—" : Fmt.Money(r.ShiftHandedOver))</td>
+                        <td class="num" style="color:@(r.ShiftMatches ? "#065f46" : "#b42318")">@(r.ShiftCount == 0 ? "—" : Fmt.Money(r.DiffShift))</td>
+                        <td class="num">@Fmt.Money(r.JournalDebit)</td>
+                        <td class="num">@Fmt.Money(r.JournalCredit)</td>
+                        <td class="num" style="color:@(r.JournalMatches ? "#065f46" : "#b42318")">@Fmt.Money(r.DiffJournal)</td>
+                        <td><span class="badge" style="background:@(r.AllMatch ? "#ecfdf5" : "#fee4e2");color:@(r.AllMatch ? "#065f46" : "#b42318")">@(r.AllMatch ? "مطابق" : "فرق")</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="sub small" style="margin-top:8px">صافي الخزنة = داخل − خارج. فرق الوردية = صافي الخزنة − المبلغ المعلن في الورديات المقفلة. فرق القيد = صافي الخزنة − (مدين − دائن). «مطابق» يعني فرقًا أقل من قرش واحد.</p>
+    }
+</div>

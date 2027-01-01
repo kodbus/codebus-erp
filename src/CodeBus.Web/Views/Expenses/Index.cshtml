@@ -1,0 +1,228 @@
+@model ExpensesViewModel
+@{
+    ViewData["Title"] = "المصروفات";
+}
+@if (Model.CanChooseOffice)
+{
+    <form method="get" asp-controller="Expenses" asp-action="Index" class="filters" style="margin-bottom:16px">
+        <div class="field">
+            <label for="officeFilter">المكتب</label>
+            <select id="officeFilter" name="officeId">
+                <option value="">كل المكاتب (الإجمالي)</option>
+                @foreach (var o in Model.Offices)
+                {
+                    <option value="@o.Id" selected="@(Model.OfficeId == o.Id)">@o.Name</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="btn btn-navy">عرض</button>
+    </form>
+}
+
+<div class="row" style="gap:8px;margin-bottom:12px">
+    <a class="btn btn-sm @(string.IsNullOrEmpty(Model.Category) ? "btn-primary" : "btn-ghost")" asp-controller="Expenses" asp-action="Index" asp-route-officeId="@Model.OfficeId">كل البنود</a>
+    @foreach (var c in Model.Categories)
+    {
+        <a class="btn btn-sm @(Model.Category == c ? "btn-primary" : "btn-ghost")" asp-controller="Expenses" asp-action="Index" asp-route-officeId="@Model.OfficeId" asp-route-category="@c">@c</a>
+    }
+</div>
+
+<div class="grid grid-3">
+    <div class="card stat money">
+        <div class="label">إجمالي المصروفات</div>
+        <div class="value num">@Fmt.Money(Model.Expenses.Where(e => e.ReversedAtUtc is null).Sum(e => e.Amount))</div>
+        <div class="hint">كلها خرجت من الخزينة@(Model.Expenses.Any(e => e.ReversedAtUtc is not null) ? " — الملغاة مستثناة" : "")</div>
+    </div>
+    <div class="card stat">
+        <div class="label">عدد المصروفات</div>
+        <div class="value num">@Fmt.Int(Model.Expenses.Count(e => e.ReversedAtUtc is null))</div>
+        <div class="hint">مسجَّلة بالبند والبيان</div>
+    </div>
+    <div class="card stat">
+        <div class="label">أكبر بند</div>
+        <div class="value num">@(Model.ByCategory.Count > 0 ? Model.ByCategory[0].Category : "—")</div>
+        <div class="hint">@(Model.ByCategory.Count > 0 ? Fmt.Money(Model.ByCategory[0].Total) : "لا مصروفات بعد")</div>
+    </div>
+</div>
+
+@if (Model.CanAdd)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">تسجيل مصروف</h3>
+                <div class="card-sub">يُخصم من خزينة المكتب فورًا كحركة «خارج» بنفس الرقم المرجعي.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="Expenses" asp-action="Add">
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                @if (Model.CanChooseOffice)
+                {
+                    <div class="field">
+                        <label for="officeId">المكتب</label>
+                        <select id="officeId" name="officeId" required>
+                            <option value="">— اختر المكتب —</option>
+                            @foreach (var o in Model.Offices)
+                            {
+                                <option value="@o.Id" selected="@(Model.OfficeId == o.Id)">@o.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+                <div class="field">
+                    <label for="category">البند</label>
+                    <select id="category" name="category">
+                        @foreach (var c in Model.Categories)
+                        {
+                            <option value="@c">@c</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label for="expBox">الخزنة (اختياري)</label>
+                    <select id="expBox" name="cashBoxId"><option value="">— خزنة المكتب —</option></select>
+                </div>
+                <div class="field"><label for="amount">المبلغ (ج.م)</label><input id="amount" name="amount" type="number" step="0.5" min="0.5" required /></div>
+                <div class="field">
+                    <label for="busId">الحافلة (اختياري)</label>
+                    <select id="busId" name="busId">
+                        <option value="">— بلا حافلة —</option>
+                        @foreach (var b in Model.Buses)
+                        {
+                            <option value="@b.Id">@b.Number — @b.BusType</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="tripId">الرحلة (اختياري)</label>
+                    <select id="tripId" name="tripId" title="مصروف يخصّ رحلة بعينها — يدخل مكسبها وحساب حافلتها">
+                        <option value="">— بلا رحلة —</option>
+                        @foreach (var t in Model.Trips)
+                        {
+                            <option value="@t.Id">@t.Code · @Fmt.DateTime12(t.DepartureAtUtc) · @t.LineName</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="driverId">السائق (اختياري)</label>
+                    <select id="driverId" name="driverId">
+                        <option value="">— بلا سائق —</option>
+                        @foreach (var d in Model.Drivers)
+                        {
+                            <option value="@d.Id">@d.FullName</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="workshop">الورشة (اختياري)</label>
+                    <input id="workshop" name="workshop" list="workshopList" placeholder="مثال: ورشة النور" />
+                    <datalist id="workshopList">
+                        @foreach (var w in Model.Workshops) { <option value="@w"></option> }
+                    </datalist>
+                </div>
+                <div class="field"><label for="note">البيان</label><input id="note" name="note" placeholder="مثال: سولار 40 لتر" required /></div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">تسجيل المصروف</button></div>
+        </form>
+        @{
+            var expBoxes = (ViewData["CashBoxList"] as IReadOnlyList<CodeBus.Core.Services.CashBoxService.CashBoxLine>) ?? new List<CodeBus.Core.Services.CashBoxService.CashBoxLine>();
+            var expBoxJson = System.Text.Json.JsonSerializer.Serialize(expBoxes.Select(b => new { id = b.Box.Id, office = b.Box.OfficeId, name = b.Box.Name }));
+        }
+        <script>
+            var EXP_BOXES = @Html.Raw(expBoxJson);
+            function expFillBoxes() {
+                var sel = document.getElementById('expBox');
+                var off = document.getElementById('officeId');
+                if (!sel) return;
+                var officeId = off ? parseInt(off.value || '0', 10) : @(Model.OfficeId ?? 0);
+                var keep = sel.value;
+                sel.innerHTML = '<option value="">— خزنة المكتب —</option>';
+                EXP_BOXES.filter(function (b) { return !officeId || b.office === officeId; }).forEach(function (b) {
+                    var o = document.createElement('option');
+                    o.value = b.id; o.textContent = b.name;
+                    sel.appendChild(o);
+                });
+                if (keep && sel.querySelector('option[value="' + keep + '"]')) sel.value = keep;
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                expFillBoxes();
+                var off = document.getElementById('officeId');
+                if (off) off.addEventListener('change', function () { var s = document.getElementById('expBox'); if (s) s.value = ''; expFillBoxes(); });
+            });
+        </script>
+    </div>
+}
+
+@if (Model.ByCategory.Count > 0)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">إجمالي كل بند</h3><div class="card-sub">وقود وصيانة وقطع غيار وأجور وعام.</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>البند</th><th>الإجمالي</th><th>العدد</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.ByCategory)
+                {
+                    <tr>
+                        <td><strong>@row.Category</strong></td>
+                        <td class="num money-out">@Fmt.Money(row.Total)</td>
+                        <td class="num">@Fmt.Int(row.Count)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">آخر المصروفات</h3><div class="card-sub">كل مصروف مربوط بحركة خزينة خارج بنفس المرجع.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الوقت</th><th>البند</th><th>المبلغ</th><th>البيان</th><th>المرجع</th><th>الحالة</th><th>إلغاء بقيد عكسي</th></tr></thead>
+            <tbody>
+            @if (Model.Expenses.Count == 0)
+            {
+                <tr><td colspan="7" class="muted">لا مصروفات مسجَّلة بعد.</td></tr>
+            }
+            @foreach (var e in Model.Expenses)
+            {
+                <tr>
+                    <td class="small">@Fmt.DateTime12(e.OccurredAtUtc)</td>
+                    <td class="small">@e.Category</td>
+                    <td class="num money-out">@Fmt.Money(e.Amount)</td>
+                    <td class="small">@(string.IsNullOrWhiteSpace(e.Note) ? "—" : e.Note)</td>
+                    <td class="mono small">@e.ReferenceNumber</td>
+                    <td>
+                        @if (e.ReversedAtUtc is not null)
+                        {
+                            <span class="badge badge-danger">ملغى</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-ok">سارٍ</span>
+                        }
+                    </td>
+                    <td>
+                        @if (Model.CanAdd && e.ReversedAtUtc is null)
+                        {
+                            <form method="post" asp-controller="Expenses" asp-action="Reverse" class="row" style="gap:6px;align-items:center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@e.Id" />
+                                <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                                <input type="hidden" name="category" value="@Model.Category" />
+                                <input name="reason" placeholder="سبب الإلغاء" required minlength="3" style="max-width:150px" />
+                                <button type="submit" class="btn btn-sm btn-danger">إلغاء</button>
+                            </form>
+                        }
+                        else if (e.ReversedAtUtc is not null && !string.IsNullOrWhiteSpace(e.ReversalReason))
+                        {
+                            <span class="muted small">@e.ReversalReason</span>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

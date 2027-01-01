@@ -1,0 +1,35 @@
+@{
+    // شريط تبويبات الصيانة الموحّد (أمر المالك ٢٨ ديسمبر: «لا أريد صفحات متداخلة»).
+    // كل صفحة تبويب مستقل على مسارها، بترتيب العمل، والحالي مضاء، ويُسحب أفقيًّا على الشاشة الصغيرة.
+    var path = Context.Request.Path.Value?.ToLowerInvariant() ?? "";
+    var pageParam = Context.Request.Query["page"].ToString();
+    (string Label, string Url, bool On)[] tabs =
+    {
+        ("اليوم", "/Fleet/Maintenance", path == "/fleet/maintenance" && pageParam is "" or "1"),
+        ("تذاكر", "/Fleet/Maintenance?page=2", path == "/fleet/maintenance" && pageParam == "2"),
+        ("البلاغات", "/Fleet/Report", path == "/fleet/report"),
+        ("الضمان", "/Fleet/Warranty", path == "/fleet/warranty"),
+        ("المواعيد", "/Fleet/Maintenance?page=3", path == "/fleet/maintenance" && pageParam == "3"),
+        ("الوقائية", "/Fleet/Preventive", path == "/fleet/preventive"),
+        ("الإطارات", "/Fleet/Tires", path == "/fleet/tires"),
+        ("الفحص", "/Fleet/Maintenance?page=4", path == "/fleet/maintenance" && pageParam == "4"),
+        ("الفنيون", "/Fleet/Maintenance?page=5", path == "/fleet/maintenance" && pageParam == "5"),
+        ("اقتصاديات", "/Fleet/Economics", path == "/fleet/economics"),
+        ("الشراء", "/Parts/PurchaseRequest", path.StartsWith("/parts/purchaserequest")),
+        ("التقرير", "/Fleet/MaintenanceReport", path == "/fleet/maintenancereport"),
+        ("التتبع", "/Fleet/Tracking", path == "/fleet/tracking"),
+        ("الإعدادات", "/Fleet/Maintenance?page=6", path == "/fleet/maintenance" && pageParam == "6")
+    };
+}
+<div class="card" style="padding:8px 10px;margin-bottom:12px">
+    @* أمر المالك ١ يناير: الشريط في سطر واحد يُسحب أفقيًّا بدل أن ينكسر سطرين فيختل الترتيب. *@
+    @* أمر المالك ١ يناير: كل التبويبات ظاهرة بلا قصّ على 1280 و1366 — تسميات قصيرة وخط أصغر وحشو أضيق. *@
+    <div style="display:flex;flex-wrap:nowrap;gap:4px;align-items:center;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px">
+        @foreach (var t in tabs)
+        {
+            <a href="@t.Url" class="btn @(t.On ? "or" : "gray")"
+               title="@t.Label"
+               style="text-decoration:none;padding:5px 8px;font-size:12px;line-height:1.25;white-space:nowrap;@(t.On ? "box-shadow:0 2px 8px rgba(0,0,0,.18);font-weight:700;" : "")">@t.Label</a>
+        }
+    </div>
+</div>

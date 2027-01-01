@@ -1,0 +1,105 @@
+@model CodeBus.Core.Services.ShipmentService.TrackView
+@{
+    Layout = null;
+    var company = (string?)ViewData["Company"] ?? "كود باص";
+    var steps = new List<(string Title, bool Done, string When)>
+    {
+        ("مسجّلة في المكتب", true, Fmt.DateTime12(Model.AtUtc)),
+        ("محمّلة على الحافلة", Model.LoadedAtUtc is not null, Model.LoadedAtUtc is null ? "—" : Fmt.DateTime12(Model.LoadedAtUtc.Value)),
+        ("وصلت إلى موقف الوصول", Model.ArrivedAtUtc is not null, Model.ArrivedAtUtc is null ? "—" : Fmt.DateTime12(Model.ArrivedAtUtc.Value)),
+        ("مسلَّمة للمستلم", Model.DeliveredAtUtc is not null, Model.DeliveredAtUtc is null ? "—" : Fmt.DateTime12(Model.DeliveredAtUtc.Value))
+    };
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>تتبع شحنة — @company</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: #eef2f7; color: #16233a; margin: 0; padding: 16px; }
+        .card { width: 100%; max-width: 520px; box-sizing: border-box; margin: 0 auto; background: #fff; border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(11,31,58,.08); }
+        h1 { font-size: 19px; margin: 0 0 4px; }
+        .sub { color: #64748b; font-size: 13px; }
+        .code { font-family: monospace; font-size: 16px; font-weight: 800; direction: ltr; display: inline-block; }
+        .step { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #eef2f7; }
+        .dot { width: 14px; height: 14px; border-radius: 50%; background: #cbd5e1; margin-top: 4px; flex: 0 0 auto; }
+        .done .dot { background: #16a34a; }
+        .step b { font-size: 14px; }
+        .step .w { font-size: 12px; color: #64748b; }
+        .badge { display: inline-block; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+        .ok { background: #dcfce7; color: #166534; }
+        .wait { background: #fef3c7; color: #92400e; }
+        .foot { text-align: center; color: #94a3b8; font-size: 11px; margin-top: 12px; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>تتبع شحنة</h1>
+    <div class="sub">رقم البوليصة <span class="code">@Model.Code</span></div>
+    @if (!string.IsNullOrWhiteSpace(Model.ReceiverName))
+    {
+        <div class="sub" style="margin-top:4px">باسم: <b style="color:#16233a">@Model.ReceiverName</b>@(string.IsNullOrWhiteSpace(Model.SenderName) ? "" : " · من: " + Model.SenderName)</div>
+    }
+    <div style="margin:10px 0">
+        <span class="badge @(Model.StatusCode == "delivered" ? "ok" : "wait")">@Model.StatusName</span>
+    </div>
+    <table style="width:100%;font-size:14px;border-collapse:collapse;margin:6px 0 12px">
+        <tr><th style="text-align:right;color:#64748b;font-weight:600;padding:4px 0">من</th><td>@(string.IsNullOrWhiteSpace(Model.FromStation) ? "—" : Model.FromStation)</td></tr>
+        <tr><th style="text-align:right;color:#64748b;font-weight:600;padding:4px 0">إلى</th><td>@(string.IsNullOrWhiteSpace(Model.ToStation) ? "—" : Model.ToStation)</td></tr>
+        <tr><th style="text-align:right;color:#64748b;font-weight:600;padding:4px 0">عدد الطرود</th><td>@Fmt.Int(Model.Pieces)</td></tr>
+        <tr><th style="text-align:right;color:#64748b;font-weight:600;padding:4px 0">المكتب</th><td>@Model.OfficeName</td></tr>
+    </table>
+    @foreach (var st in steps)
+    {
+        <div class="step @(st.Done ? "done" : "")">
+            <div class="dot"></div>
+            <div>
+                <b>@st.Title</b>
+                <div class="w">@st.When</div>
+            </div>
+        </div>
+    }
+    @if (Model.History is { Count: > 0 } hist)
+    {
+        <div style="margin-top:14px;border-top:1px solid #e2e8f0;padding-top:10px">
+            <div style="font-weight:700;color:#334155;font-size:13px;margin-bottom:6px">تاريخ الحالات</div>
+            @foreach (var h in hist)
+            {
+                <div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0;color:#475569">
+                    <span>@h.Status</span><span dir="ltr">@Fmt.DateTime12(h.AtUtc)</span>
+                </div>
+            }
+        </div>
+    }
+    @{
+        var reply = ViewData["Reply"] as string;
+        var replyOk = reply is not null && reply.StartsWith("ok:");
+        var replyMsg = reply is null ? null : reply[3..];
+        var tk = ViewData["Token"] as string ?? Model.Code;
+    }
+    @if (!string.IsNullOrEmpty(replyMsg))
+    {
+        <div style="margin:10px 0;padding:8px 10px;border-radius:8px;font-size:13px;
+                    background:@(replyOk ? "#ecfdf5" : "#fef2f2");color:@(replyOk ? "#065f46" : "#991b1b")">@replyMsg</div>
+    }
+    @if (Model.StatusCode != "delivered")
+    {
+        <form method="post" action="/Track/@tk/respond" style="margin-top:12px;border-top:1px solid #e2e8f0;padding-top:12px">
+            @Html.AntiForgeryToken()
+            <div style="font-weight:700;color:#334155;font-size:13px;margin-bottom:8px">هل استلمت الشحنة؟</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button name="answer" value="received" style="flex:1 1 140px;min-width:0;padding:9px 8px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-size:13px;font-weight:700">استلمت الشحنة</button>
+                <button name="answer" value="waiting" style="flex:1 1 140px;min-width:0;padding:9px 8px;border-radius:8px;border:0;background:#f59e0b;color:#fff;font-size:13px;font-weight:700">في انتظار استلامها</button>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+                <input name="note" placeholder="سبب عدم الاستلام (إلزامي مع الزر الثالث)" maxlength="200"
+                       style="flex:1 1 160px;min-width:0;width:100%;box-sizing:border-box;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px" />
+                <button name="answer" value="notreceived" style="flex:0 0 auto;padding:9px 10px;border-radius:8px;border:0;background:#dc2626;color:#fff;font-size:13px;font-weight:700">لم يستلمها</button>
+            </div>
+        </form>
+    }
+    <div class="foot">@company · هذه الصفحة تعرض حالة الشحنة فقط، بلا أي بيانات شخصية</div>
+</div>
+</body>
+</html>

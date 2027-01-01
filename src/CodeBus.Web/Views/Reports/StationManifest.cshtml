@@ -1,0 +1,86 @@
+@using CodeBus.Core.Services
+@model CodeBus.Web.Controllers.ReportsController.StationManifestModel
+@{
+    ViewData["Title"] = "كشف ركاب المحطات";
+    var total = Model.Rows.Sum(r => r.Count);
+    var boarded = Model.Rows.SelectMany(r => r.Passengers).Count(p => p.Boarded);
+}
+<div class="page-head">
+    <div>
+        <h2>🧾 كشف ركاب المحطات — الرحلة @Model.TripCode</h2>
+        <div class="sub">
+            @Fmt.ToCairo(Model.DepartureAtUtc).ToString("dd/MM/yyyy — hh:mm tt") · الحافلة @Model.BusNumber · @Model.RouteName
+            · @Model.TicketCount تذكرة · صعد @boarded
+        </div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Trip" asp-route-id="@Model.TripId">↩️ تفاصيل الرحلة</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+@if (Model.Rows.Count == 0)
+{
+    <div class="card"><div class="sub">لا تذاكر على هذه الرحلة بعد — الكشف يظهر فارغًا حتى تُباع أول تذكرة.</div></div>
+}
+else
+{
+    <div class="card">
+        <div class="card-head"><div>
+            <h3 class="card-title">@total راكب على @Model.Rows.Count محطة</h3>
+            <div class="card-sub">الترتيب بترتيب المحطات القياسي للخط · من بلا محطة صعود مسجّلة يظهر في سطر مستقل ولا يُخفى.</div>
+        </div></div>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th style="width:44px">#</th>
+                    <th>المحطة</th>
+                    <th style="width:90px">عدد الصاعدين</th>
+                    <th>المقعد</th>
+                    <th>الراكب</th>
+                    <th>التذكرة</th>
+                    <th>محطة النزول</th>
+                    <th style="width:90px">السعر</th>
+                    <th style="width:90px">المدفوع</th>
+                    <th style="width:70px">صعد؟</th>
+                </tr>
+            </thead>
+            <tbody>
+            @{ var i = 0; }
+            @foreach (var row in Model.Rows)
+            {
+                i++;
+                var first = true;
+                foreach (var p in row.Passengers)
+                {
+                    <tr>
+                        @if (first)
+                        {
+                            <td rowspan="@row.Passengers.Count">@i</td>
+                            <td rowspan="@row.Passengers.Count" style="font-weight:700">@row.Station</td>
+                            <td rowspan="@row.Passengers.Count">@row.Count</td>
+                        }
+                        <td>@p.Seat</td>
+                        <td>@p.Name</td>
+                        <td dir="ltr" class="small">@p.TicketNumber</td>
+                        <td>@p.Alight</td>
+                        <td>@Fmt.Money(p.Price)</td>
+                        <td>@Fmt.Money(p.Paid)</td>
+                        <td>@(p.Boarded ? "✓" : "—")</td>
+                    </tr>
+                    first = false;
+                }
+            }
+            </tbody>
+            <tfoot>
+                <tr style="font-weight:700">
+                    <td colspan="2">الإجمالي</td>
+                    <td>@total</td>
+                    <td colspan="5"></td>
+                    <td>@Fmt.Money(Model.Rows.SelectMany(r => r.Passengers).Sum(p => p.Paid))</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+}

@@ -1,0 +1,89 @@
+@model IReadOnlyList<CodeBus.Core.Domain.DiscountApproval>
+@{
+    ViewData["Title"] = "موافقات الخصم";
+    var tab = ViewData["Tab"] as string ?? "pending";
+    var canDecide = ViewData["CanDecide"] is true;
+    var me = ViewData["Me"] is int m ? m : 0;
+}
+<div class="page-head">
+    <div>
+        <h1>✋ موافقات الخصم</h1>
+        <div class="sub">خصم فوق السقف يحتاج موافقة المدير على هذه العملية بالذات. الموافقة صالحة ٣٠ دقيقة وتُستهلك مرة واحدة. لا يعتمد أحد طلبه.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok)) { <div class="alert alert-ok">@ok</div> }
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err)) { <div class="alert alert-err">@err</div> }
+
+<div class="card">
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+        <a class="btn @(tab == "pending" ? "btn-primary" : "btn-ghost")" asp-action="Index" asp-route-tab="pending">معلّق</a>
+        <a class="btn @(tab == "approved" ? "btn-primary" : "btn-ghost")" asp-action="Index" asp-route-tab="approved">موافَق</a>
+        <a class="btn @(tab == "rejected" ? "btn-primary" : "btn-ghost")" asp-action="Index" asp-route-tab="rejected">مرفوض</a>
+        <a class="btn @(tab == "all" ? "btn-primary" : "btn-ghost")" asp-action="Index" asp-route-tab="all">الكل</a>
+    </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+    @if (Model.Count == 0)
+    {
+        <div class="sub">لا طلبات في هذا التبويب.</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>الرحلة</th><th>المقعد</th><th>الراكب</th><th>السعر</th><th>الخصم</th><th>السبب</th><th>الطالب</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td class="mono small">@r.TripCode</td>
+                    <td class="num">@r.SeatNumber</td>
+                    <td>@r.PassengerName</td>
+                    <td class="num">@Fmt.Money(r.PriceBefore) ← @Fmt.Money(r.PriceAfter)</td>
+                    <td class="num">@Fmt.Money(r.DiscountAmount) (@Fmt.Int((int)r.DiscountPercent)٪)</td>
+                    <td class="small">@r.Reason</td>
+                    <td class="small">@r.RequestedByName</td>
+                    <td>
+                        @CodeBus.Core.Domain.DiscountApproval.StatusName(r.Status)
+                        @if (!string.IsNullOrWhiteSpace(r.DecidedByName))
+                        {
+                            <div class="small muted">@r.DecidedByName @(string.IsNullOrWhiteSpace(r.DecisionNote) ? "" : "— " + r.DecisionNote)</div>
+                        }
+                    </td>
+                    <td>
+                        @if (canDecide && r.Status == "pending" && r.RequestedByUserId != me)
+                        {
+                            <form method="post" asp-action="Decide" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@r.Id" />
+                                <input type="hidden" name="decision" value="approve" />
+                                <button type="submit" class="btn btn-sm btn-primary">موافقة</button>
+                            </form>
+                            <form method="post" asp-action="Decide" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@r.Id" />
+                                <input type="hidden" name="decision" value="reject" />
+                                <input name="note" required placeholder="سبب الرفض" style="max-width:130px" />
+                                <button type="submit" class="btn btn-sm btn-ghost">رفض</button>
+                            </form>
+                        }
+                        @if (r.Status is "pending" or "approved" && r.RequestedByUserId == me)
+                        {
+                            <form method="post" asp-action="Withdraw" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@r.Id" />
+                                <button type="submit" class="btn btn-sm btn-ghost">سحب</button>
+                            </form>
+                        }
+                        @if (r.Status == "approved")
+                        {
+                            <span class="small muted">صالح ٣٠ دقيقة من الموافقة</span>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

@@ -1,0 +1,46 @@
+@model CodeBus.Core.Domain.Office
+@{
+    Layout = null;
+    var qr = (string?)ViewData["Qr"] ?? "";
+    var payUrl = (string?)ViewData["PayUrl"] ?? "";
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>رمز الدفع — @Model.Name</title>
+    <style>
+        @@page { size: 80mm 118mm; margin: 0; }
+        * { box-sizing: border-box; }
+        body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; margin: 0; background: #eef2f7; }
+        .sheet { width: 80mm; min-height: 118mm; margin: 0 auto; background: #fff; padding: 5mm 3mm 4mm 3mm; text-align: center; }
+        .logo { width: 34mm; height: auto; }
+        .office { font-size: 15pt; font-weight: 800; margin: 2mm 0 1mm; color: #0b1f3a; }
+        .hint { font-size: 10pt; color: #475569; margin-bottom: 3mm; }
+        .qr { width: 52mm; height: 52mm; display: block; margin: 0 auto; }
+        .url { font-size: 7.5pt; color: #64748b; direction: ltr; word-break: break-all; margin-top: 2mm; }
+        .printbar { position: fixed; top: 10px; left: 10px; }
+        .printbar button { font-family: inherit; font-size: 14px; font-weight: 800; padding: 9px 16px; border-radius: 10px;
+                           border: 0; background: #0b1f3a; color: #fff; cursor: pointer; }
+        @@media print {
+            body { background: #fff; }
+            .printbar, .no-print { display: none !important; }
+            .sheet { margin: 0; box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+<div class="printbar no-print"><button type="button" onclick="window.print()">🖨️ طباعة</button></div>
+<div class="sheet">
+    <img class="logo" src="@(ViewData["Logo"] ?? "")" alt="كود باص" />
+    <div class="office">@Model.Name</div>
+    <div class="hint">امسح الرمز للدفع الإلكتروني</div>
+    @if (!string.IsNullOrEmpty(qr))
+    {
+        <img class="qr" src="data:image/png;base64,@qr" alt="رمز الدفع" />
+    }
+    <div class="url">@payUrl</div>
+</div>
+</body>
+</html>

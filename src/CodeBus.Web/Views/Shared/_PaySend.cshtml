@@ -1,0 +1,71 @@
+@model CodeBus.Web.Models.PaySendModel
+@{
+    var uid = "ps" + Guid.NewGuid().ToString("N")[..6];
+}
+@* أمر المالك ١ يناير ٢٠٢٧: اسم العميل + رقم محفظته/إنستاباي + واتساب + بيان. إضافة فقط، لا تمسّ خانات الدفع القائمة. *@
+<div class="no-print" id="@uid" data-url="@Model.PayUrl" data-kind="@Model.Kind"
+     style="margin-top:10px;border-top:1px dashed #cbd5e1;padding-top:10px">
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <div style="flex:1 1 200px">
+            <label class="small muted" for="@(uid)name">اسم العميل</label>
+            <input id="@(uid)name" class="ps-name" value="@Model.Name" placeholder="اسم العميل" style="width:100%" />
+        </div>
+        <div style="flex:1 1 200px">
+            <label class="small muted" for="@(uid)phone">رقم محفظته أو رقم إنستاباي</label>
+            <input id="@(uid)phone" class="ps-phone" value="@Model.Phone" dir="ltr" placeholder="01xxxxxxxxx" style="width:100%;text-align:left" />
+        </div>
+        <button type="button" class="btn btn-sm wa ps-send" style="white-space:nowrap">📲 إرسال الرابط على واتساب</button>
+        @* أمر المالك ١ يناير: QR محفظة المكتب بجانب الأزرار — يصوره العميل من الشاشة أو الورقة. *@
+        @if (Model.OfficeId is int qrOffice && qrOffice > 0)
+        {
+            <button type="button" class="btn btn-sm" style="white-space:nowrap" onclick="document.getElementById('@(uid)qr').style.display='flex'">📷 QR المحفظة</button>
+            <div id="@(uid)qr" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:80;align-items:center;justify-content:center"
+                 onclick="if(event.target===this)this.style.display='none'">
+                <div style="background:#fff;border-radius:14px;padding:16px;text-align:center;max-width:340px">
+                    <div style="font-weight:800;margin-bottom:8px">رمز محفظة المكتب</div>
+                    <img src="/Pay/OfficeQr/@qrOffice" alt="QR محفظة المكتب" style="width:280px;height:280px;object-fit:contain;background:#fff" />
+                    <div style="font-size:12px;color:#64748b;margin-top:6px">امسح الرمز بتطبيق المحفظة أو الكاميرا</div>
+                    <button type="button" class="btn btn-sm gray" style="margin-top:10px" onclick="document.getElementById('@(uid)qr').style.display='none'">إغلاق</button>
+                </div>
+            </div>
+        }
+    </div>
+    <div class="ps-bill" style="display:none;margin-top:10px;background:#fff;border:1px dashed #bfe3c9;border-radius:12px;padding:10px 12px">
+        <b>بيان</b>
+        <ul style="margin:6px 0 0;padding-inline-start:18px;line-height:1.9">
+            @foreach (var line in Model.Lines)
+            {
+                <li>@line</li>
+            }
+        </ul>
+        <div class="small muted" style="margin-top:6px">أُرسل إلى: <b class="ps-to" dir="ltr"></b></div>
+    </div>
+</div>
+<script>
+(function () {
+    var root = document.getElementById('@uid');
+    if (!root) return;
+    var btn = root.querySelector('.ps-send');
+    var nameEl = root.querySelector('.ps-name');
+    var phoneEl = root.querySelector('.ps-phone');
+    var bill = root.querySelector('.ps-bill');
+    btn.addEventListener('click', function () {
+        var name = (nameEl.value || '').trim();
+        var phone = (phoneEl.value || '').trim();
+        var digits = window.waNum ? window.waNum(phone) : phone.replace(/[^0-9]/g, '');
+        if (!digits) {
+            alert('اكتب رقم محفظة أو رقم إنستاباي صحيحًا أولًا.');
+            phoneEl.focus();
+            return;
+        }
+        // قاعدة «أستاذ» قبل الاسم في كل رسالة واتساب (أمر المالك ٤:٢٠ ص) — بلا تكرار.
+        var call = name.length === 0 ? 'أستاذ' : (name.indexOf('أستاذ') === 0 ? name : 'أستاذ ' + name);
+        var url = root.getAttribute('data-url') || '';
+        var kind = root.getAttribute('data-kind') || '';
+        var text = call + ' — كود باص: رابط دفع ' + kind + ' ' + url;
+        window.open('https://wa.me/' + digits + '?text=' + encodeURIComponent(text), '_blank');
+        root.querySelector('.ps-to').textContent = phone;
+        bill.style.display = 'block';
+    });
+})();
+</script>

@@ -1,0 +1,92 @@
+@model IReadOnlyList<CodeBus.Core.Services.LineTemplateView>
+@{
+    ViewData["Title"] = "قوالب الخط";
+    var canManage = ViewData["CanManage"] as bool? ?? false;
+    var active = Model.Count(t => t.IsActive);
+}
+<div class="ptop">
+    <div>
+        <h1>قوالب الخط</h1>
+        <div class="sub">قالب محفوظ يملأ اسم الخط والمدينتين ووقت الانطلاق في شاشة إنشاء الرحلة بضغطة واحدة. لا حذف: إيقاف وإرجاع.</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Trips" asp-action="Create">＋ رحلة جديدة</a>
+        <a class="btn btn-ghost" asp-controller="Routes" asp-action="Index">الخطوط والمحطات</a>
+    </div>
+</div>
+
+@if (canManage)
+{
+    <form method="post" asp-controller="LineTemplates" asp-action="Save" class="card">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="0" />
+        <div class="card-head"><div><h3 class="card-title">قالب جديد</h3></div></div>
+        <div class="form-grid">
+            <div class="field">
+                <label for="tplName">اسم القالب</label>
+                <input id="tplName" name="name" placeholder="القاهرة إلى الإسكندرية ٨ ص" required />
+            </div>
+            <div class="field">
+                <label for="tplOrigin">مدينة الانطلاق</label>
+                <input id="tplOrigin" name="originCity" placeholder="القاهرة" required />
+            </div>
+            <div class="field">
+                <label for="tplDest">مدينة الوصول</label>
+                <input id="tplDest" name="destinationCity" placeholder="الإسكندرية" required />
+            </div>
+            <div class="field">
+                <label for="tplTime">وقت الانطلاق</label>
+                <input id="tplTime" name="departureTime" type="time" value="08:00" required />
+            </div>
+            <div class="field">
+                <label for="tplPrice">سعر تذكرة مقترح (ج.م)</label>
+                <input id="tplPrice" name="ticketPrice" type="number" step="0.5" min="0" value="0" />
+            </div>
+        </div>
+        <div class="row" style="margin-top:10px">
+            <button type="submit" class="btn btn-primary">حفظ القالب</button>
+            <span class="sub">سعر صفر = بلا اقتراح سعر.</span>
+        </div>
+    </form>
+}
+else
+{
+    <div class="alert alert-warn">إدارة القوالب من صلاحية المالك أو المدير — يمكنك استخدامها في شاشة إنشاء الرحلة.</div>
+}
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <div class="sub">لا توجد قوالب بعد@(canManage ? " — أضف أول قالب من النموذج أعلاه." : ".")</div>
+    }
+    else
+    {
+        <div class="card-head"><div><h3 class="card-title">القوالب (@active سارٍ من @Model.Count)</h3></div></div>
+        <table class="tbl">
+            <thead><tr><th>القالب</th><th>المسار</th><th>الانطلاق</th><th>سعر مقترح</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var t in Model)
+            {
+                <tr style="@(t.IsActive ? "" : "opacity:.55")">
+                    <td style="font-weight:700">@t.Name</td>
+                    <td>@t.OriginCity إلى @t.DestinationCity</td>
+                    <td>@t.DepartureTime</td>
+                    <td>@(t.TicketPrice > 0 ? t.TicketPrice.ToString("0.##") : "—")</td>
+                    <td style="color:@(t.IsActive ? "#15803d" : "#6b7280");font-weight:700">@(t.IsActive ? "سارٍ" : "موقوف")</td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <form method="post" asp-controller="LineTemplates" asp-action="Toggle" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@t.Id" />
+                                <input type="hidden" name="active" value="@(t.IsActive ? "false" : "true")" />
+                                <button type="submit" class="btn btn-ghost" style="padding:2px 8px">@(t.IsActive ? "إيقاف" : "إرجاع")</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

@@ -1,0 +1,74 @@
+@model IReadOnlyList<CodeBus.Core.Domain.Trip>
+@{
+    var ticket = ViewData["Ticket"] as CodeBus.Core.Domain.Ticket;
+    var backTrip = ViewData["ReturnTripId"] as int? ?? 0;
+    ViewData["Title"] = "تغيير موعد التذكرة";
+}
+<div class="ptop">
+    <div>
+        <h1>🔁 تغيير موعد التذكرة</h1>
+        <div class="sub">
+            @if (ticket is not null)
+            {
+                <span>تذكرة @ticket.TicketNumber · @ticket.PassengerName · كرسي @ticket.SeatNumber · مدفوع @Fmt.Money(ticket.PaidAmount)</span>
+            }
+            — النقل على نفس الخط فقط، ويُحرَّر المقعد القديم في نفس اللحظة.
+        </div>
+    </div>
+    <a class="btn btn-ghost" href="/Trips/Details/@backTrip">رجوع للرحلة</a>
+</div>
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا رحلة قادمة أخرى على نفس الخط الآن. أضف رحلة على نفس الخط أولًا.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>الخط</th><th>التحرك</th><th>سعر التذكرة</th><th>الفرق المستحق</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var t in Model)
+                {
+                    var diff = ticket is null ? 0m : decimal.Round(t.TicketPrice - ticket.PaidAmount, 2);
+                    @* البند (نقل التذكرة): الفرق صريح — الموجب يُحصَّل، والأرخص ممنوع الآن. *@
+                    var cheaper = diff < -0.004m;
+                    <tr>
+                        <td class="small">@t.LineName</td>
+                        <td class="small">@Fmt.DateTime12(t.DepartureAtUtc)</td>
+                        <td class="num">@Fmt.Money(t.TicketPrice)</td>
+                        <td class="num" style="font-weight:700;color:@(cheaper ? "#b42318" : (diff > 0 ? "#92400e" : "#15803d"))">
+                            @if (cheaper) { <text>أرخص بـ @Fmt.Money(Math.Abs(diff)) — ممنوع</text> }
+                            else if (diff > 0) { <text>يُحصَّل @Fmt.Money(diff)</text> }
+                            else { <text>لا فرق</text> }
+                        </td>
+                        <td>
+                            @if (cheaper)
+                            {
+                                <button class="btn btn-sm" type="button" disabled title="النقل إلى رحلة أرخص غير مسموح حاليًا">نقل إلى هذه الرحلة</button>
+                            }
+                            else
+                            {
+                            var isGuarantee = ViewData["Guarantee"] as bool? ?? false;
+                            <form method="post" asp-controller="Trips" asp-action="@(isGuarantee ? "Guarantee" : "MoveTicket")" style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="ticketId" value="@(ticket?.Id ?? 0)" />
+                                <input type="hidden" name="newTripId" value="@t.Id" />
+                                <input type="hidden" name="tripId" value="@backTrip" />
+                                @if (isGuarantee)
+                                {
+                                    <input name="reason" required minlength="3" placeholder="سبب عدم اللحاق (إلزامي)" style="min-width:220px" />
+                                }
+                                <button class="btn btn-primary btn-sm" type="submit"
+                                        onclick="return confirm('نقل التذكرة إلى @Fmt.DateTime12(t.DepartureAtUtc)؟ @(diff > 0 ? $"وسيُحصَّل فرق {Fmt.Money(diff)} في المكتب. " : "")يُحرَّر المقعد القديم الآن.');">@(isGuarantee ? "تحويل بضمان" : "نقل إلى هذه الرحلة")</button>
+                            </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

@@ -1,0 +1,487 @@
+@model ReportsOverviewViewModel
+@{
+    ViewData["Title"] = "التقارير";
+    var tabs = new (string Key, string Name)[]
+    {
+        ("sum", "الملخص المالي"), ("trips", "الرحلات والأداء"), ("cust", "العملاء"), ("cash", "الخزينة"),
+        ("inv", "المخزون"), ("hr", "المرتبات"), ("stn", "الصعود والنزول")
+    };
+    var today = DateTime.ParseExact(Model.To, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    string D(DateTime d) => d.ToString("yyyy-MM-dd");
+    var presets = new (string Name, DateTime From, DateTime To)[]
+    {
+        ("اليوم", today, today),
+        ("7 أيام", today.AddDays(-6), today),
+        ("هذا الشهر", new DateTime(today.Year, today.Month, 1), today),
+        ("الشهر الماضي", new DateTime(today.Year, today.Month, 1).AddMonths(-1), new DateTime(today.Year, today.Month, 1).AddDays(-1)),
+        ("السنة", new DateTime(today.Year, 1, 1), today)
+    };
+    var netCash = Model.CashIn - Model.CashOut;
+    var groupTables = new (string Title, IReadOnlyList<TripTab.GroupRow> Rows, bool Wages)[]
+    {
+        ("تقرير كل سائق", Model.Trips.ByDriver, true),
+        ("تقرير كل مشرف", Model.Trips.BySupervisor, true),
+        ("تقرير الخطوط", Model.Trips.ByRoute, false),
+        ("تقرير الحافلات", Model.Trips.ByBus, false)
+    };
+}
+<div class="ptop">
+    <div>
+        <h1>التقارير</h1>
+        <div class="sub">@(Model.Tab == "trips" ? "إيراد وتكلفة وصافي الرحلات وأداء السائقين والمشرفين" : Model.Tab == "cash" ? "حركة الخزينة في الفترة وأرصدة الخزائن الآن" : Model.Tab == "cust" ? "أعمار ديون العملاء وأرصدتهم" : Model.Tab == "inv" ? "أرصدة المخزن وقيمتها وحركتها" : Model.Tab == "hr" ? "تشغيلات المرتبات وصافيها" : Model.Tab == "stn" ? "ركاب الفترة على محطات الصعود والنزول" : "تقارير شاملة للتشغيل والمالية")</div>
+    </div>
+    <div class="row" style="gap:6px">
+        <a class="btn btn-ghost" asp-action="Overview" asp-route-tab="@Model.Tab" asp-route-from="@Model.From" asp-route-to="@Model.To">🔄 تحديث</a>
+        @if (Model.Tab is "cash" or "cust" or "inv" or "hr" or "stn")
+        {
+            <a class="btn btn-ghost" href="/Reports/Export?kind=center&mode=@Model.Tab&from=@Model.From&to=@Model.To">⬇️ تصدير CSV</a>
+        }
+        else
+        {
+            <span class="muted small">التصدير متاح في تبويبات: الخزينة · العملاء · المخزون · المرتبات · الصعود والنزول</span>
+        }
+        <button class="btn btn-ghost" type="button" onclick="window.print()">🖨️</button>
+    </div>
+</div>
+
+<div class="row" style="margin-bottom:10px;flex-wrap:wrap">
+    @foreach (var t in tabs)
+    {
+        if (t.Key == Model.Tab || (t.Key == "trips" && Model.Tab == "trips"))
+        {
+            <a class="btn btn-sm" asp-action="Overview" asp-route-tab="@t.Key" asp-route-from="@Model.From" asp-route-to="@Model.To">@t.Name</a>
+        }
+        else if (t.Key is "trips" or "sum" or "cash" or "cust" or "inv" or "hr" or "stn")
+        {
+            <a class="btn btn-sm btn-ghost" asp-action="Overview" asp-route-tab="@t.Key" asp-route-from="@Model.From" asp-route-to="@Model.To">@t.Name</a>
+        }
+        else
+        {
+            <button class="btn btn-sm btn-ghost" type="button" disabled title="هذا التبويب لم يُبنَ بعد">@t.Name</button>
+        }
+    }
+</div>
+
+<div class="card">
+    <div class="row" style="flex-wrap:wrap;align-items:flex-end;gap:8px">
+        <form method="get" asp-action="Overview" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+            <input type="hidden" name="tab" value="@Model.Tab" />
+            <div class="field"><label for="from">من</label><input id="from" name="from" type="date" lang="en-GB" value="@Model.From" /></div>
+            <div class="field"><label for="to">إلى</label><input id="to" name="to" type="date" lang="en-GB" value="@Model.To" /></div>
+            <button class="btn btn-sm btn-primary" type="submit">عرض</button>
+        </form>
+        <span style="flex:1"></span>
+        @foreach (var p in presets)
+        {
+            <a class="btn btn-sm btn-ghost" asp-action="Overview" asp-route-tab="@Model.Tab" asp-route-from="@D(p.From)" asp-route-to="@D(p.To)">@p.Name</a>
+        }
+    </div>
+</div>
+
+@if (Model.Tab == "sum")
+{
+<div class="kpis">
+    <div class="kpi"><span>الوارد النقدي</span><b style="color:#16a34a">@Fmt.Money(Model.CashIn)</b></div>
+    <div class="kpi"><span>الوارد محفظة / إنستاباي</span><b>@Fmt.Money(Model.NonCashIn)</b></div>
+    <div class="kpi"><span>المنصرف النقدي</span><b style="color:#dc2626">@Fmt.Money(Model.CashOut)</b></div>
+    <div class="kpi"><span>المنصرف غير النقدي</span><b style="color:#dc2626">@Fmt.Money(Model.NonCashOut)</b></div>
+    <div class="kpi"><span>صافي الحركة النقدية</span><b style="color:@(netCash >= 0 ? "#16a34a" : "#dc2626")">@Fmt.Money(netCash)</b></div>
+    <div class="kpi"><span>رصيد الخزينة النقدي</span><b>@Fmt.Money(Model.CashBalance)</b></div>
+    <div class="kpi"><span>الرحلات / الركاب</span><b>@Fmt.Int(Model.TripCount) / @Fmt.Int(Model.PassengerCount)</b></div>
+    <div class="kpi"><span>متوسط الإشغال</span><b>@Model.OccupancyPercent%</b></div>
+</div>
+
+<div class="card">
+    <b>الوارد والمنصرف يوميًا</b>
+    @if (Model.Daily.Count > 0)
+    {
+        <div style="display:flex;align-items:flex-end;gap:4px;height:150px;margin-top:10px;direction:ltr">
+            @foreach (var d in Model.Daily)
+            {
+                var hIn = Model.DailyMax <= 0 ? 0 : (int)Math.Round(d.In / Model.DailyMax * 100);
+                var hOut = Model.DailyMax <= 0 ? 0 : (int)Math.Round(d.Out / Model.DailyMax * 100);
+                <div style="flex:1;display:flex;align-items:flex-end;justify-content:center;gap:1px;height:100%" title="@d.Date: وارد @Fmt.Money(d.In) / منصرف @Fmt.Money(d.Out)">
+                    <div style="flex:1;background:#16a34a;height:@(d.In > 0 ? Math.Max(2, hIn) : 0)%;max-width:14px;border-radius:3px 3px 0 0"></div>
+                    <div style="flex:1;background:#dc2626;height:@(d.Out > 0 ? Math.Max(2, hOut) : 0)%;max-width:14px;border-radius:3px 3px 0 0"></div>
+                </div>
+            }
+        </div>
+        <div class="sub" style="direction:ltr;display:flex;justify-content:space-between">
+            <span>@Model.Daily[0].Date</span><span>🟩 وارد · 🟥 منصرف</span><span>@Model.Daily[^1].Date</span>
+        </div>
+    }
+    else
+    {
+        <p class="sub">لا حركة في الفترة.</p>
+    }
+</div>
+
+<div class="card">
+    <b>الوارد والمنصرف حسب البند وطريقة الدفع</b>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>البند</th><th>الدفع</th><th>وارد</th><th>منصرف</th></tr></thead>
+            <tbody>
+            @if (Model.ByItem.Count == 0)
+            {
+                <tr><td colspan="4">—</td></tr>
+            }
+            @foreach (var row in Model.ByItem)
+            {
+                var pmName = row.Method == "wallet" ? "محفظة إلكترونية" : row.Method == "insta" ? "إنستاباي" : row.Method == "sub" ? "اشتراك" : "نقدي";
+                <tr>
+                    <td>@row.Item</td>
+                    <td><span class="tag">@pmName</span></td>
+                    <td style="color:#16a34a">@(row.In > 0 ? Fmt.Money(row.In) : "—")</td>
+                    <td style="color:#dc2626">@(row.Out > 0 ? Fmt.Money(row.Out) : "—")</td>
+                </tr>
+            }
+            <tr style="font-weight:700;background:#f7f9fc">
+                <td colspan="2">الإجمالي</td>
+                <td>@Fmt.Money(Model.TotalIn)</td>
+                <td>@Fmt.Money(Model.TotalOut)</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+        <span class="tag">نقدي: @Fmt.Money(Model.CashIn) داخل · @Fmt.Money(Model.CashOut) خارج</span>
+        <span class="tag">غير نقدي: @Fmt.Money(Model.NonCashIn) داخل · @Fmt.Money(Model.NonCashOut) خارج</span>
+    </div>
+</div>
+}
+
+@if (Model.Tab == "cash")
+{
+    var netPeriod = Model.CashPeriodIn - Model.CashPeriodOut;
+<div class="kpis">
+    <div class="kpi"><span>وارد الفترة</span><b style="color:#16a34a">@Fmt.Money(Model.CashPeriodIn)</b></div>
+    <div class="kpi"><span>منصرف الفترة</span><b style="color:#dc2626">@Fmt.Money(Model.CashPeriodOut)</b></div>
+    <div class="kpi"><span>صافي الفترة</span><b style="color:@(netPeriod >= 0 ? "#16a34a" : "#dc2626")">@Fmt.Money(netPeriod)</b></div>
+    <div class="kpi"><span>مجموع أرصدة الخزائن الآن</span><b>@Fmt.Money(Model.CashBoxesTotal)</b></div>
+</div>
+
+@if (Model.CashBoxes.Count == 0)
+{
+    <div class="card"><p class="muted" style="margin:0">لا توجد خزائن مسجَّلة بعد. تُنشأ الخزائن من شاشة «الخزائن».</p></div>
+}
+else
+{
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">حركة كل خزنة في الفترة</h3>
+            <div class="card-sub">الرصيد الآن = رصيد افتتاحي + كل الوارد − كل المنصرف (كل الفترات)، والوارد/المنصرف عمودان للفترة المختارة فقط.</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الخزنة</th><th>المكتب</th><th>رصيد افتتاحي</th><th>وارد الفترة</th><th>منصرف الفترة</th><th>الرصيد الآن</th></tr></thead>
+                <tbody>
+                @foreach (var b in Model.CashBoxes)
+                {
+                    <tr>
+                        <td>@b.Name</td>
+                        <td class="small">@b.Office</td>
+                        <td class="num">@Fmt.Money(b.Opening)</td>
+                        <td class="num" style="color:#16a34a">@Fmt.Money(b.In)</td>
+                        <td class="num" style="color:#dc2626">@Fmt.Money(b.Out)</td>
+                        <td class="num"><b>@Fmt.Money(b.Balance)</b></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+        <div class="card-head"><div><h3 class="card-title">الحركة حسب المكتب</h3></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>المكتب</th><th>وارد</th><th>منصرف</th><th>الصافي</th></tr></thead>
+                <tbody>
+                @foreach (var o in Model.CashOffices)
+                {
+                    var n = o.In - o.Out;
+                    <tr><td>@o.Name</td><td class="num" style="color:#16a34a">@Fmt.Money(o.In)</td><td class="num" style="color:#dc2626">@Fmt.Money(o.Out)</td><td class="num">@Fmt.Money(n)</td></tr>
+                }
+                @if (Model.CashOffices.Count == 0)
+                {
+                    <tr><td colspan="4" class="muted">لا حركة في هذه الفترة.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+        <div class="card-head"><div><h3 class="card-title">الحركة حسب البند</h3></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>البند</th><th>وارد</th><th>منصرف</th><th>الصافي</th></tr></thead>
+                <tbody>
+                @foreach (var it in Model.CashItems)
+                {
+                    var n2 = it.In - it.Out;
+                    <tr><td>@it.Name</td><td class="num" style="color:#16a34a">@Fmt.Money(it.In)</td><td class="num" style="color:#dc2626">@Fmt.Money(it.Out)</td><td class="num">@Fmt.Money(n2)</td></tr>
+                }
+                @if (Model.CashItems.Count == 0)
+                {
+                    <tr><td colspan="4" class="muted">لا حركة في هذه الفترة.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+}
+
+@if (Model.Tab == "cust")
+{
+<div class="kpis">
+    <div class="kpi"><span>عدد العملاء المسجّلين</span><b>@Fmt.Int(Model.CustomersCount)</b></div>
+    <div class="kpi"><span>إجمالي المتبقي على العملاء</span><b>@Fmt.Money(Model.AgeingTotal)</b></div>
+    <div class="kpi"><span>عدد التذاكر المدينة</span><b>@Fmt.Int(Model.AgeingCount)</b></div>
+</div>
+<div class="card">
+    <div class="card-head"><div>
+        <h3 class="card-title">أعمار ديون العملاء</h3>
+        <div class="card-sub">
+            هذا هو نفس تقرير «أعمار الديون» الموجود في القوائم المالية، يُقرأ من نفس المصدر (التذاكر غير الملغاة): المتبقي = السعر − الخصم + الشنطة − المدفوع، وعمر الدين بعمر الرحلة عن اليوم.
+            للتفصيل الكامل: <a href="/Accounting">القوائم المالية</a>.
+        </div>
+    </div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الفئة العمرية</th><th>المبلغ</th><th>عدد التذاكر</th></tr></thead>
+            <tbody>
+            @foreach (var a in Model.Ageing)
+            {
+                <tr><td>@a.Label</td><td class="num">@Fmt.Money(a.Amount)</td><td class="num">@Fmt.Int(a.Count)</td></tr>
+            }
+            <tr><td><b>الإجمالي</b></td><td class="num"><b>@Fmt.Money(Model.AgeingTotal)</b></td><td class="num"><b>@Fmt.Int(Model.AgeingCount)</b></td></tr>
+            </tbody>
+        </table>
+    </div>
+    @if (Model.AgeingTotal == 0)
+    {
+        <p class="muted small" style="margin:8px 0 0">لا مديونية على العملاء الآن: كل التذاكر مسدَّدة بالكامل (أو لا تذاكر في النظام).</p>
+    }
+</div>
+}
+
+@if (Model.Tab == "inv")
+{
+<div class="kpis">
+    <div class="kpi"><span>عدد الأصناف</span><b>@Fmt.Int(Model.StockCount)</b></div>
+    <div class="kpi"><span>قيمة المخزون بالتكلفة</span><b>@Fmt.Money(Model.StockValue)</b></div>
+    <div class="kpi"><span>أصناف عند الحد الأدنى أو أقل</span><b style="color:@(Model.StockLowCount > 0 ? "#dc2626" : "#16a34a")">@Fmt.Int(Model.StockLowCount)</b></div>
+    <div class="kpi"><span>حركات المخزن في الفترة</span><b>@Fmt.Int(Model.StockMovesInPeriod)</b></div>
+</div>
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">أرصدة المخزن</h3>
+        <div class="card-sub">الكمية والسعر من بطاقة الصنف نفسها التي تُعدّلها شاشة المخزون. القيمة = الكمية × سعر الوحدة. «عند الحد» يعني الكمية ≤ الحد الأدنى.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الصنف</th><th>الكود</th><th>الكمية</th><th>الحد الأدنى</th><th>سعر الوحدة</th><th>القيمة</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @if (Model.Stock.Count == 0)
+            {
+                <tr><td colspan="7" class="muted">لا أصناف في المخزن بعد.</td></tr>
+            }
+            @foreach (var it in Model.Stock)
+            {
+                <tr>
+                    <td>@it.Name</td>
+                    <td class="mono small">@it.Code</td>
+                    <td class="num">@Fmt.Int(it.Qty)</td>
+                    <td class="num">@Fmt.Int(it.MinQty)</td>
+                    <td class="num">@Fmt.Money(it.UnitPrice)</td>
+                    <td class="num">@Fmt.Money(it.Value)</td>
+                    <td>@if (it.Low) { <span style="color:#dc2626;font-weight:700">عند الحد</span> } else { <span class="muted">جيد</span> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+}
+
+@if (Model.Tab == "hr")
+{
+<div class="kpis">
+    <div class="kpi"><span>عدد التشغيلات</span><b>@Fmt.Int(Model.Payroll.Count)</b></div>
+    <div class="kpi"><span>إجمالي صافي المرتبات</span><b>@Fmt.Money(Model.PayrollTotalNet)</b></div>
+</div>
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">تشغيلات المرتبات</h3>
+        <div class="card-sub">هذه هي نفس تشغيلات شاشة «المرتبات» (نفس المصدر)، للمراجعة السريعة من مركز التقارير. الإدارة والاعتماد من <a href="/Payroll">شاشة المرتبات</a>.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الشهر</th><th>الحالة</th><th>عدد الموظفين</th><th>صافي المرتبات</th><th>اعتمده</th></tr></thead>
+            <tbody>
+            @if (Model.Payroll.Count == 0)
+            {
+                <tr><td colspan="5" class="muted">لا تشغيلات مرتبات مسجَّلة بعد.</td></tr>
+            }
+            @foreach (var r in Model.Payroll)
+            {
+                <tr>
+                    <td class="mono">@r.Period</td>
+                    <td>@(r.Status == "approved" ? "معتمد" : "مسوّدة")</td>
+                    <td class="num">@Fmt.Int(r.Employees)</td>
+                    <td class="num">@Fmt.Money(r.Net)</td>
+                    <td class="small">@(string.IsNullOrWhiteSpace(r.ApprovedBy) ? "—" : r.ApprovedBy)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+}
+
+@if (Model.Tab == "stn")
+{
+<div class="kpis">
+    <div class="kpi"><span>تذاكر الفترة</span><b>@Fmt.Int(Model.BoardingTickets)</b></div>
+    <div class="kpi"><span>محطات صعود مستخدمة</span><b>@Fmt.Int(Model.BoardStations.Count)</b></div>
+    <div class="kpi"><span>محطات نزول مستخدمة</span><b>@Fmt.Int(Model.AlightStations.Count)</b></div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">الصعود حسب المحطة</h3>
+        <div class="card-sub">عدد الركاب من كل محطة صعود، وأول وآخر وقت صعود مسجَّل على التذكرة.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>محطة الصعود</th><th>عدد الركاب</th><th>أول وقت صعود</th><th>آخر وقت صعود</th></tr></thead>
+            <tbody>
+            @if (Model.BoardStations.Count == 0)
+            {
+                <tr><td colspan="4" class="muted">لا تذاكر في هذه الفترة.</td></tr>
+            }
+            @foreach (var r in Model.BoardStations)
+            {
+                <tr><td>@r.Name</td><td class="num">@Fmt.Int(r.Count)</td><td class="small">@(r.FirstTime ?? "—")</td><td class="small">@(r.LastTime ?? "—")</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+    <div class="card-head"><div><h3 class="card-title">النزول حسب المحطة</h3></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>محطة النزول</th><th>عدد الركاب</th></tr></thead>
+            <tbody>
+            @if (Model.AlightStations.Count == 0)
+            {
+                <tr><td colspan="2" class="muted">لا تذاكر في هذه الفترة.</td></tr>
+            }
+            @foreach (var r in Model.AlightStations)
+            {
+                <tr><td>@r.Name</td><td class="num">@Fmt.Int(r.Count)</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+    <div class="card-head"><div><h3 class="card-title">لكل رحلة</h3>
+        <div class="card-sub">عدد التذاكر وأكثر محطة صعود ونزول استُخدمت في الرحلة.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الرحلة</th><th>الموعد</th><th>تذاكر</th><th>أكثر محطة صعود</th><th>أكثر محطة نزول</th></tr></thead>
+            <tbody>
+            @if (Model.TripStations.Count == 0)
+            {
+                <tr><td colspan="5" class="muted">لا رحلات في هذه الفترة.</td></tr>
+            }
+            @foreach (var r in Model.TripStations)
+            {
+                <tr><td>@r.Line</td><td class="small">@r.Departure</td><td class="num">@Fmt.Int(r.Tickets)</td><td class="small">@r.TopBoard</td><td class="small">@r.TopAlight</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+}
+
+@if (Model.Tab == "trips")
+{
+    var tr = Model.Trips;
+    <div class="kpis">
+        <div class="kpi"><span>الرحلات / الركاب</span><b>@Fmt.Int(tr.TripCount) / @Fmt.Int(tr.PassengerCount)</b></div>
+        <div class="kpi"><span>متوسط الإشغال</span><b>@tr.OccupancyPercent%</b></div>
+        <div class="kpi"><span>الإيراد المحصّل</span><b>@Fmt.Money(tr.Revenue)</b></div>
+        <div class="kpi"><span>تكلفة الرحلات</span><b>@Fmt.Money(tr.Cost)</b></div>
+        <div class="kpi"><span>مصروفات عامة</span><b>@Fmt.Money(tr.GeneralExpenses)</b></div>
+        <div class="kpi"><span>صيانة</span><b>@Fmt.Money(tr.Maintenance)</b></div>
+        <div class="kpi"><span>مبالغ مردودة</span><b>@Fmt.Money(tr.Refunds)</b></div>
+        <div class="kpi"><span>الصافي النهائي</span><b style="color:@(tr.Net >= 0 ? "#16a34a" : "#dc2626")">@Fmt.Money(tr.Net)</b></div>
+    </div>
+
+    <div class="card">
+        <b>الإيراد مقابل التكلفة لكل رحلة</b>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>الخط</th><th>الركاب</th><th>الشنط</th><th>ركاب اشتراك</th><th>الإيراد</th><th>الوقود</th><th>الأجور</th><th>أخرى</th><th>الصافي</th></tr></thead>
+                <tbody>
+                @if (tr.Rows.Count == 0)
+                {
+                    <tr><td colspan="10">لا رحلات في الفترة</td></tr>
+                }
+                @foreach (var r in tr.Rows)
+                {
+                    <tr>
+                        <td class="num">@r.Date</td>
+                        <td>@r.Line</td>
+                        <td class="num">@r.Sold/@r.Seats</td>
+                        <td class="num">@Fmt.Int(r.Bags)</td>
+                        <td class="num">@Fmt.Int(r.SubPassengers)</td>
+                        <td class="num">@Fmt.Money(r.Revenue)</td>
+                        <td class="num">@Fmt.Money(r.Fuel)</td>
+                        <td class="num">@Fmt.Money(r.Wages)</td>
+                        <td class="num">@Fmt.Money(r.Other)</td>
+                        <td class="num" style="color:@(r.Net >= 0 ? "#16a34a" : "#dc2626")">@Fmt.Money(r.Net)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @foreach (var gt in groupTables)
+    {
+        <div class="card">
+            <b>@gt.Title</b>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>الاسم</th><th>رحلات</th><th>ركاب</th><th>الإشغال</th><th>الإيراد</th><th>التكلفة</th>
+                            @if (gt.Wages) { <th>الأجور</th> }
+                            <th>الصافي</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @if (gt.Rows.Count == 0)
+                    {
+                        <tr><td colspan="@(gt.Wages ? 8 : 7)">—</td></tr>
+                    }
+                    @foreach (var g in gt.Rows)
+                    {
+                        <tr>
+                            <td>@g.Name</td>
+                            <td class="num">@Fmt.Int(g.Trips)</td>
+                            <td class="num">@Fmt.Int(g.Passengers)</td>
+                            <td class="num">@g.Occupancy%</td>
+                            <td class="num">@Fmt.Money(g.Revenue)</td>
+                            <td class="num">@Fmt.Money(g.Cost)</td>
+                            @if (gt.Wages) { <td class="num">@Fmt.Money(g.Wages)</td> }
+                            <td class="num" style="color:@(g.Net >= 0 ? "#16a34a" : "#dc2626")">@Fmt.Money(g.Net)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}

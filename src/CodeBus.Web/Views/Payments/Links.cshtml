@@ -1,0 +1,227 @@
+@model IReadOnlyList<CodeBus.Web.Controllers.PayLinkRow>
+@{
+    ViewData["Title"] = "روابط الدفع";
+    var q = ViewData["Q"] as string ?? "";
+    var officeId = ViewData["OfficeId"] as int?;
+    var status = ViewData["Status"] as string ?? "all";
+    var days = ViewData["Days"] as int? ?? 0;
+    var offices = ViewData["Offices"] as IEnumerable<dynamic> ?? Enumerable.Empty<dynamic>();
+    var st = ViewData["Stats"];
+    int total = st?.GetType().GetProperty("Total")?.GetValue(st) is int t0 ? t0 : 0;
+    int paid = st?.GetType().GetProperty("Paid")?.GetValue(st) is int p0 ? p0 : 0;
+    int pending = st?.GetType().GetProperty("Pending")?.GetValue(st) is int w0 ? w0 : 0;
+    decimal waiting = st?.GetType().GetProperty("WaitingAmount")?.GetValue(st) is decimal a0 ? a0 : 0m;
+}
+<div class="ptop">
+    <div>
+        <h1>روابط الدفع</h1>
+        <div class="sub">كل رابط دفع أُنشئ لتذكرة: حالته، ومن أنشأه، وما بقي على التذكرة. الحالة تتحدّث لحظة التأكيد من شاشة «بانتظار تأكيد الدفع».</div>
+    </div>
+</div>
+
+@if (ViewData["PayMsg"] is string pm && !string.IsNullOrWhiteSpace(pm))
+{
+    <div class="card" style="border-right:6px solid #16a34a;background:#f0fdf4;margin-bottom:10px">
+        @pm
+        @if (ViewData["NewLinkToken"] is string nt && !string.IsNullOrWhiteSpace(nt))
+        {
+            <a href="/pl/@nt" target="_blank" rel="noopener" style="margin-inline-start:8px">فتح الرابط</a>
+        }
+    </div>
+}
+@if (ViewData["PayErr"] is string pe && !string.IsNullOrWhiteSpace(pe))
+{
+    <div class="card" style="border-right:6px solid #dc2626;background:#fef2f2;margin-bottom:10px">@pe</div>
+}
+
+<div class="card" style="margin-bottom:10px;border-right:6px solid #0f766e">
+    <b>رابط دفع سريع (بلا تذكرة)</b>
+    <div class="small muted" style="margin:4px 0 8px">اكتب اسم العميل ورقم محفظته والمبلغ — يُنشأ رابط بكود دفع ويُفتح واتساب برسالة جاهزة. لا يُنشئ تذكرة ولا يحتل مقعدًا.</div>
+    <form method="post" action="/Payments/CreateFree">
+        @Html.AntiForgeryToken()
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <div class="field" style="margin:0;min-width:150px"><label>اسم العميل</label><input name="name" required maxlength="150" /></div>
+            <div class="field" style="margin:0;min-width:150px"><label>رقم المحفظة</label><input name="wallet" dir="ltr" placeholder="01xxxxxxxxx" /></div>
+            <div class="field" style="margin:0;min-width:110px"><label>المبلغ</label><input name="amount" type="number" step="0.5" min="1" required style="max-width:120px" /></div>
+            <div class="field" style="margin:0;min-width:160px"><label>المكتب</label>
+                <select name="officeId">
+                    <option value="">— بلا مكتب —</option>
+                    @foreach (var o in offices) { <option value="@o.Id">@o.Name</option> }
+                </select>
+            </div>
+            <div class="field" style="margin:0;min-width:170px"><label>رقم تذكرة (اختياري)</label><input name="ticketNumber" dir="ltr" placeholder="T-2027…" /></div>
+            <button type="submit" class="btn btn-primary">إنشاء رابط وإرسال واتساب</button>
+        </div>
+    </form>
+</div>
+
+<div class="cards4" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+    <div class="card" style="flex:1;min-width:150px"><div class="sub">عدد الروابط</div><b style="font-size:20px">@total</b></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="sub">مدفوعة</div><b style="font-size:20px;color:#166534">@paid</b></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="sub">بانتظار التأكيد</div><b style="font-size:20px;color:#92400e">@pending</b></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="sub">إجمالي المبالغ المنتظرة</div><b style="font-size:20px">@CodeBus.Core.Services.Fmt.Money(waiting)</b></div>
+</div>
+
+<form method="get" action="/Payments/Links" class="card" style="margin-bottom:10px">
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+        <div class="field" style="margin:0;min-width:200px">
+            <label>رقم التذكرة أو هاتف الراكب أو اسمه</label>
+            <input name="q" value="@q" placeholder="T-20270101-… أو 0100…" />
+        </div>
+        <div class="field" style="margin:0;min-width:170px">
+            <label>المكتب</label>
+            <select name="officeId">
+                <option value="">كل المكاتب</option>
+                @foreach (var o in offices)
+                {
+                    <option value="@o.Id" selected="@(officeId == (int)o.Id)">@o.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field" style="margin:0;min-width:150px">
+            <label>الحالة</label>
+            <select name="status">
+                <option value="all" selected="@(status == "all")">الكل</option>
+                <option value="unpaid" selected="@(status == "unpaid")">لم يُدفع</option>
+                <option value="pending" selected="@(status == "pending")">بانتظار التأكيد</option>
+                <option value="paid" selected="@(status == "paid")">مدفوع</option>
+                <option value="rejected" selected="@(status == "rejected")">مرفوض</option>
+                <option value="expired" selected="@(status == "expired")">منتهٍ/ملغى</option>
+            </select>
+        </div>
+        <div class="field" style="margin:0;min-width:130px">
+            <label>المدة</label>
+            <select name="days">
+                <option value="0" selected="@(days == 0)">الكل</option>
+                <option value="1" selected="@(days == 1)">اليوم</option>
+                <option value="7" selected="@(days == 7)">٧ أيام</option>
+            </select>
+        </div>
+        <button class="btn btn-primary" type="submit">بحث</button>
+    </div>
+</form>
+
+<style>
+    /* الجدول أوسع من الشاشة على المقاسات المتوسطة: نصّ أصغر وكسر الأسطر بدل القصّ */
+    .tw table{font-size:13px}
+    .tw td,.tw th{white-space:normal;vertical-align:top}
+    .tw td.num{white-space:nowrap}
+    .tw td.creator{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .tw td,.tw th{padding:6px 6px;font-size:12.5px}
+    .tw th{font-size:12px}
+    .tw td.tk{white-space:nowrap}
+</style>
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <div class="muted" style="padding:14px;text-align:center">لا توجد روابط مطابقة.</div>
+    }
+    else
+    {
+        <div class="tw">
+            <table>
+                <thead>
+                    <tr>
+                        <th>التاريخ</th><th>التذكرة</th><th>الراكب والمكتب</th><th>بيانات العميل</th>
+                        <th>المبلغ</th><th>كود الدفع</th><th>الحالة والإجراءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var r in Model)
+                {
+                    var v = r.View;
+                    var url = $"{Context.Request.Scheme}://{Context.Request.Host}/pl/{v.Link.Token}";
+                    var waText = "كود باص"
+                        + (string.IsNullOrWhiteSpace(v.Link.CustomerName) ? "" : $" — أستاذ {v.Link.CustomerName}")
+                        + $" — مبلغ {CodeBus.Core.Services.Fmt.Money(v.Due > 0 ? v.Due : v.Link.Amount)}"
+                        + (string.IsNullOrWhiteSpace(v.Link.Code) ? "" : $" — كود الدفع: {v.Link.Code}")
+                        + $" — رابط الدفع: {url}";
+                    <tr>
+                        <td class="small">
+                            @CodeBus.Core.Services.Fmt.DateTime12(v.Link.CreatedAtUtc)
+                            <div class="muted" style="font-size:11.5px">@(string.IsNullOrWhiteSpace(v.Link.CreatedByName) ? "" : "بواسطة " + v.Link.CreatedByName)</div>
+                        </td>
+                        <td class="small tk">
+                            @if (v.Free)
+                            {
+                                <span class="badge">بلا تذكرة</span>
+                            }
+                            else
+                            {
+                                <a href="/Tickets/View/@v.Ticket.Id" dir="ltr">@v.Ticket.TicketNumber</a>
+                            }
+                        </td>
+                        <td class="small">
+                            @v.Ticket.PassengerName
+                            <div class="muted" style="font-size:11.5px">@(v.Office?.Name ?? "—")</div>
+                            <div class="muted" dir="ltr" style="font-size:11.5px">@(string.IsNullOrWhiteSpace(v.Ticket.PassengerPhone) ? "" : v.Ticket.PassengerPhone)</div>
+                        </td>
+                        <td>
+                            <form method="post" action="/Payments/SetCustomer/@v.Link.Id" style="display:flex;flex-direction:column;gap:4px;min-width:150px">
+                                @Html.AntiForgeryToken()
+                                <input name="name" value="@v.Link.CustomerName" placeholder="اسم العميل"
+                                       style="padding:5px 7px;border:1px solid #d7dee8;border-radius:8px;font:inherit;font-size:12.5px" />
+                                <input name="wallet" value="@v.Link.CustomerWallet" placeholder="رقم محفظة العميل" dir="ltr"
+                                       style="padding:5px 7px;border:1px solid #d7dee8;border-radius:8px;font:inherit;font-size:12.5px" />
+                                <input name="insta" value="@v.Link.CustomerInsta" placeholder="رقم إنستاباي" dir="ltr"
+                                       style="padding:5px 7px;border:1px solid #d7dee8;border-radius:8px;font:inherit;font-size:12.5px" />
+                                <button type="submit" class="btn btn-sm btn-ghost">حفظ</button>
+                            </form>
+                        </td>
+                        <td class="num"><b>@CodeBus.Core.Services.Fmt.Money(v.Link.Amount)</b>
+                            @if (v.Due > 0 && v.Due != v.Link.Amount) { <div class="muted small">المتبقي الآن @CodeBus.Core.Services.Fmt.Money(v.Due)</div> }
+                        </td>
+                        <td dir="ltr" style="font-weight:800;letter-spacing:2px">@(string.IsNullOrWhiteSpace(v.Link.Code) ? "—" : v.Link.Code)</td>
+                        <td style="white-space:nowrap">
+                            <span class="badge @r.Badge">@r.StatusAr</span>
+                            <div style="margin-top:5px">
+                            @{
+                                var rawNum = !string.IsNullOrWhiteSpace(v.Link.CustomerWallet) ? v.Link.CustomerWallet
+                                           : !string.IsNullOrWhiteSpace(v.Link.CustomerInsta) ? v.Link.CustomerInsta
+                                           : v.Ticket.PassengerPhone;
+                                var digits = (CodeBus.Core.Services.WhatsAppNumber.Normalize(rawNum ?? "") ?? "");
+                                if (digits.StartsWith("00")) digits = digits.Substring(2);
+                                if (digits.StartsWith("0")) digits = "20" + digits.Substring(1);
+                                else if (digits.Length == 10 && digits.StartsWith("1")) digits = "20" + digits;
+                                var waTo = digits.Length >= 10 ? "https://wa.me/" + digits + "?text=" + Uri.EscapeDataString(waText) : "";
+                            }
+                            <button type="button" class="btn btn-sm btn-ghost btn-copy" data-copy="@url" title="نسخ رابط الدفع">نسخ</button>
+                            <button type="button" class="btn btn-sm btn-ghost btn-copy" data-copy="@waText" title="نسخ الرسالة الجاهزة">نسخ الرسالة</button>
+                            <a class="btn btn-sm btn-ghost" href="@url" target="_blank" rel="noopener">فتح</a>
+                            @if (waTo.Length > 0)
+                            {
+                                <a class="btn btn-sm wa" href="@waTo" target="_blank" rel="noopener">إرسال الرابط</a>
+                            }
+                            else
+                            {
+                                <span class="small muted">بلا رقم</span>
+                            }
+                            @if (ViewData["IsOwner"] as bool? == true)
+                            {
+                                <form method="post" action="/Payments/Delete/@v.Link.Id" style="display:inline;margin-top:4px"
+                                      onsubmit="return confirm('إلغاء هذا الرابط وإيقافه؟ لا يُمسح أي سند مالي مؤكَّد.')">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="reason" value="حذف من شاشة روابط الدفع" />
+                                    <button type="submit" class="btn btn-sm" style="background:#fee2e2;border-color:#fca5a5;color:#7f1d1d">حذف</button>
+                                </form>
+                            }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<script>
+document.querySelectorAll('.btn-copy').forEach(function (b) {
+    b.addEventListener('click', function () {
+        var v = b.getAttribute('data-copy') || '';
+        var done = function () { var t = b.textContent; b.textContent = 'تم النسخ ✓'; setTimeout(function () { b.textContent = t; }, 1500); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done).catch(function () { prompt('انسخ الرابط:', v); });
+        else prompt('انسخ الرابط:', v);
+    });
+});
+</script>

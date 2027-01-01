@@ -1,0 +1,81 @@
+@model IReadOnlyList<CodeBus.Core.Services.LoyaltyService.Row>
+@{
+    ViewData["Title"] = "نقاط الركاب";
+    var ready = Model.Where(r => r.Balance >= CodeBus.Core.Services.LoyaltyService.PointsForDiscount).ToList();
+}
+<div class="ptop">
+    <div>
+        <h1>نقاط الركاب</h1>
+        <div class="sub">نقطة لكل تذكرة مدفوعة، و<b>@CodeBus.Core.Services.LoyaltyService.PointsForDiscount نقاط = كوبون خصم @CodeBus.Core.Services.LoyaltyService.DiscountPercent٪</b> على التذكرة التالية. لا نقاط لتذكرة مجانية أو ملغاة — الملغاة تُعكس نقاطها. كل حركة بسطر تدقيق.</div>
+    </div>
+    <a class="btn ghost" href="/Customers">العملاء</a>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="card">
+    <div class="row" style="gap:18px;flex-wrap:wrap">
+        <div><div class="sub small">أرقام لها نقاط</div><b style="font-size:20px">@Fmt.Int(Model.Count)</b></div>
+        <div><div class="sub small">جاهز للاستبدال</div><b style="font-size:20px">@Fmt.Int(ready.Count)</b></div>
+        <div><div class="sub small">إجمالي الأرصدة</div><b style="font-size:20px">@Fmt.Int(Model.Sum(r => r.Balance))</b></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">استبدال نقاط</h2>
+    <form method="post" asp-action="Redeem" class="filters" style="gap:8px;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <div class="field"><label>هاتف الراكب</label><input name="phone" dir="ltr" required placeholder="01xxxxxxxxx" /></div>
+        <button type="submit" class="btn or">استبدل ١٠ نقاط بكوبون ٥٪</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">الأرصدة (@Model.Count)</h2>
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا نقاط مسجَّلة بعد — تُكتسب تلقائيًا مع أول تذكرة مدفوعة لها رقم هاتف.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>الهاتف</th><th>الرصيد</th><th>مكتسبة</th><th>مسحوبة (إلغاء)</th><th>مستبدلة</th><th>آخر حركة</th><th>إجراء</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td class="small" dir="ltr">@r.Phone</td>
+                        <td class="num"><b>@Fmt.Int(r.Balance)</b></td>
+                        <td class="num">@Fmt.Int(r.Earned)</td>
+                        <td class="num">@Fmt.Int(r.Reversed)</td>
+                        <td class="num">@Fmt.Int(r.Redeemed)</td>
+                        <td class="num">@(r.LastAtUtc is DateTime d ? Fmt.Date(d) : "—")</td>
+                        <td>
+                            @if (r.Balance >= CodeBus.Core.Services.LoyaltyService.PointsForDiscount)
+                            {
+                                <form method="post" asp-action="Redeem" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="phone" value="@r.Phone" />
+                                    <button type="submit" class="btn or" style="padding:2px 8px">استبدال</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="small muted">—</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

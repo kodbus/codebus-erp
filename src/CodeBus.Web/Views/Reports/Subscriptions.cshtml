@@ -1,0 +1,89 @@
+@model object
+@{
+    ViewData["Title"] = "تقرير الاشتراكات";
+    var rows = ViewData["Rows"] as IReadOnlyList<CodeBus.Core.Services.EntityReportService.SubscriptionRow> ?? new List<CodeBus.Core.Services.EntityReportService.SubscriptionRow>();
+    int S(Func<CodeBus.Core.Services.EntityReportService.SubscriptionRow, int> f) => rows.Sum(f);
+    decimal D(Func<CodeBus.Core.Services.EntityReportService.SubscriptionRow, decimal> f) => rows.Sum(f);
+    var tripsTotal = S(r => r.TripsTotal);
+    var tripsUsed = S(r => r.TripsUsed);
+    // قيم الملخص تُحسب هنا كأرقام جاهزة، ولا تُكتب تعبيرات C# داخل النص مباشرة.
+    var sumSold = S(r => r.Sold);
+    var sumRevenue = CodeBus.Core.Services.Fmt.Money(D(r => r.Revenue));
+    var sumActive = S(r => r.Active);
+    var sumExpiring = S(r => r.ExpiringSoon);
+    var sumExpired = S(r => r.Expired);
+    var sumExhausted = S(r => r.Exhausted);
+    var sumCancelled = S(r => r.Cancelled);
+    var sumRefunded = CodeBus.Core.Services.Fmt.Money(D(r => r.Refunded));
+}
+<div class="page-head">
+    <div>
+        <h2>تقرير الاشتراكات</h2>
+        <div class="sub">@ViewData["PeriodLabel"] · المبيع في المدة بحسب تاريخ البيع · الحالات محسوبة الآن: نشط · ينتهي خلال ٧ أيام · منتهٍ · مستنفد الرحلات · ملغى/مرتجع.</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Export" asp-route-kind="subscriptions" asp-route-mode="@ViewData["Mode"]" asp-route-month="@ViewData["Month"]" asp-route-year="@ViewData["Year"]" asp-route-from="@ViewData["From"]" asp-route-to="@ViewData["To"]">⬇️ تصدير CSV</a>
+        <a class="btn btn-ghost" asp-controller="Subscriptions" asp-action="Index">شاشة الاشتراكات</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Subscriptions" class="filters" style="margin:0">
+        <div class="field"><label>الفترة</label>
+            <select name="mode">
+                <option value="month" selected="@((string?)ViewData["Mode"] == "month")">شهر</option>
+                <option value="year" selected="@((string?)ViewData["Mode"] == "year")">سنة مالية</option>
+                <option value="range" selected="@((string?)ViewData["Mode"] == "range")">من تاريخ إلى تاريخ</option>
+            </select>
+        </div>
+        <div class="field"><label>الشهر</label><input name="month" type="month" value="@ViewData["Month"]" dir="ltr" /></div>
+        <div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="@ViewData["Year"]" dir="ltr" style="max-width:110px" /></div>
+        <div class="field"><label>من</label><input name="from" type="date" lang="en-GB" value="@ViewData["From"]" dir="ltr" /></div>
+        <div class="field"><label>إلى</label><input name="to" type="date" lang="en-GB" value="@ViewData["To"]" dir="ltr" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">عرض</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">@ViewData["PeriodLabel"]</h3>
+        <div class="card-sub">مبيع: @sumSold اشتراكًا · الإيراد: @sumRevenue · نشط: @sumActive · ينتهي خلال ٧ أيام: @sumExpiring · منتهٍ: @sumExpired · مستنفد: @sumExhausted · ملغى: @sumCancelled · المرتجع: @sumRefunded · الرحلات المستخدمة: @tripsUsed من @tripsTotal</div></div></div>
+    @if (rows.Count == 0)
+    {
+        <div class="sub">لا اشتراكات مسجَّلة بعد.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>المكتب</th><th>مبيع المدة</th><th>إيراد المدة</th><th>نشط</th><th>ينتهي خلال ٧ أيام</th><th>منتهٍ</th><th>مستنفد</th><th>ملغى</th><th>مرتجع</th><th>رحلات مستخدمة</th></tr></thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr>
+                    <td>@r.Office</td>
+                    <td>@r.Sold</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.Revenue)</td>
+                    <td>@r.Active</td>
+                    <td style="color:@(r.ExpiringSoon > 0 ? "#b45309" : "#374151")">@r.ExpiringSoon</td>
+                    <td>@r.Expired</td>
+                    <td>@r.Exhausted</td>
+                    <td>@r.Cancelled</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.Refunded)</td>
+                    <td>@r.TripsUsed / @r.TripsTotal</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr style="font-weight:800">
+                    <td>الإجمالي</td>
+                    <td>@sumSold</td>
+                    <td>@sumRevenue</td>
+                    <td>@sumActive</td><td>@sumExpiring</td><td>@sumExpired</td>
+                    <td>@sumExhausted</td><td>@sumCancelled</td>
+                    <td>@sumRefunded</td>
+                    <td>@tripsUsed / @tripsTotal</td>
+                </tr>
+            </tfoot>
+        </table>
+    }
+</div>

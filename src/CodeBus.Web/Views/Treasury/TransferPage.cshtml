@@ -1,0 +1,65 @@
+@model TreasuryViewModel
+@{
+    ViewData["Title"] = "تحويل بين الخزائن";
+}
+<div class="ptop">
+    <div>
+        <h1>🔁 تحويل بين الخزائن</h1>
+        <div class="sub">حركة خارج من المكتب المصدر وداخلة إلى المكتب المستلم بنفس الرقم المرجعي</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Treasury" asp-action="Index">الخزينة</a>
+    </div>
+</div>
+
+@if (ViewData["CanTransfer"] is true)
+{
+    <div class="card">
+        <form method="post" asp-controller="Treasury" asp-action="Transfer" class="form-grid">
+            @Html.AntiForgeryToken()
+            <div class="field">
+                <label for="fromOfficeId">من مكتب</label>
+                <select id="fromOfficeId" name="fromOfficeId" required>
+                    @foreach (var o in Model.Offices)
+                    {
+                        <option value="@o.Id">@o.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="toOfficeId">إلى مكتب</label>
+                <select id="toOfficeId" name="toOfficeId" required>
+                    @foreach (var o in Model.Offices)
+                    {
+                        <option value="@o.Id">@o.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label for="cash">نقدي (ج.م)</label><input id="cash" name="cash" type="number" step="0.5" min="0" value="0" oninput="tfTotal()" /></div>
+            <div class="field"><label for="wallet">محفظة إلكترونية (ج.م)</label><input id="wallet" name="wallet" type="number" step="0.5" min="0" value="0" oninput="tfTotal()" /></div>
+            <div class="field"><label for="insta">إنستاباي (ج.م)</label><input id="insta" name="insta" type="number" step="0.5" min="0" value="0" oninput="tfTotal()" /></div>
+            <div class="field"><label>الإجمالي</label><input id="tfTotalBox" value="0.00" readonly style="background:#f1f5f9;font-weight:800" /></div>
+            <div class="field"><label for="description">البيان</label><input id="description" name="description" placeholder="تحويل بين الخزائن" /></div>
+            <div class="form-actions"><button class="btn btn-primary" type="submit">تحويل</button></div>
+        </form>
+<script>
+    function tfTotal() {
+        var g = function (id) { var el = document.getElementById(id); return el ? (parseFloat(el.value) || 0) : 0; };
+        var total = g('cash') + g('wallet') + g('insta');
+        var box = document.getElementById('tfTotalBox');
+        if (box) box.value = total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return total;
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+        var f = document.querySelector('form[action*="Transfer"]');
+        if (f) f.addEventListener('submit', function (e) {
+            if (tfTotal() <= 0) { e.preventDefault(); alert('أدخل مبلغًا في خانة واحدة على الأقل.'); }
+        });
+    });
+</script>
+    </div>
+}
+else
+{
+    <div class="card"><div class="empty">التحويل بين الخزائن يحتاج حسابًا يرى كل المكاتب (مالك أو محاسب).</div></div>
+}

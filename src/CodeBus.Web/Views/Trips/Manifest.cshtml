@@ -1,0 +1,127 @@
+
+@model ManifestViewModel
+@{
+    ViewData["Title"] = "قائمة الركاب";
+    ViewData["BodyClass"] = "printable-page";
+    var trip = Model.Trip;
+}
+
+<div class="ptop">
+    <div>
+        <h1>قائمة الركاب</h1>
+        <div class="sub">قائمة ركاب الرحلة للقراءة فقط، تُقرأ على الهاتف وتُطبع</div>
+    </div>
+    <div class="row no-print">
+        @if (trip is not null)
+        {
+            <a class="btn ghost no-print" href="/Reports/StationManifest/@trip.Id">🧾 كشف ركاب المحطات</a>
+            <button class="btn gray" onclick="window.print()">🖨 طباعة</button>
+        }
+    </div>
+</div>
+
+@if (trip is not null)
+{
+    var inter = CodeBus.Core.Services.TripService.IntermediateOf(trip.IntermediateStationsJson);
+    if (inter.Count > 0)
+    {
+        <div class="card">
+            <b>المحطات الوسيطة (بالترتيب)</b>
+            <div class="sub" style="margin-top:6px">
+                @string.Join(" · ", inter.Select(x => string.IsNullOrWhiteSpace(x.Time) ? x.Name : x.Name + " " + x.Time))
+            </div>
+        </div>
+    }
+}
+
+@if (trip is not null && Model.StationLoads.Count > 0)
+{
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">ركاب كل محطة</h3>
+            <div class="card-sub">الصاعدون والنازلون على كل موقف بترتيب الخط، والعدد على الحافلة بعده@(Model.WholeLineTickets > 0 ? " · " + Fmt.Int(Model.WholeLineTickets) + " تذكرة بلا محطتين تُحسب من أول الخط إلى آخره" : "")</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>المحطة</th><th>الموعد</th><th>صاعدون</th><th>نازلون</th><th>على الحافلة بعدها</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.StationLoads)
+                {
+                    <tr>
+                        <td>@row.Name</td>
+                        <td class="small">@(string.IsNullOrWhiteSpace(row.Time) ? "—" : CodeBus.Core.Services.Fmt.Time12Of(row.Time!))</td>
+                        <td class="num">@Fmt.Int(row.Board)</td>
+                        <td class="num">@Fmt.Int(row.Alight)</td>
+                        <td class="num"><b>@Fmt.Int(row.OnboardAfter)</b></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card no-print">
+    <label for="tripPick">الرحلة</label>
+    <form method="get" asp-controller="Trips" asp-action="Manifest">
+        <select id="tripPick" name="id" onchange="this.form.submit()">
+            @foreach (var t in Model.Trips)
+            {
+                <option value="@t.Id" selected="@(trip is not null && t.Id == trip.Id)">
+                    @t.LineName · @Fmt.ToCairo(t.DepartureAtUtc).ToString("dd/MM/yyyy") @Fmt.Time12(t.DepartureAtUtc)
+                </option>
+            }
+        </select>
+        <noscript><button class="btn btn-primary btn-sm" type="submit">عرض</button></noscript>
+    </form>
+    @if (trip is not null)
+    {
+        <div class="sub" style="margin-top:6px">
+            عدد الركاب: <b>@Fmt.Int(Model.SoldCount)</b> من @Fmt.Int(Model.Seats)
+            @if (Model.Holds.Count > 0)
+            {
+                <span> · محجوز هاتفيًا: <b>@Fmt.Int(Model.Holds.Count)</b></span>
+            }
+        </div>
+    }
+</div>
+
+<div class="card">
+    @if (trip is null)
+    {
+        <p class="sub">لا توجد رحلات قادمة.</p>
+    }
+    else if (Model.Tickets.Count == 0 && Model.Holds.Count == 0)
+    {
+        <p class="sub">لا يوجد ركاب في هذه الرحلة بعد.</p>
+    }
+    else
+    {
+        @foreach (var t in Model.Tickets)
+        {
+            var due = t.DueAmount;
+            <div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #eef2f7">
+                <div style="flex:none;width:38px;height:38px;border-radius:10px;background:#eef2f7;color:#0f2a4a;display:flex;align-items:center;justify-content:center;font-weight:800">@t.SeatNumber</div>
+                <div style="flex:1;min-width:0">
+                    <b>@t.PassengerName</b><br />
+                    <span class="sub" dir="ltr">@(t.PassengerPhone ?? "—")</span><br />
+                    @{
+                        var fromSt = t.BoardStationId is null ? "—" : (Model.StationNames.TryGetValue(t.BoardStationId.Value, out var fn) ? fn : "—");
+                        var toSt = t.AlightStationId is null ? "—" : (Model.StationNames.TryGetValue(t.AlightStationId.Value, out var tn) ? tn : "—");
+                    }
+                    <span class="sub">من @fromSt ← إلى @toSt</span><br />
+                    <span class="sub">@t.TicketNumber · @(due > 0 ? "متبقي " + Fmt.Money(due) : "مدفوعة")</span>
+                </div>
+            </div>
+        }
+        @foreach (var h in Model.Holds)
+        {
+            <div style="display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #eef2f7">
+                <div style="flex:none;width:38px;height:38px;border-radius:10px;background:#dbeafe;color:#1e40af;display:flex;align-items:center;justify-content:center;font-weight:800">@h.SeatNumber</div>
+                <div style="flex:1;min-width:0">
+                    <b>@h.PassengerName</b> <span class="badge badge-info">محجوز هاتفيًا</span><br />
+                    <span class="sub" dir="ltr">@(h.PassengerPhone ?? "—")</span><br />
+                    <span class="sub">مثبَّت حتى @Fmt.Time12(h.ExpiresAtUtc)</span>
+                </div>
+            </div>
+        }
+    }
+</div>

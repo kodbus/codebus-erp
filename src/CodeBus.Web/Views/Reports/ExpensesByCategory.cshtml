@@ -1,0 +1,100 @@
+@model object
+@{
+    ViewData["Title"] = "المصروفات حسب التصنيف";
+    var cats = ViewData["Categories"] as IReadOnlyList<CodeBus.Core.Services.EntityReportService.ExpenseCategoryRow> ?? new List<CodeBus.Core.Services.EntityReportService.ExpenseCategoryRow>();
+    var offs = ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Services.EntityReportService.OfficeExpenseRow> ?? new List<CodeBus.Core.Services.EntityReportService.OfficeExpenseRow>();
+    var total = (decimal)(ViewData["Total"] ?? 0m);
+    var totalText = CodeBus.Core.Services.Fmt.Money(total);
+    var totalCount = cats.Sum(c => c.Count);
+}
+<div class="page-head">
+    <div>
+        <h2>المصروفات حسب التصنيف والمكتب</h2>
+        <div class="sub">@ViewData["PeriodLabel"] · حركات الخزينة الخارجة فقط (بلا الملغاة والمعكوسة) · النسبة من إجمالي مصروفات المدة · «أكبر تصنيف» في كل مكتب يوضح أين يذهب المال.</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Export" asp-route-kind="expenses" asp-route-mode="@ViewData["Mode"]" asp-route-month="@ViewData["Month"]" asp-route-year="@ViewData["Year"]" asp-route-from="@ViewData["From"]" asp-route-to="@ViewData["To"]">⬇️ تصدير CSV</a>
+        <a class="btn btn-ghost" asp-controller="Expenses" asp-action="Index">شاشة المصروفات</a>
+        <a class="btn btn-ghost" asp-action="Overview" asp-route-tab="cash">تقارير الخزينة</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="ExpensesByCategory" class="filters" style="margin:0">
+        <div class="field"><label>الفترة</label>
+            <select name="mode">
+                <option value="month" selected="@((string?)ViewData["Mode"] == "month")">شهر</option>
+                <option value="year" selected="@((string?)ViewData["Mode"] == "year")">سنة مالية</option>
+                <option value="range" selected="@((string?)ViewData["Mode"] == "range")">من تاريخ إلى تاريخ</option>
+            </select>
+        </div>
+        <div class="field"><label>الشهر</label><input name="month" type="month" value="@ViewData["Month"]" dir="ltr" /></div>
+        <div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="@ViewData["Year"]" dir="ltr" style="max-width:110px" /></div>
+        <div class="field"><label>من</label><input name="from" type="date" lang="en-GB" value="@ViewData["From"]" dir="ltr" /></div>
+        <div class="field"><label>إلى</label><input name="to" type="date" lang="en-GB" value="@ViewData["To"]" dir="ltr" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">عرض</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">حسب التصنيف</h3>
+        <div class="card-sub">إجمالي المصروفات: @totalText · عدد الحركات: @totalCount · عدد التصنيفات: @cats.Count</div></div></div>
+    @if (cats.Count == 0)
+    {
+        <div class="sub">لا مصروفات في هذه المدة.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>التصنيف</th><th>المبلغ</th><th>حركات</th><th>النسبة</th></tr></thead>
+            <tbody>
+            @foreach (var c in cats)
+            {
+                <tr>
+                    <td>@c.Category</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(c.Amount)</td>
+                    <td>@c.Count</td>
+                    <td>@c.SharePercent٪</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr style="font-weight:800">
+                    <td>الإجمالي</td><td>@totalText</td><td>@totalCount</td><td>100٪</td>
+                </tr>
+            </tfoot>
+        </table>
+    }
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">حسب المكتب</h3>
+        <div class="card-sub">@offs.Count مكتبًا صُرف منه في المدة</div></div></div>
+    @if (offs.Count == 0)
+    {
+        <div class="sub">لا مصروفات مرتبطة بمكتب في هذه المدة.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>المكتب</th><th>إجمالي المصروف</th><th>أكبر تصنيف</th><th>مبلغه</th></tr></thead>
+            <tbody>
+            @foreach (var o in offs)
+            {
+                <tr>
+                    <td>@o.Office</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(o.Amount)</td>
+                    <td>@o.TopCategory</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(o.TopAmount)</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr style="font-weight:800">
+                    <td>الإجمالي</td><td>@totalText</td><td colspan="2"></td>
+                </tr>
+            </tfoot>
+        </table>
+    }
+</div>

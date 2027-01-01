@@ -1,0 +1,110 @@
+@model object
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "تقويم العطلات";
+    var rows = ViewData["Rows"] as IReadOnlyList<HolidayService.Row> ?? new List<HolidayService.Row>();
+    var kinds = ViewData["Kinds"] as string[] ?? Array.Empty<string>();
+    var year = (int)(ViewData["Year"] ?? 2026);
+    var inactive = (bool)(ViewData["Inactive"] ?? false);
+    var paid = rows.Count(r => r.IsPaid);
+    var upcoming = rows.Count(r => r.DaysLeft >= 0);
+}
+<div class="ptop">
+    <div>
+        <h1>تقويم العطلات</h1>
+        <div class="sub">العطلات الرسمية وعطلات الشركة — يعتمد عليها الحضور وقواعد الجزاءات</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Shifts" asp-action="Index">📅 الورديات</a>
+        <a class="btn btn-ghost" asp-controller="Employees" asp-action="Index">👔 الموظفون</a>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('holNew').classList.add('show')">＋ عطلة</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-warn">@err</div> }
+
+<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#0f2a4a">@rows.Count</div>
+        <div class="sub">عطلة في @year</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#2563eb">@paid</div>
+        <div class="sub">مدفوعة الأجر</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#15803d">@upcoming</div>
+        <div class="sub">لم تأتِ بعد</div>
+    </div>
+</div>
+
+<form method="get" class="card" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    <div>
+        <label>السنة</label>
+        <input type="number" name="year" value="@year" min="2020" max="2099" style="width:110px" />
+    </div>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="inactive" value="true" checked="@inactive" /> إظهار الموقوف</label>
+    <button type="submit" class="btn btn-ghost">عرض</button>
+</form>
+
+<div class="card">
+    @if (rows.Count == 0)
+    {
+        <div class="sub">لا توجد عطلات مسجَّلة في @year — أضفها من زر «＋ عطلة».</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>العطلة</th><th>التاريخ</th><th>اليوم</th><th>النوع</th><th>الأجر</th><th>ملاحظة</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr>
+                    <td style="font-weight:700">@r.Name</td>
+                    <td>@r.Date.ToString("yyyy-MM-dd")</td>
+                    <td>@r.DayName</td>
+                    <td>@r.Kind</td>
+                    <td>@(r.IsPaid ? "مدفوعة" : "بلا أجر")</td>
+                    <td>@(string.IsNullOrWhiteSpace(r.Note) ? "—" : r.Note)</td>
+                    <td style="color:@(r.IsActive ? "#15803d" : "#6b7280");font-weight:700">@(r.IsActive ? (r.DaysLeft == 0 ? "اليوم" : r.DaysLeft > 0 ? "قادمة" : "مضت") : "موقوفة")</td>
+                    <td>
+                        <form method="post" asp-action="Toggle" style="margin:0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@r.Id" />
+                            <input type="hidden" name="year" value="@year" />
+                            <button type="submit" class="btn btn-sm btn-ghost">@(r.IsActive ? "إيقاف" : "تفعيل")</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="modal" id="holNew">
+    <div class="modal-box">
+        <h3 style="margin-top:0">عطلة جديدة</h3>
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <input type="hidden" name="year" value="@year" />
+            <label>اسم العطلة</label>
+            <input name="name" required minlength="2" placeholder="مثال: عيد الفطر" />
+            <label>التاريخ</label>
+            <input type="date" lang="en-GB" name="date" required />
+            <label>النوع</label>
+            <select name="kind">
+                @foreach (var k in kinds) { <option value="@k">@k</option> }
+            </select>
+            <label style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" name="isPaid" value="true" checked /> مدفوعة الأجر</label>
+            <label>ملاحظة (اختياري)</label>
+            <input name="note" />
+            <div class="row" style="margin-top:12px">
+                <button type="submit" class="btn btn-primary">حفظ</button>
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('holNew').classList.remove('show')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>

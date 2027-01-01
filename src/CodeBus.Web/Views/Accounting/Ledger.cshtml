@@ -1,0 +1,116 @@
+@model AccountingViewModel
+@{
+    ViewData["Title"] = "قيود اليومية";
+}
+<div class="ptop">
+    <div>
+        <h1>📘 قيود اليومية</h1>
+        <div class="sub">كل قيد بسطوره؛ لا يُقبل قيد غير متوازن ولا قيد داخل فترة مقفولة</div>
+    </div>
+    <div class="row">
+        <form method="post" asp-controller="Accounting" asp-action="PostMissing" style="margin:0"
+              onsubmit="return confirm('ترحيل كل حركات الخزينة الناقصة إلى قيود اليومية الآن؟ لن يُرحَّل شيء مرتين.');">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-primary">ترحيل الناقص الآن</button>
+        </form>
+        <a class="btn btn-ghost" asp-controller="Accounting" asp-action="Index">المحاسبة</a>
+    </div>
+</div>
+@{
+    var acct = ViewData["Account"] as string;
+    var acctLines = ViewData["AccountLines"] as IReadOnlyList<CodeBus.Core.Services.AccountingService.AccountLine>;
+}
+@if (!string.IsNullOrWhiteSpace(acct))
+{
+    <div class="card" style="border:1px solid #cfe0f5;background:#f7fbff;margin-bottom:12px">
+        <div class="card-head"><h3 class="card-title">كشف حساب @acct</h3>
+            <div class="card-sub">كل سطور هذا الحساب من اليومية — مدين @Fmt.Money((decimal)(ViewData["AccountDebit"] ?? 0m)) · دائن @Fmt.Money((decimal)(ViewData["AccountCredit"] ?? 0m)) · الرصيد @Fmt.Money((decimal)(ViewData["AccountDebit"] ?? 0m) - (decimal)(ViewData["AccountCredit"] ?? 0m))</div></div>
+        @if (acctLines is null || acctLines.Count == 0)
+        {
+            <p class="sub">لا سطور على هذا الحساب.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>التاريخ</th><th>القيد</th><th>البيان</th><th>مدين</th><th>دائن</th></tr></thead>
+                    <tbody>
+                    @foreach (var l in acctLines)
+                    {
+                        <tr>
+                            <td>@l.Date</td>
+                            <td dir="ltr">@l.Reference</td>
+                            <td>@l.Memo</td>
+                            <td class="num">@(l.Debit > 0 ? Fmt.Money(l.Debit) : "—")</td>
+                            <td class="num">@(l.Credit > 0 ? Fmt.Money(l.Credit) : "—")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <form method="get" style="margin-top:8px">
+            <input type="hidden" name="account" value="" />
+            <button type="submit" class="btn btn-ghost btn-sm">إخفاء الكشف</button>
+        </form>
+    </div>
+}
+<div class="card">
+        @if (ViewData["CanFixCashbox"] is true)
+    {
+        <div class="card" style="margin-top:10px">
+            <h3 class="card-title" style="margin-top:0">تصحيح نسبة ردّ إلى خزينة مكتب البيع (المالك)</h3>
+            <div class="small" style="margin-bottom:8px">لا يُعدَّل القيد الأصلي: عكس صريح على الخزينة الخطأ ثم إعادة تسجيل على الخزينة الصحيحة بتاريخ اليوم، مع سطر تدقيق.</div>
+            <form method="post" asp-action="FixRefundCashbox" class="filters" style="margin:0;flex-wrap:wrap;align-items:flex-end">
+                @Html.AntiForgeryToken()
+                <label>مرجع القيد الأصلي <input name="originalReference" placeholder="JE-T121" dir="ltr" required /></label>
+                <label>الخزينة الصحيحة <input name="targetAccount" placeholder="1010-37" dir="ltr" required /></label>
+                <label>السبب <input name="reason" value="تصحيح نسبة الخزينة إلى مكتب البيع" /></label>
+                <button class="btn or">تصحيح</button>
+            </form>
+        </div>
+    }
+        @if (ViewData["CanFixCashbox"] is true)
+    {
+        <div class="card" style="margin-top:10px">
+            <h3 class="card-title" style="margin-top:0">تصحيح مركز تكلفة قيد (المالك)</h3>
+            <div class="small" style="margin-bottom:8px">لا يُعدَّل القيد الأصلي ولا تاريخه: قيد إعادة تصنيف بنفس المبلغ على نفس الحساب بمركز التكلفة الصحيح بتاريخ اليوم، مربوط بمرجع الأصل، مع سطر تدقيق. الأرصدة والميزان لا يتغيّران.</div>
+            <form method="post" asp-action="FixCostCenter" class="filters" style="margin:0;flex-wrap:wrap;align-items:flex-end">
+                @Html.AntiForgeryToken()
+                <label>مرجع القيد الأصلي <input name="originalReference" placeholder="JE-CEF7B690" dir="ltr" required /></label>
+                <label>مركز التكلفة <input name="costCenter" placeholder="حافلة 734" required /></label>
+                <button class="btn or">تصحيح مركز التكلفة</button>
+            </form>
+        </div>
+    }
+
+@if (Model.Entries.Count == 0)
+    {
+        <div class="empty">لا قيود بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>المرجع</th><th>البيان</th><th>الحساب</th><th>مدين</th><th>دائن</th></tr></thead>
+                <tbody>
+                @foreach (var e in Model.Entries)
+                {
+                    <tr class="dayrow"><td colspan="6">@e.EntryDate · @(string.IsNullOrWhiteSpace(e.Reference) ? "—" : e.Reference) · @e.Memo</td></tr>
+                    foreach (var line in e.Lines)
+                    {
+                        <tr>
+                            <td class="small">@e.EntryDate</td>
+                            <td class="mono small">@(string.IsNullOrWhiteSpace(e.Reference) ? "—" : e.Reference)</td>
+                            <td class="small">@e.Memo</td>
+                            <td>@CodeBus.Core.Services.AccountingService.AccountLabel(line.AccountCode)</td>
+                            <td class="num">@(line.Debit == 0 ? "—" : Fmt.Money(line.Debit))</td>
+                            <td class="num">@(line.Credit == 0 ? "—" : Fmt.Money(line.Credit))</td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

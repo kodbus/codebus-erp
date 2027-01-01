@@ -1,0 +1,79 @@
+@model object
+@{
+    ViewData["Title"] = "إشغال الرحلات";
+    var rows = ViewData["Rows"] as IReadOnlyList<CodeBus.Core.Services.EntityReportService.TripOccupancyRow> ?? new List<CodeBus.Core.Services.EntityReportService.TripOccupancyRow>();
+    int seats = rows.Sum(r => r.Seats), sold = rows.Sum(r => r.Sold), held = rows.Sum(r => r.Held), empty = rows.Sum(r => r.Empty);
+    var revenue = rows.Sum(r => r.Revenue);
+    var occ = seats > 0 ? (int)Math.Round(sold * 100.0 / seats) : 0;
+    var full = rows.Count(r => r.Empty == 0 && r.Seats > 0);
+    var weak = rows.Count(r => r.Seats > 0 && r.Occupancy < 50);
+}
+<div class="page-head">
+    <div>
+        <h2>إشغال الرحلات — لكل رحلة</h2>
+        <div class="sub">@ViewData["PeriodLabel"] · المقاعد من الرحلة · المباع من التذاكر السارية · المحجوز مؤقتًا من الحجوزات المؤقتة السارية · الفارغ = المقاعد − المباع − المحجوز مؤقتًا · الإشغال = المباع ÷ المقاعد.</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Export" asp-route-kind="occupancy" asp-route-mode="@ViewData["Mode"]" asp-route-month="@ViewData["Month"]" asp-route-year="@ViewData["Year"]" asp-route-from="@ViewData["From"]" asp-route-to="@ViewData["To"]">⬇️ تصدير CSV</a>
+        <a class="btn btn-ghost" asp-action="Drivers">تقرير السائقين</a>
+        <a class="btn btn-ghost" asp-action="Buses">تقرير الحافلات</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Occupancy" class="filters" style="margin:0">
+        <div class="field"><label>الفترة</label>
+            <select name="mode">
+                <option value="month" selected="@((string?)ViewData["Mode"] == "month")">شهر</option>
+                <option value="year" selected="@((string?)ViewData["Mode"] == "year")">سنة مالية</option>
+                <option value="range" selected="@((string?)ViewData["Mode"] == "range")">من تاريخ إلى تاريخ</option>
+            </select>
+        </div>
+        <div class="field"><label>الشهر</label><input name="month" type="month" value="@ViewData["Month"]" dir="ltr" /></div>
+        <div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="@ViewData["Year"]" dir="ltr" style="max-width:110px" /></div>
+        <div class="field"><label>من</label><input name="from" type="date" lang="en-GB" value="@ViewData["From"]" dir="ltr" /></div>
+        <div class="field"><label>إلى</label><input name="to" type="date" lang="en-GB" value="@ViewData["To"]" dir="ltr" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">عرض</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">@ViewData["PeriodLabel"]</h3>
+        <div class="card-sub">@rows.Count رحلة · @sold تذكرة من @seats مقعدًا (إشغال @occ٪) · محجوز مؤقتًا @held · فارغ @empty · الإيراد @CodeBus.Core.Services.Fmt.Money(revenue) · @full رحلة مكتملة · @weak رحلة إشغالها أقل من ٥٠٪</div></div></div>
+    @if (rows.Count == 0)
+    {
+        <div class="sub">لا رحلات في هذه المدة.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>التحرك</th><th>الخط</th><th>الحافلة</th><th>السائق</th><th>مقاعد</th><th>مباع</th><th>محجوز مؤقتًا</th><th>فارغ</th><th>إشغال</th><th>الإيراد</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr>
+                    <td dir="ltr">@r.When</td>
+                    <td>@r.Line</td>
+                    <td>@r.Bus</td>
+                    <td>@r.Driver</td>
+                    <td>@r.Seats</td>
+                    <td>@r.Sold</td>
+                    <td>@r.Held</td>
+                    <td style="color:@(r.Empty == 0 ? "#15803d" : "#b45309");font-weight:700">@r.Empty</td>
+                    <td>@r.Occupancy٪</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.Revenue)</td>
+                    <td><a class="btn btn-sm btn-ghost" asp-controller="Trips" asp-action="Details" asp-route-id="@r.TripId">الرحلة</a></td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr style="font-weight:800">
+                    <td colspan="4">الإجمالي</td>
+                    <td>@seats</td><td>@sold</td><td>@held</td><td>@empty</td><td>@occ٪</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(revenue)</td><td></td>
+                </tr>
+            </tfoot>
+        </table>
+    }
+</div>

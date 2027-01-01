@@ -1,0 +1,43 @@
+@model SeatsViewModel
+@{
+    ViewData["Title"] = "المقاعد المتاحة";
+}
+<div class="ptop">
+    <div>
+        <h1>💺 المقاعد المتاحة</h1>
+        <div class="sub">المقاعد المتبقية في الرحلات القادمة. اضغط مقعدًا أخضر لبيعه</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Trips" asp-action="Index">كل الرحلات</a>
+    </div>
+</div>
+
+<div class="card">
+    <b>إجمالي المقاعد المتاحة: @Fmt.Int(Model.TotalAvailable)</b>
+    <span class="sub">في @Fmt.Int(Model.Trips.Count) رحلة</span>
+</div>
+
+@if (Model.Trips.Count == 0)
+{
+    <div class="card"><p class="sub">لا توجد رحلات قادمة.</p></div>
+}
+else
+{
+    foreach (var item in Model.Trips)
+    {
+        var trip = item.Trip;
+        var details = item.Details;
+        <div class="card">
+            <div class="row" style="justify-content:space-between">
+                <b>@trip.LineName</b>
+                <span class="sub">@Fmt.DateTime12(trip.DepartureAtUtc) · حافلة @trip.BusNumber · متاح @Fmt.Int(details.AvailableSeats)</span>
+            </div>
+            <p class="sub" style="margin:6px 0">
+                الرحلة: <b>@trip.LineName</b> · @Fmt.DateTime12(trip.DepartureAtUtc) · حافلة @trip.BusNumber@(trip.Driver is null ? "" : " · سائق " + trip.Driver.FullName)
+                <br />المتاح <b>@Fmt.Int(details.AvailableSeats)</b> من @Fmt.Int(trip.SeatCapacity) · المحجوز @Fmt.Int(details.SoldCount)
+            </p>
+            <partial name="_BusMap" model="new BusMapViewModel { Seats = details.Seats, Tickets = details.Tickets, Holds = Array.Empty<CodeBus.Core.Services.HoldService.Hold>(), Capacity = trip.SeatCapacity, TripId = trip.Id, CanBook = true }" />
+            <a class="btn btn-sm btn-ghost" style="margin-top:8px" asp-controller="Trips" asp-action="Details" asp-route-id="@trip.Id">فتح الرحلة</a>
+        </div>
+    }
+}

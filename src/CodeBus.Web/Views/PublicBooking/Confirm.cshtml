@@ -1,0 +1,74 @@
+@model CodeBus.Core.Services.HoldService.Hold
+@{
+    Layout = null;
+    var company = (string?)ViewData["Company"] ?? "كود باص";
+    var trip = ViewData["Trip"] as CodeBus.Core.Domain.Trip;
+    var office = ViewData["Office"];
+    var officeName = office?.GetType().GetProperty("Name")?.GetValue(office) as string;
+    var officePhone = office?.GetType().GetProperty("Phone")?.GetValue(office) as string;
+    var now = ViewData["Now"] as DateTime? ?? DateTime.UtcNow;
+    var minutesLeft = Math.Max(0, (int)Math.Ceiling((Model.ExpiresAtUtc - now).TotalMinutes));
+    var shortName = (Model.PassengerName ?? "").Trim();
+    shortName = shortName.Length == 0 ? "راكب" : shortName.Split(' ')[0];
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>تأكيد الحجز المعلّق — @company</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: #eef2f7; color: #16233a; margin: 0; padding: 16px; }
+        .card { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 18px; box-shadow: 0 8px 24px rgba(11,31,58,.08); }
+        h1 { font-size: 19px; margin: 0 0 6px; }
+        .sub { color: #64748b; font-size: 13px; }
+        .big { font-size: 34px; font-weight: 800; color: #b45309; text-align: center; margin: 12px 0 4px; }
+        table { width: 100%; font-size: 14px; border-collapse: collapse; margin: 10px 0; }
+        th { text-align: right; color: #64748b; font-weight: 600; padding: 5px 0; width: 40%; }
+        .note { background: #fef3c7; color: #92400e; border-radius: 10px; padding: 10px; font-size: 13px; margin-top: 10px; }
+        .btn { display: block; text-align: center; text-decoration: none; background: #f2a71b; color: #23180a; border-radius: 12px; padding: 12px; font-weight: 800; margin-top: 12px; }
+        .foot { text-align: center; color: #94a3b8; font-size: 11px; margin-top: 12px; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <h1>تم تسجيل حجزك المعلّق</h1>
+    <div class="sub">@shortName · كرسي <b>@Model.SeatNumber</b>@(trip is null ? "" : " · " + trip.LineName + " · " + Fmt.DateTime12(trip.DepartureAtUtc))</div>
+
+    <div class="big"><span id="mins">@minutesLeft</span> دقيقة</div>
+    <div class="sub" style="text-align:center">مهلة الحجز — ينتهي في @Fmt.DateTime12(Model.ExpiresAtUtc)</div>
+
+    <table>
+        <tr><th>رقم الحجز المعلّق</th><td class="mono">H-@Model.Id.ToString("000000")</td></tr>
+        <tr><th>الكرسي</th><td>@Model.SeatNumber</td></tr>
+        @if (trip is not null)
+        {
+            <tr><th>الخط</th><td>@trip.LineName</td></tr>
+            <tr><th>الانطلاق</th><td>@Fmt.DateTime12(trip.DepartureAtUtc)</td></tr>
+        }
+        @if (!string.IsNullOrWhiteSpace(officeName))
+        {
+            <tr><th>مكتب التأكيد</th><td>@officeName @(string.IsNullOrWhiteSpace(officePhone) ? "" : " — " + officePhone)</td></tr>
+        }
+    </table>
+
+    <div class="note">
+        هذا حجز معلّق بلا دفع. أكّده في المكتب قبل انتهاء المهلة، وإن انتهت المهلة يُتحرَّر الكرسي تلقائيًا لغيره.
+    </div>
+    <a class="btn" href="/book">رجوع إلى الرحلات</a>
+    <div class="foot">@company · لا يُطلب أي دفع على هذه الصفحة</div>
+</div>
+<script>
+    (function () {
+        var el = document.getElementById('mins');
+        if (!el) return;
+        var left = parseInt(el.textContent, 10) || 0;
+        var t = setInterval(function () {
+            left = left - 1;
+            if (left <= 0) { clearInterval(t); el.textContent = '0'; location.reload(); return; }
+            el.textContent = left;
+        }, 60000);
+    })();
+</script>
+</body>
+</html>

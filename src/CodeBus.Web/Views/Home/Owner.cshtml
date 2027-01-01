@@ -1,0 +1,217 @@
+@model OwnerDashboardViewModel
+@{
+    ViewData["Title"] = "لوحة المالك";
+}
+@if (!Model.Allowed)
+{
+    <div class="card"><p class="muted">هذه اللوحة للمدير فقط.</p></div>
+    return;
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">لوحة المالك</h3>
+            <div class="card-sub">مقارنة المكاتب وأفضل الخطوط وأوقات الذروة</div>
+        </div>
+        <form method="get" asp-action="Owner" style="display:flex;gap:6px;align-items:center">
+            <input type="month" name="m" value="@Model.Month" onchange="this.form.submit()" style="max-width:170px" />
+            <noscript><button type="submit" class="btn btn-sm">عرض</button></noscript>
+        </form>
+    </div>
+</div>
+
+@{
+    // بند ١٦ (ب): بطاقة الرقم تتلوّن بمقارنتها بمتوسط آخر ثلاثة أشهر — أخضر أعلى، رمادي مساوٍ، أحمر أدنى.
+    var avg = Model.AvgMonthlyRevenue;
+    var revState = avg <= 0 ? "" : Model.Revenue > avg * 1.02m ? "kpi-up" : Model.Revenue < avg * 0.98m ? "kpi-down" : "kpi-flat";
+    var occState = Model.Occupancy >= 70 ? "kpi-up" : Model.Occupancy >= 40 ? "kpi-flat" : "kpi-down";
+}
+<div class="kpis">
+    <div class="kpi"><span>رحلات</span><b>@Fmt.Int(Model.Trips)</b></div>
+    <div class="kpi"><span>ركاب</span><b class="pos">@Fmt.Int(Model.Passengers)</b></div>
+    <div class="kpi @revState"><span>إيراد تقديري</span><b>@Fmt.Money(Model.Revenue)</b>
+        @if (avg > 0)
+        {
+            <small class="muted">متوسط ٣ أشهر: @Fmt.Money(avg)</small>
+        }
+    </div>
+    <div class="kpi @occState"><span>متوسط الإشغال</span><b>@Fmt.Int(Model.Occupancy)%</b></div>
+</div>
+
+<div class="card">
+    <h3 class="card-title" style="margin-bottom:8px">مقارنة المكاتب</h3>
+    @if (Model.Offices.Count == 0)
+    {
+        <p class="muted">لا رحلات في هذا الشهر.</p>
+    }
+    else
+    {
+        var maxOffice = Math.Max(1m, Model.Offices.Max(o => o.Revenue));
+        <div class="bars" role="img" aria-label="إيراد كل مكتب">
+            @foreach (var r in Model.Offices.OrderByDescending(o => o.Revenue))
+            {
+                var pct = (int)Math.Round((double)(r.Revenue * 100m / maxOffice));
+                <div class="bar-row">
+                    <span class="bar-label">@r.Name</span>
+                    <span class="bar-track"><span class="bar-fill" style="width:@(Math.Max(4, pct))%"></span></span>
+                    <b class="bar-val">@Fmt.Money(r.Revenue)</b>
+                </div>
+            }
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>المكتب</th><th>رحلات</th><th>ركاب</th><th>إشغال</th><th>إيراد</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Offices)
+                {
+                    <tr>
+                        <td>@r.Name</td>
+                        <td class="num">@Fmt.Int(r.Trips)</td>
+                        <td class="num">@Fmt.Int(r.Passengers)</td>
+                        <td class="num">@Fmt.Int(r.Occupancy)%</td>
+                        <td class="num"><b>@Fmt.Money(r.Revenue)</b></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h3 class="card-title" style="margin-bottom:8px">أفضل الخطوط (بالإيراد)</h3>
+    @if (Model.Routes.Count == 0)
+    {
+        <p class="muted">لا بيانات.</p>
+    }
+    else
+    {
+        var maxRoute = Math.Max(1m, Model.Routes.Max(o => o.Revenue));
+        <div class="bars" role="img" aria-label="إيراد كل خط">
+            @foreach (var r in Model.Routes.OrderByDescending(o => o.Revenue))
+            {
+                var pct = (int)Math.Round((double)(r.Revenue * 100m / maxRoute));
+                <div class="bar-row">
+                    <span class="bar-label">@r.Name</span>
+                    <span class="bar-track"><span class="bar-fill amber" style="width:@(Math.Max(4, pct))%"></span></span>
+                    <b class="bar-val">@Fmt.Money(r.Revenue)</b>
+                </div>
+            }
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الخط</th><th>رحلات</th><th>ركاب</th><th>إيراد</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Routes)
+                {
+                    <tr>
+                        <td>@r.Name</td>
+                        <td class="num">@Fmt.Int(r.Trips)</td>
+                        <td class="num">@Fmt.Int(r.Passengers)</td>
+                        <td class="num"><b>@Fmt.Money(r.Revenue)</b></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h3 class="card-title" style="margin-bottom:8px">أوقات الذروة (عدد الركاب حسب ساعة التحرك)</h3>
+    @if (Model.Hours.Count == 0)
+    {
+        <p class="muted">لا بيانات.</p>
+    }
+    else
+    {
+        var max = Math.Max(1, Model.Hours.Max(h => h.Passengers));
+        <div style="display:flex;align-items:flex-end;gap:6px;height:150px;margin-top:10px">
+            @foreach (var h in Model.Hours)
+            {
+                var px = Math.Max(3, (int)Math.Round(h.Passengers * 120.0 / max));
+                <div style="flex:1;text-align:center">
+                    <div style="background:#1c5a9e;border-radius:4px 4px 0 0;height:@(px)px" title="@h.Hour: @h.Passengers"></div>
+                    <div class="muted small" style="font-size:11px">@h.Hour</div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@if (Model.Forecast is not null)
+{
+    var f = Model.Forecast;
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">توقع إيراد الشهر القادم (@f.NextMonthLabel)</h3>
+                <div class="card-sub">@f.Basis — <b>تقدير لا وعد</b>، وأرقامه من بيانات مسجّلة فقط.</div>
+            </div>
+        </div>
+        <div class="kpis">
+            <div class="kpi kpi-down"><span>متشائم (−15%)</span><b>@Fmt.Money(f.Low)</b></div>
+            <div class="kpi kpi-flat"><span>متوسط</span><b>@Fmt.Money(f.Mid)</b></div>
+            <div class="kpi kpi-up"><span>متفائل (+15%)</span><b>@Fmt.Money(f.High)</b></div>
+        </div>
+        <div class="muted small">عدد رحلات الشهر القادم المجدولة: @Fmt.Int(f.NextMonthTrips) · متوسط إيراد الرحلة: @Fmt.Money(f.AvgPerTripRevenue) ج · الأشهر المستخدمة: @Fmt.Int(f.MonthsUsed)</div>
+    </div>
+}
+
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">تنبيه الرحلة الضعيفة</h3>
+            <div class="card-sub">الحدّان افتراضيان ويمكن تغييرهما: الرحلة «ضعيفة» إذا كان إشغالها أقل من @Model.WeakPct٪، ويُنبَّه قبل موعدها بـ@(Model.WeakHours) ساعة.</div>
+        </div>
+        <form method="post" asp-action="SaveWeakTripSettings" style="display:flex;gap:6px;align-items:end;flex-wrap:wrap">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="m" value="@Model.Month" />
+            <label class="small">أقل من (٪)<input type="number" name="pct" min="1" max="100" value="@Model.WeakPct" style="width:80px" /></label>
+            <label class="small">قبل (ساعات)<input type="number" name="hours" min="1" max="72" value="@Model.WeakHours" style="width:90px" /></label>
+            <button type="submit" class="btn btn-sm btn-primary">حفظ الحدّ</button>
+        </form>
+    </div>
+    @if (Model.WeakTrips.Count == 0)
+    {
+        <p class="muted">لا رحلة ضعيفة داخل نافذة @Model.WeakHours ساعة القادمة.</p>
+    }
+    else
+    {
+        <div class="weak-list">
+            @foreach (var t in Model.WeakTrips)
+            {
+                <div class="weak-item">
+                    <b>@t.Label</b>
+                    <span>انطلاق @Fmt.DateTime12(t.DepartureUtc)</span>
+                    <span class="badge badge-warn">@t.Sold/@t.Capacity · @t.OccupancyPct%</span>
+                    <span class="muted small">بقي @t.HoursLeft ساعة</span>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@if (Model.TripCards.Count > 0)
+{
+    <div class="card">
+        <h3 class="card-title" style="margin-bottom:8px">رحلات الشهر بحالة ملوّنة</h3>
+        <div class="trip-cards">
+            @foreach (var t in Model.TripCards)
+            {
+                var cls = t.Status switch
+                {
+                    CodeBus.Core.Domain.TripStatus.Completed => "tc-done",
+                    CodeBus.Core.Domain.TripStatus.Cancelled => "tc-cancel",
+                    CodeBus.Core.Domain.TripStatus.Departed => "tc-open",
+                    _ => "tc-soon"
+                };
+                <div class="trip-card @cls">
+                    <b>@t.Label</b>
+                    <span class="small">@Fmt.DateTime12(t.DepartureUtc)</span>
+                    <span class="badge">@t.Sold/@t.Capacity · @t.Occupancy%</span>
+                </div>
+            }
+        </div>
+    </div>
+}

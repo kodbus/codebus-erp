@@ -1,0 +1,109 @@
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "طلب مقعد من مكتب آخر";
+    var rows = ViewData["Rows"] as IReadOnlyList<CodeBus.Core.Services.SeatRequestService.Row> ?? new List<CodeBus.Core.Services.SeatRequestService.Row>();
+    var trips = ViewData["Trips"] as List<Trip> ?? new List<Trip>();
+    var myOffice = ViewData["MyOffice"] as int?;
+    var seesAll = ViewData["SeesAll"] as bool? ?? false;
+}
+<div class="ptop">
+    <div>
+        <h1>💺 طلب مقعد من مكتب آخر</h1>
+        <div class="sub">تطلب مقاعد في رحلة مكتب آخر، وهو يقبل أو يرفض. لا حجز بلا قبول، ولا يُغيَّر حجز قائم، ولا حذف.</div>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <h3 style="margin-top:0">طلب جديد</h3>
+    <form method="post" asp-action="Create">
+        @Html.AntiForgeryToken()
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <span style="flex:2;min-width:240px"><label class="sub small">الرحلة (رحلات المكاتب الأخرى)</label>
+                <select name="tripId" required style="width:100%">
+                    <option value="">— اختر رحلة —</option>
+                    @foreach (var t in trips)
+                    {
+                        <option value="@t.Id">@t.Code · @t.LineName · @CodeBus.Core.Services.Fmt.DateTime12(t.DepartureAtUtc)@CodeBus.Core.Services.TripLabel.BusSuffix(t)</option>
+                    }
+                </select></span>
+            <span style="flex:1;min-width:90px"><label class="sub small">عدد المقاعد</label>
+                <input name="count" type="number" min="1" max="20" value="1" required style="width:100%" /></span>
+            <span style="flex:1;min-width:150px"><label class="sub small">اسم الراكب (اختياري)</label>
+                <input name="passengerName" style="width:100%" /></span>
+        </div>
+        <div class="field" style="margin-top:8px"><label for="note">ملاحظة للمكتب</label>
+            <input id="note" name="note" placeholder="اختياري" /></div>
+        <div class="form-actions" style="margin-top:8px"><button type="submit" class="btn btn-primary">إرسال الطلب</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">سجل الطلبات (@rows.Count)</h3>
+    @if (rows.Count == 0)
+    {
+        <div class="sub">لا طلبات بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap"><table class="table">
+            <thead><tr><th>الوقت</th><th>الرحلة</th><th>من مكتب</th><th>إلى مكتب</th><th>العدد</th><th>الحالة</th><th>المستحق</th><th>التذاكر</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr>
+                    <td class="small">@CodeBus.Core.Services.Fmt.DateTime12(r.CreatedAtUtc)</td>
+                    <td class="small">@r.TripCode</td>
+                    <td class="small">@r.FromOffice</td>
+                    <td class="small">@r.ToOffice</td>
+                    <td>@r.Count</td>
+                    <td>
+                        @if (r.Status == "accepted") { <span class="tag ok">مقبول</span> }
+                        else if (r.Status == "rejected") { <span class="tag warn">مرفوض</span> }
+                        else if (r.Status == "canceled") { <span class="tag">ملغى</span> }
+                        else { <span class="tag">بانتظار الرد</span> }
+                        @if (!string.IsNullOrWhiteSpace(r.DecisionNote)) { <div class="sub small">@r.DecisionNote</div> }
+                    </td>
+                    <td class="small">
+                        @if (r.Amount > 0)
+                        {
+                            <b>@CodeBus.Core.Services.Fmt.Money(r.Amount)</b>
+                            @if (r.SettledAtUtc is not null)
+                            {
+                                <div class="sub small" style="color:#166534">سُوّي @CodeBus.Core.Services.Fmt.DateTime12(r.SettledAtUtc.Value) — @(r.SettledByName ?? "")</div>
+                            }
+                            else
+                            {
+                                <div class="sub small" style="color:#b45309">مستحق لم يُسوَّ بعد</div>
+                            }
+                        }
+                        else { <span class="sub small">—</span> }
+                    </td>
+                    <td class="small" dir="ltr" style="text-align:right">@(r.TicketNumbers ?? "—")</td>
+                    <td class="small" style="white-space:nowrap">
+                        @if (r.Status == "accepted" && r.SettledAtUtc is null && seesAll)
+                        {
+                            <form method="post" asp-action="Settle" asp-route-id="@r.Id" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()<input name="reference" placeholder="مرجع التسوية" style="max-width:120px" />
+                                <button type="submit" class="btn btn-sm btn-primary">تسوية</button>
+                            </form>
+                        }
+                        @if (r.Status == "pending")
+                        {
+                            <form method="post" asp-action="Accept" asp-route-id="@r.Id" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()<button type="submit" class="btn btn-sm btn-primary">قبول</button>
+                            </form>
+                            <form method="post" asp-action="Reject" asp-route-id="@r.Id" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()<input name="reason" placeholder="سبب الرفض" required minlength="2" style="max-width:110px" />
+                                <button type="submit" class="btn btn-sm btn-ghost">رفض</button>
+                            </form>
+                            <form method="post" asp-action="Cancel" asp-route-id="@r.Id" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()<button type="submit" class="btn btn-sm btn-ghost">إلغاء</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</div>

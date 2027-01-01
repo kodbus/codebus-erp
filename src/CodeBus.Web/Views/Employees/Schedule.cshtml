@@ -1,0 +1,58 @@
+@model CodeBus.Core.Domain.Employee
+@{
+    ViewData["Title"] = "جدول عمل الموظف";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">جدول العمل · @Model.FullName</h3>
+            <div class="card-sub">بداية ونهاية الوردية بصيغة 24 ساعة، والرقم السري للتحقق من الحضور.</div>
+        </div>
+        <div class="row">
+            <a class="btn btn-ghost btn-sm" href="/Employees/File/@Model.Id">ملف الموظف</a>
+            <a class="btn btn-ghost btn-sm" href="/Payroll">رجوع إلى المرتبات</a>
+        </div>
+    </div>
+    @if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+    <form method="post" asp-controller="Employees" asp-action="SaveSchedule">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@Model.Id" />
+        <div class="form-grid">
+            <div class="field"><label for="st">بداية العمل</label><input id="st" name="startTime" type="time" value="@Model.StartTime" /></div>
+            <div class="field"><label for="en">نهاية العمل</label><input id="en" name="endTime" type="time" value="@Model.EndTime" /></div>
+            @{
+                var canSeePin = ViewData["CanSeePin"] as bool? == true;
+            }
+            <div class="field">
+                <label for="pin">رمز PIN للحضور</label>
+                @if (canSeePin)
+                {
+                    <div style="display:flex;gap:6px;align-items:center">
+                        <input id="pin" name="pin" inputmode="numeric" type="password" autocomplete="off" value="@Model.Pin" style="flex:1" />
+                        <button type="button" class="btn btn-sm btn-ghost" id="pinEye" onclick="togglePin()">👁 إظهار</button>
+                    </div>
+                    <div class="small muted" style="margin-top:4px">الرمز مخفي — أنت وحدك (المالك) من يراه ويغيّره.</div>
+                }
+                else
+                {
+                    <input id="pin" name="pin" type="password" value="" placeholder="•••• (مخفي)" readonly autocomplete="off" />
+                    <div class="small muted" style="margin-top:4px">الرمز مخفي — المالك وحده يراه ويغيّره.</div>
+                }
+            </div>
+        </div>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">حفظ</button></div>
+    </form>
+    <script>
+        function togglePin() {
+            var el = document.getElementById('pin');
+            var b = document.getElementById('pinEye');
+            if (!el || !b) return;
+            var shown = el.type === 'text';
+            el.type = shown ? 'password' : 'text';
+            b.textContent = shown ? '👁 إظهار' : '🙈 إخفاء';
+        }
+    </script>
+    <div class="alert alert-warn" style="margin-top:14px">
+        سجل الحضور والانصراف وأيام العمل والأجازات المدفوعة غير منقولة بعد من القديمة؛ هذه الشاشة تحفظ الوردية والرمز فقط حتى يُنقل سجل الحضور.
+    </div>
+</div>

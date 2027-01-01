@@ -1,0 +1,50 @@
+@model IReadOnlyList<CodeBus.Core.Services.AccountMapCatalog.Line>
+@{
+    ViewData["Title"] = "خريطة الحسابات";
+}
+<div class="ptop">
+    <div>
+        <h1>🧭 خريطة الحسابات</h1>
+        <div class="sub">كل نوع حركة وطرفا قيده — كما يُرحَّل فعلًا في اليومية، لا كما يُفترض.</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Accounting" asp-action="Accounts">دليل الحسابات</a>
+        <a class="btn btn-ghost" asp-controller="Accounting" asp-action="Index">المحاسبة</a>
+    </div>
+</div>
+
+<div class="card">
+    <h2 style="margin-top:0">حركات الخزينة</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>نوع الحركة</th><th>مدين</th><th>دائن</th><th>ملاحظة</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td>@r.Kind</td>
+                    <td>@r.Debit</td>
+                    <td>@r.Credit</td>
+                    <td class="small">@r.Note</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="sub" style="margin-top:8px">«خزينة المكتب» تعني حساب نقدية المكتب (1010 أو 1010-رقم المكتب)، و«1030» للمحفظة الإلكترونية.</div>
+</div>
+
+<div class="card">
+    <h2 style="margin-top:0">مستندات غير خزينة</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>المستند</th><th>مدين</th><th>دائن</th><th>ملاحظة</th></tr></thead>
+            <tbody>
+            @foreach (var d in CodeBus.Core.Services.AccountMapCatalog.Documents)
+            {
+                <tr><td>@d.Kind</td><td>@d.Debit</td><td>@d.Credit</td><td class="small">@d.Note</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

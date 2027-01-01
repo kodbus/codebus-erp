@@ -1,0 +1,57 @@
+@model MessageTemplatesViewModel
+@{
+    ViewData["Title"] = "قوالب رسائل واتساب";
+    var placeholders = new (string Key, string Meaning)[]
+    {
+        ("{الاسم}", "اسم الراكب/العميل"),
+        ("{الرحلة}", "اسم الخط أو الرحلة"),
+        ("{التاريخ}", "تاريخ الرحلة"),
+        ("{الوقت}", "وقت الانطلاق"),
+        ("{المقعد}", "رقم المقعد"),
+        ("{من}", "محطة الصعود"),
+        ("{إلى}", "محطة النزول"),
+        ("{الفاتورة}", "رقم الفاتورة"),
+        ("{المبلغ}", "المبلغ"),
+        ("{هاتف الشركة}", "هاتف الشركة من الإعدادات")
+    };
+}
+<div class="ptop">
+    <div>
+        <h1>💬 قوالب رسائل واتساب</h1>
+        <div class="sub">قالب لكل مستند؛ الخانات بين الأقواس تُملأ تلقائيًا عند فتح الرسالة، ويُستبدل غير المعروف بفراغ.</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">الخانات المتاحة</h3>
+        <div class="card-sub">انسخ الخانة كما هي في القالب.</div></div></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+        @foreach (var p in placeholders)
+        {
+            <span class="btn sm gray" title="@p.Meaning">@p.Key — @p.Meaning</span>
+        }
+    </div>
+</div>
+
+<form method="post" asp-action="SaveMessageTemplates">
+    @Html.AntiForgeryToken()
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">قالب التذكرة</h3>
+            <div class="card-sub">يُستخدم في صفحة الرسائل الجماعية. (شاشة التذكرة تبني رسالتها التفصيلية بنفسها لأنها تحمل المقاعد والإجمالي ووقت الحضور.)</div></div></div>
+        <textarea name="ticket" rows="4" style="width:100%" @(Model.CanManage ? "" : "readonly")>@Model.Ticket</textarea>
+    </div>
+    <div class="card" style="margin-top:12px">
+        <div class="card-head"><div><h3 class="card-title">قالب الرحلة</h3>
+            <div class="card-sub">رسالة تفاصيل الرحلة (الخط والتاريخ والوقت ومحطتي الصعود والنزول) — محفوظة للاستخدام في رسائل الرحلات.</div></div></div>
+        <textarea name="trip" rows="4" style="width:100%" @(Model.CanManage ? "" : "readonly")>@Model.Trip</textarea>
+    </div>
+    <div class="card" style="margin-top:12px">
+        <div class="card-head"><div><h3 class="card-title">قالب الفاتورة</h3>
+            <div class="card-sub">رسالة إشعار العميل برقم الفاتورة ومبلغها — زر «📲 واتساب» بجانب كل فاتورة في صفحة الفواتير الضريبية.</div></div></div>
+        <textarea name="invoice" rows="4" style="width:100%" @(Model.CanManage ? "" : "readonly")>@Model.Invoice</textarea>
+    </div>
+    @if (Model.CanManage)
+    {
+        <div class="row" style="margin-top:12px"><button class="btn btn-primary" type="submit">حفظ القوالب</button></div>
+    }
+</form>

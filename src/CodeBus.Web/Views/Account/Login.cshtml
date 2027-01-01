@@ -1,0 +1,26 @@
+@model LoginViewModel
+@{
+    Layout = "_LoginLayout";
+    ViewData["Title"] = "تسجيل الدخول";
+}
+<div class="authv2-card">
+    <img src="~/img/kodbus-logo.png" alt="كود باص — KODBUS" class="authv2-logo" />
+</div>
+<div class="authv2-brand">كود باص — النسخة الجديدة</div>
+<div class="authv2-sub">تسجيل الدخول</div>
+
+@if (ViewData.ModelState.ErrorCount > 0)
+{
+    <div class="authv2-err" asp-validation-summary="All"></div>
+}
+
+<form method="post" asp-controller="Account" asp-action="Login" class="authv2-form">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="ReturnUrl" />
+    <label class="authv2-label" asp-for="UserName">البريد الإلكتروني</label>
+    <input class="authv2-input" asp-for="UserName" autocomplete="username" autofocus placeholder="owner@codebus.app أو owner" />
+    <label class="authv2-label" asp-for="Password">كلمة المرور</label>
+    <input class="authv2-input" asp-for="Password" type="password" autocomplete="current-password" />
+    <button type="submit" class="authv2-btn">دخول</button>
+</form>
+<a class="authv2-link" asp-controller="Account" asp-action="Forgot">نسيت كلمة المرور؟</a>

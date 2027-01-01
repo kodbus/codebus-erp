@@ -1,0 +1,54 @@
+@model CodeBus.Core.Services.EntityReportService.Report<CodeBus.Core.Services.EntityReportService.OfficeRow>
+@{
+    ViewData["Title"] = "تقرير المكاتب";
+    var totalSales = Model.Rows.Sum(r => r.Sales) + (Model.Unallocated?.Sales ?? 0);
+    var totalExp = Model.Rows.Sum(r => r.Expenses) + (Model.Unallocated?.Expenses ?? 0);
+}
+<div class="page-head">
+    <div>
+        <h2>🏢 تقرير المكاتب — المبيعات والمصروفات وصافي الدخل</h2>
+        <div class="sub">@ViewData["PeriodLabel"] · المبيعات = قيمة التذاكر الصادرة (السعر − الخصم + الشنطة) · المصروفات = مستندات المصروف السارية. ما ليس مربوطًا بمكتب يظهر في سطر «غير موزّع».</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Buses">🚌 تقرير الحافلات</a>
+        <a class="btn btn-ghost" asp-action="Export" asp-route-kind="offices" asp-route-mode="@ViewData["Mode"]" asp-route-month="@ViewData["Month"]" asp-route-year="@ViewData["Year"]" asp-route-from="@ViewData["From"]" asp-route-to="@ViewData["To"]">⬇️ تصدير CSV</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Offices" class="filters" style="margin:0">
+        <div class="field"><label>الفترة</label>
+            <select name="mode">
+                <option value="month" selected="@((string?)ViewData["Mode"] == "month")">شهر</option>
+                <option value="year" selected="@((string?)ViewData["Mode"] == "year")">سنة مالية</option>
+                <option value="range" selected="@((string?)ViewData["Mode"] == "range")">من تاريخ إلى تاريخ</option>
+            </select>
+        </div>
+        <div class="field"><label>الشهر</label><input name="month" type="month" value="@ViewData["Month"]" dir="ltr" /></div>
+        <div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="@ViewData["Year"]" dir="ltr" style="max-width:110px" /></div>
+        <div class="field"><label>من</label><input name="from" type="date" lang="en-GB" value="@ViewData["From"]" dir="ltr" /></div>
+        <div class="field"><label>إلى</label><input name="to" type="date" lang="en-GB" value="@ViewData["To"]" dir="ltr" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">عرض</button></div>
+        <div class="field"><label>&nbsp;</label><span class="muted small">بداية السنة المالية: شهر @ViewData["FiscalStart"] (من إعداد المحاسبة)</span></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">@ViewData["PeriodLabel"]</h3>
+        <div class="card-sub">@Model.Rows.Count مكتبًا · المبيعات @CodeBus.Core.Services.Fmt.Money(totalSales) · المصروفات @CodeBus.Core.Services.Fmt.Money(totalExp) · الصافي @CodeBus.Core.Services.Fmt.Money(totalSales - totalExp)</div></div></div>
+    <table class="table">
+        <thead><tr><th>المكتب</th><th>المبيعات</th><th>المصروفات</th><th>صافي الدخل</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Rows)
+        {
+            <tr><td>@r.Name</td><td>@CodeBus.Core.Services.Fmt.Money(r.Sales)</td><td>@CodeBus.Core.Services.Fmt.Money(r.Expenses)</td><td>@CodeBus.Core.Services.Fmt.Money(r.Net)</td></tr>
+        }
+        @if (Model.Unallocated is { } u)
+        {
+            <tr style="background:#fff7ed"><td>@u.Name</td><td>@CodeBus.Core.Services.Fmt.Money(u.Sales)</td><td>@CodeBus.Core.Services.Fmt.Money(u.Expenses)</td><td>@CodeBus.Core.Services.Fmt.Money(u.Net)</td></tr>
+        }
+        </tbody>
+        <tfoot><tr style="font-weight:800"><td>الإجمالي</td><td>@CodeBus.Core.Services.Fmt.Money(totalSales)</td><td>@CodeBus.Core.Services.Fmt.Money(totalExp)</td><td>@CodeBus.Core.Services.Fmt.Money(totalSales - totalExp)</td></tr></tfoot>
+    </table>
+</div>

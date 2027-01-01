@@ -1,0 +1,400 @@
+@model PartsViewModel
+@{
+    ViewData["Title"] = "المخزون وقطع الغيار";
+    var parts = Model.Parts;
+}
+<div class="ptop">
+    <div>
+        <h1>المخزون وقطع الغيار</h1>
+        <div class="sub">أصناف القطع، الرصيد، التوريد والصرف على الحافلات</div>
+    </div>
+    @if (Model.CanManage)
+    {
+        <div class="row" style="gap:6px">
+            <a class="btn btn-ghost" asp-action="Count" title="جرد بالباركود — يقارن المعدود بالنظام بلا تعديل رصيد">📦 جرد بالباركود</a>
+            <button class="btn or" type="button" onclick="openBox('partBox')">＋ صنف</button>
+            <button class="btn ghost" type="button" onclick="openBox('moveBox')">⬇ توريد</button>
+            <button class="btn ghost" type="button" onclick="openBox('moveBox')">⬆ صرف لحافلة</button>
+            <button class="btn ghost" type="button" onclick="openBox('adjustBox')">🧮 جرد وتسوية</button>
+            <button class="btn ghost" type="button" onclick="openBox('transferBox')">🔁 تحويل بين المخازن</button>
+            <a class="btn ghost" href="/Fleet/Warranty">🛡️ ضمان قطع الغيار</a>
+            <a class="btn ghost" asp-action="PurchaseRequest">🧾 طلب شراء</a>
+
+        </div>
+    }
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+@if (Model.LowCount > 0)
+{
+    <div class="card" style="border:1px solid #fcd34d;background:#fffbeb">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+            <div><b style="color:#92400e">⚠ @Fmt.Int(Model.LowCount) صنف تحت الحد الأدنى</b> — طلب الشراء جاهز بضغطة واحدة.</div>
+            <a class="btn or" asp-action="PurchaseRequest">🧾 جهّز طلب الشراء</a>
+        </div>
+    </div>
+}
+
+<div class="kpis">
+    <div class="kpi"><span>صنف</span><b style="color:#0f2a4a">@Fmt.Int(Model.TotalCount)</b></div>
+    <div class="kpi"><span>تحت حد الطلب</span><b style="color:#dc2626">@Fmt.Int(Model.LowCount)</b></div>
+    <div class="kpi"><span>قيمة المخزون</span><b style="color:#2563eb">@Fmt.Money(Model.StockValue)</b></div>
+    <div class="kpi"><span>صرف هذا الشهر</span><b style="color:#f59e0b">@Fmt.Money(Model.OutThisMonth)</b></div>
+</div>
+
+<div class="card">
+    <div class="row" style="margin-bottom:8px;gap:6px;flex-wrap:wrap">
+        <a class="btn btn-sm @(Model.Filter == "all" ? "" : "btn-ghost")" asp-action="Index" asp-route-f="all" asp-route-q="@Model.Query">الكل</a>
+        <a class="btn btn-sm @(Model.Filter == "low" ? "" : "btn-ghost")" asp-action="Index" asp-route-f="low" asp-route-q="@Model.Query">تحت حد الطلب</a>
+        <form method="get" asp-action="Index" style="display:flex;gap:6px;align-items:center;margin-inline-start:auto">
+            <input type="hidden" name="f" value="@Model.Filter" />
+            <input name="q" value="@Model.Query" placeholder="اسم أو كود الصنف" style="max-width:220px"
+                   onchange="this.form.submit()" />
+        </form>
+    </div>
+
+    @if (parts.Count == 0)
+    {
+        <div style="text-align:center;padding:26px 10px">
+            <div style="width:64px;height:64px;border-radius:50%;background:#fef3c7;display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:26px">📦</div>
+            <p class="muted" style="margin:0 0 12px">لا توجد أصناف. أضف صنف قطعة غيار (زيت، إطار، فلتر...).</p>
+            @if (Model.CanManage)
+            {
+                <button class="btn or" type="button" onclick="openBox('partBox')">＋ إضافة صنف</button>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الصنف</th><th>الكود</th><th>التصنيف</th><th>الماركة</th><th>الوحدة</th><th>الرصيد</th><th>حد الطلب</th><th>سعر الوحدة</th><th>القيمة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var p in parts)
+                {
+                    var low = p.Quantity <= p.MinQuantity;
+                    <tr>
+                        <td><b>@p.Name</b></td>
+                        <td>@p.Code</td>
+                        <td class="small">@(string.IsNullOrWhiteSpace(p.Category) ? "—" : p.Category)</td>
+                        <td class="small">@(string.IsNullOrWhiteSpace(p.Brand) ? "—" : p.Brand)</td>
+                        <td class="small">@(string.IsNullOrWhiteSpace(p.Unit) ? "—" : p.Unit)</td>
+                        <td class="num @(low ? "neg" : "")">
+                            <b>@Fmt.Int(p.Quantity)</b>
+                            @if (low) { <span class="badge badge-warn">اطلب</span> }
+                        </td>
+                        <td class="num">@Fmt.Int(p.MinQuantity)</td>
+                        <td class="num">@Fmt.Num(p.UnitPrice)</td>
+                        <td class="num">@Fmt.Money(Math.Max(0, p.Quantity) * p.UnitPrice)</td>
+                        <td>
+                            <button class="btn btn-sm btn-ghost" type="button"
+                                    onclick="document.getElementById('mv_@p.Id').hidden=false">حركة</button>
+                            @if (string.Equals(p.TrackingType, "serial", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <a class="btn btn-sm btn-ghost" asp-action="Serials" asp-route-id="@p.Id">الأرقام التسلسلية</a>
+                            }
+                        </td>
+                    </tr>
+                    <tr id="mv_@p.Id" hidden>
+                        <td colspan="7">
+                            <div class="kpis" style="margin-bottom:8px">
+                                <div class="kpi"><span>الرصيد</span><b>@Fmt.Int(p.Quantity)</b></div>
+                                <div class="kpi"><span>حد الطلب</span><b>@Fmt.Int(p.MinQuantity)</b></div>
+                            </div>
+                            @if (Model.CanManage)
+                            {
+                                <form method="post" asp-action="Move" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px"
+                                      onsubmit="if(!(Number(this.quantity.value)>0)){alert('أدخل الصنف والكمية');return false;}">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="partId" value="@p.Id" />
+                                    <select name="type" style="max-width:150px">
+                                        <option value="in">⬇ توريد</option>
+                                        <option value="out">⬆ صرف</option>
+                                    </select>
+                                    <input name="quantity" type="number" min="1" value="1" style="max-width:90px" />
+                                    <input name="note" placeholder="الحافلة / ملاحظة" style="max-width:240px" />
+                                    <button type="submit" class="btn btn-sm btn-primary">حفظ</button>
+                                </form>
+                            }
+                            <div class="table-wrap" style="max-height:40vh;overflow:auto">
+                                <table>
+                                    <thead><tr><th>التاريخ</th><th>النوع</th><th>الكمية</th><th>الحافلة / ملاحظة</th></tr></thead>
+                                    <tbody>
+                                    @{
+                                        var moves = Model.Moves.Where(m => m.PartId == p.Id).OrderByDescending(m => m.AtUtc).ToList();
+                                    }
+                                    @if (moves.Count == 0)
+                                    {
+                                        <tr><td colspan="4" class="muted">لا حركة</td></tr>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var m in moves)
+                                        {
+                                            <tr>
+                                                <td>@Fmt.Date(m.AtUtc)</td>
+                                                <td>
+                                                    @if (m.Type == "in") { <span class="badge badge-green">توريد</span> }
+                                                    else { <span class="badge badge-warn">صرف</span> }
+                                                </td>
+                                                <td class="num">@Fmt.Int(m.Quantity)</td>
+                                                <td>@m.Note</td>
+                                            </tr>
+                                        }
+                                    }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (Model.CanManage)
+{
+    <div class="modal" id="partBox">
+        <div class="mbox" style="max-width:620px">
+            <h3 class="card-title">صنف جديد</h3>
+            <form method="post" asp-action="Add" onsubmit="if(!this.name.value.trim()){alert('أدخل اسم الصنف');return false;}">
+                @Html.AntiForgeryToken()
+                <div class="form-grid">
+                    <div class="field"><label>اسم الصنف</label><input name="name" required /></div>
+                    <div class="field"><label>الكود</label><input name="code" dir="ltr" /></div>
+                    <div class="field"><label>رصيد أول المدة</label><input name="quantity" type="number" min="0" value="0" /></div>
+                    <div class="field"><label>سعر الوحدة</label><input name="unitPrice" type="number" step="0.5" min="0" value="0" /></div>
+                    <div class="field"><label>حد الطلب</label><input name="minQuantity" type="number" min="0" value="0" /></div>
+                    <div class="field">
+                        <label>التتبع</label>
+                        <select name="trackingType">
+                            <option value="none">بلا تتبع</option>
+                            <option value="serial">رقم تسلسلي</option>
+                            <option value="expiry">صلاحية</option>
+                            <option value="batch">دفعة</option>
+                        </select>
+                    </div>
+                    <div class="field"><label>تاريخ الصلاحية (للتتبع بالصلاحية/الدفعة)</label><input name="expiryDate" type="date" lang="en-GB" /></div>
+                    <div class="field"><label>رقم الدفعة (للتتبع بالدفعة)</label><input name="batchNumber" dir="ltr" /></div>
+                    <div class="field"><label>باركود الصنف (يُقرأ من الملصق)</label><input name="barcode" dir="ltr" /></div>
+                    <div class="field"><label>وحدة القياس (اختياري)</label><input name="unit" placeholder="قطعة · لتر · كجم · متر" /></div>
+                    <div class="field"><label>التصنيف (اختياري)</label><input name="category" placeholder="فلاتر · زيوت · فرامل" /></div>
+                    <div class="field"><label>الماركة (اختياري)</label><input name="brand" placeholder="اسم الماركة" /></div>
+                    <div class="field"><label>ضمان القطعة (بالأشهر · صفر = بلا ضمان)</label><input name="warrantyMonths" type="number" min="0" max="120" value="0" /></div>
+                </div>
+                <div class="form-actions" style="position:sticky;bottom:-16px;background:#fff;padding:10px 0 0;margin-top:10px;border-top:1px solid #e5e7eb">
+                    <button type="button" class="btn gray" onclick="closeBox('partBox')">إغلاق</button>
+                    <button type="submit" class="btn or">إضافة الصنف</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="adjustBox">
+        <div class="mbox" style="max-width:620px">
+            <h3 class="card-title">جرد وتسوية</h3>
+            <p class="muted">اكتب الكمية التي عدّدتها فعليًا في المخزن. الفرق عن الدفتري يُقيَّد حركة «تسوية» بسببها، ويبقى في سجل الحركات — لا تصفير صامت.</p>
+            @if (Model.TotalCount == 0)
+            {
+                <p class="muted">أضف صنفًا أولًا.</p>
+            }
+            <form method="post" asp-action="Adjust">
+                @Html.AntiForgeryToken()
+                <div class="form-grid">
+                    <div class="field">
+                        <label>الصنف</label>
+                        <select name="partId">
+                            @foreach (var p in Model.Parts)
+                            {
+                                <option value="@p.Id">@p.Name (دفتر: @p.Quantity)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field"><label>الكمية المجرودة فعليًا</label><input name="countedQuantity" type="number" min="0" value="0" required /></div>
+                    <div class="field"><label>سبب التسوية</label><input name="reason" required placeholder="تلف / فقد / خطأ إدخال…" /></div>
+                </div>
+                <div class="form-actions" style="position:sticky;bottom:-16px;background:#fff;padding:10px 0 0;margin-top:10px;border-top:1px solid #e5e7eb">
+                    <button type="button" class="btn gray" onclick="closeBox('adjustBox')">إغلاق</button>
+                    <button type="submit" class="btn or">تسجيل التسوية</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="moveBox">
+        <div class="mbox" style="max-width:620px">
+            <h3 class="card-title">حركة مخزن</h3>
+            @if (Model.TotalCount == 0)
+            {
+                <p class="muted">أضف صنفًا أولًا.</p>
+            }
+            <form method="post" asp-action="Move">
+                @Html.AntiForgeryToken()
+                <div class="form-grid">
+                    <div class="field">
+                        <label>الصنف</label>
+                        <select name="partId">
+                            @foreach (var p in Model.Parts)
+                            {
+                                <option value="@p.Id">@p.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>النوع</label>
+                        <select name="type">
+                            <option value="in">توريد قطع</option>
+                            <option value="out">صرف قطع لحافلة</option>
+                        </select>
+                    </div>
+                    <div class="field"><label>الكمية</label><input name="quantity" type="number" min="1" value="1" /></div>
+                    <div class="field"><label>الحافلة / ملاحظة</label><input name="note" /></div>
+                </div>
+                <div class="form-actions" style="position:sticky;bottom:-16px;background:#fff;padding:10px 0 0;margin-top:10px;border-top:1px solid #e5e7eb">
+                    <button type="button" class="btn gray" onclick="closeBox('moveBox')">إغلاق</button>
+                    <button type="submit" class="btn or">تنفيذ الحركة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+@if (Model.CanManage)
+{
+    var offices = (List<CodeBus.Core.Domain.Office>)(ViewData["Offices"] ?? new List<CodeBus.Core.Domain.Office>());
+    <div class="modal" id="transferBox">
+        <div class="mbox" style="max-width:620px">
+            <h3 class="card-title">🔁 تحويل بين المخازن</h3>
+            <div class="sub">حركة جديدة بين مخزنَي مكتبين: خروج من مخزنك ودخول إلى المخزن الهدف. لا يُنقل أي رصيد قائم ولا يُعاد توزيعه.</div>
+            <form method="post" asp-action="Transfer" style="margin-top:10px">
+                @Html.AntiForgeryToken()
+                <div class="form-grid">
+                    <div class="field"><label>الصنف</label>
+                        <select name="partId" required>
+                            @foreach (var p in parts)
+                            {
+                                <option value="@p.Id">@p.Name — المتاح @p.Quantity</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field"><label>إلى مخزن مكتب</label>
+                        <select name="toOfficeId" required>
+                            @foreach (var o in offices)
+                            {
+                                <option value="@o.Id">@o.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field"><label>الكمية</label><input name="quantity" type="number" min="1" value="1" required /></div>
+                    <div class="field"><label>ملاحظة</label><input name="note" /></div>
+                </div>
+                <div class="form-actions" style="position:sticky;bottom:-16px;background:#fff;padding:10px 0 0;margin-top:10px;border-top:1px solid #e5e7eb">
+                    <button type="button" class="btn gray" onclick="closeBox('transferBox')">إغلاق</button>
+                    <button type="submit" class="btn or">تنفيذ التحويل</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@{
+    var sc = ViewData["Scale"] as CodeBus.Core.Services.ScaleBarcodeService.Config
+        ?? new CodeBus.Core.Services.ScaleBarcodeService.Config(false, 13, "", 5, 5, "weight", false);
+}
+<div class="card" style="margin-top:14px">
+    <h3 class="card-title">⚖️ باركود الميزان</h3>
+    <div class="sub">
+        صيغة ملصق الميزان تختلف من ميزان لآخر، فهي إعداد لا كود ثابت. معطّل افتراضيًا: ما دام معطّلًا لا يُقرأ أي باركود ميزان ولا يُبنى ملصق.
+        اضبط الطول والبادئة وعدد أرقام كود الصنف وعدد أرقام القيمة، وحدّد هل القيمة وزن بالجرام أم سعر بالقروش.
+    </div>
+    <form method="post" asp-action="SaveScaleBarcode" style="margin-top:10px">
+        @Html.AntiForgeryToken()
+        <div class="grid g4">
+            <div class="field">
+                <label>التفعيل</label>
+                <select name="enabled">
+                    <option value="false" selected="@(sc.Enabled ? null : "selected")">معطّل</option>
+                    <option value="true" selected="@(sc.Enabled ? "selected" : null)">مفعّل</option>
+                </select>
+            </div>
+            <div class="field"><label>الطول الكلي</label><input name="totalLength" type="number" min="6" max="24" value="@sc.TotalLength" /></div>
+            <div class="field"><label>البادئة</label><input name="prefix" value="@sc.Prefix" placeholder="مثال 22 (اتركه فارغًا إن لم توجد)" /></div>
+            <div class="field"><label>أرقام كود الصنف (PLU)</label><input name="pluDigits" type="number" min="1" max="10" value="@sc.PluDigits" /></div>
+            <div class="field"><label>أرقام القيمة</label><input name="valueDigits" type="number" min="1" max="10" value="@sc.ValueDigits" /></div>
+            <div class="field">
+                <label>القيمة تعني</label>
+                <select name="valueKind">
+                    <option value="weight" selected="@(sc.ValueKind == "weight" ? "selected" : null)">وزن (جرام)</option>
+                    <option value="price" selected="@(sc.ValueKind == "price" ? "selected" : null)">سعر (قروش)</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>خانة التحقّق</label>
+                <select name="checkDigit">
+                    <option value="false" selected="@(sc.CheckDigit ? null : "selected")">بلا</option>
+                    <option value="true" selected="@(sc.CheckDigit ? "selected" : null)">موجودة (EAN)</option>
+                </select>
+            </div>
+        </div>
+        <div class="actions"><button type="submit" class="btn or">حفظ صيغة الميزان</button></div>
+    </form>
+</div>
+
+@{ var prices = ViewData["Prices"] as IReadOnlyDictionary<int, IReadOnlyList<CodeBus.Core.Domain.PartSupplierPrice>> ?? new Dictionary<int, IReadOnlyList<CodeBus.Core.Domain.PartSupplierPrice>>();
+   var partsList = ViewData["PartsForPrices"] as IReadOnlyList<CodeBus.Core.Domain.Part>; }
+<div class="card">
+    <h3 class="card-title" style="margin-top:0">سعر القطعة عند أكثر من مورد</h3>
+    <div class="sub" style="margin-bottom:8px">سجّل سعر كل مورد مرة، والشاشة تُظهر الأرخص والفرق عن الأغلى قبل الشراء. تحديث السعر لا يحذف السطر.</div>
+    @if (Model.CanManage)
+    {
+        <form method="post" asp-action="SaveSupplierPrice" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:10px">
+            @Html.AntiForgeryToken()
+            <label>الصنف
+                <select name="partId" required style="min-width:200px">
+                    @foreach (var p in Model.Parts)
+                    {
+                        <option value="@p.Id">@p.Name</option>
+                    }
+                </select>
+            </label>
+            <label>المورد <input name="supplierName" required style="max-width:170px" placeholder="اسم المورد" /></label>
+            <label>السعر <input name="unitPrice" type="number" min="0.01" step="0.01" required style="max-width:120px" /></label>
+            <label>ملاحظة <input name="note" style="max-width:170px" placeholder="اختياري" /></label>
+            <button class="btn sm">حفظ السعر</button>
+        </form>
+    }
+    @if (prices.Count == 0)
+    {
+        <div class="empty">لا أسعار موردين مسجّلة بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الصنف</th><th>الأسعار المسجّلة</th><th>الأرخص</th><th>الفرق حتى الأغلى</th></tr></thead>
+                <tbody>
+                @foreach (var kv in prices)
+                {
+                    var part = Model.Parts.FirstOrDefault(x => x.Id == kv.Key);
+                    var best = CodeBus.Core.Services.PartPriceService.Cheapest(kv.Value);
+                    <tr>
+                        <td>@(part?.Name ?? ("#" + kv.Key))</td>
+                        <td class="small">@string.Join(" · ", kv.Value.Select(v => v.SupplierName + " " + Fmt.Money(v.UnitPrice)))</td>
+                        <td class="num" style="font-weight:700">@(best is null ? "—" : best.SupplierName + " · " + Fmt.Money(best.UnitPrice))</td>
+                        <td class="num">@(best is null ? "—" : Fmt.Money(best.Spread))</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

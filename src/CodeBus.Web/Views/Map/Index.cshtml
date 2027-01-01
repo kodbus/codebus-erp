@@ -1,0 +1,64 @@
+@model List<CodeBus.Web.Controllers.MapController.MapScreen>
+@{
+    ViewData["Title"] = "خريطة البرنامج";
+    var all = ViewData["All"] as List<CodeBus.Web.Controllers.MapController.MapScreen> ?? new();
+    var totalButtons = all.Sum(s => s.Buttons.Count);
+    var down = all.Count(s => s.Status != 200);
+}
+<div class="card" style="border:2px solid #f5a623">
+    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <b style="font-size:16px">خريطة البرنامج · كل الشاشات وأزرارها</b>
+        <span class="sub">آخر مسح آلي: @ViewData["Generated"]</span>
+    </div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+        <div class="kpi"><span>شاشات</span><b>@all.Count</b></div>
+        <div class="kpi"><span>أزرار</span><b>@totalButtons</b></div>
+        <div class="kpi"><span>شاشات لا ترد 200</span><b style="@(down > 0 ? "color:#dc2626" : "")">@down</b></div>
+    </div>
+    <form method="get" action="/Map" class="row" style="gap:8px;margin-top:10px">
+        <input name="q" value="@ViewData["Q"]" placeholder="ابحث في اسم الشاشة أو زر…" style="flex:1" />
+        <button type="submit" class="btn btn-sm">بحث</button>
+    </form>
+    @if (ViewData["Error"] is string err)
+    {
+        <div class="alert alert-err" style="margin-top:10px">@err</div>
+    }
+    <div class="sub" style="margin-top:8px">الخريطة تُبنى آليًا من القائمة ومن كل شاشة قبل كل نشرة، فأي شاشة أو زر جديد يظهر فيها بلا عمل يدوي.</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+    @foreach (var s in Model)
+    {
+        <div class="card" style="margin:0">
+            <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
+                <div style="flex:1;min-width:220px">
+                    <div style="font-weight:800;font-size:15px">@s.Label</div>
+                    <div class="sub" style="margin-top:2px">@s.Title</div>
+                    <div class="sub" style="direction:ltr;text-align:left;margin-top:4px">@s.Href</div>
+                </div>
+                <div style="text-align:center">
+                    <div style="font-weight:800;color:@(s.Status == 200 ? "#16a34a" : "#dc2626")">@s.Status</div>
+                    <div class="sub">الحالة</div>
+                </div>
+                <a class="btn btn-sm" href="@s.Href" target="_blank" rel="noopener">افتح</a>
+            </div>
+            <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+                <span class="sub">أزرار (@s.Buttons.Count):</span>
+                @foreach (var b in s.Buttons)
+                {
+                    <span style="background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:2px 10px;font-size:12px">@b</span>
+                }
+                @if (s.Buttons.Count == 0) { <span class="sub">لا أزرار</span> }
+            </div>
+            <div class="sub" style="margin-top:6px">جداول: @s.Tables · نماذج: @s.Forms</div>
+            @if (!string.IsNullOrWhiteSpace(s.Error))
+            {
+                <div class="sub" style="color:#b91c1c;margin-top:4px">خطأ في المسح: @s.Error</div>
+            }
+        </div>
+    }
+    @if (Model.Count == 0)
+    {
+        <div class="card"><div class="sub">لا شاشات مطابقة.</div></div>
+    }
+</div>

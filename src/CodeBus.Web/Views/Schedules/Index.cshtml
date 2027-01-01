@@ -1,0 +1,239 @@
+@model ScheduleViewModel
+@{
+    ViewData["Title"] = "جدول الرحلات";
+    var days = new (string Name, int Bit, int Offset)[]
+    {
+        ("السبت", 64, 0), ("الأحد", 1, 1), ("الاثنين", 2, 2), ("الثلاثاء", 4, 3),
+        ("الأربعاء", 8, 4), ("الخميس", 16, 5), ("الجمعة", 32, 6)
+    };
+    var weekStart = Model.WeekStart;
+    var prevWeek = weekStart.AddDays(-7).ToString("yyyy-MM-dd");
+    var nextWeek = weekStart.AddDays(7).ToString("yyyy-MM-dd");
+}
+<div class="ptop">
+    <div>
+        <h1>🗓️ جدول الرحلات</h1>
+        <div class="sub">اضبط الخط والوقت والحافلة والسائق مرة واحدة، ويُنشئ النظام رحلات الأسبوع</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Trips" asp-action="Index">كل الرحلات</a>
+    </div>
+</div>
+
+@if (Model.Schedules.Count == 0)
+{
+    <div class="card">
+        <b>لا يوجد جدول بعد</b>
+        <p class="sub">أنشئ جدولًا واحدًا لكل خط: اختر الخط والوقت والحافلة والسائق وأيام الأسبوع، ثم ولّد رحلات الأسبوع بضغطة واحدة. الرحلات التي فيها حجوزات لا يمسّها التوليد أبدًا، والرحلات التي تُلغيها لا يعيد إنشاءها.</p>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="row" style="justify-content:space-between">
+            <b>جدول الأسبوع</b>
+            <span class="sub">من @weekStart.ToString("dd/MM/yyyy") إلى @weekStart.AddDays(6).ToString("dd/MM/yyyy")</span>
+        </div>
+        <div class="table-wrap" style="margin-top:8px">
+            <table>
+                <thead>
+                <tr>
+                    <th>اليوم</th>
+                    @foreach (var s in Model.Schedules)
+                    {
+                        <th>@s.Title<br /><span class="sub" style="font-size:11px">@s.DepartureTime</span></th>
+                    }
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var day in days)
+                {
+                    var date = weekStart.AddDays(day.Offset);
+                    var key = date.ToString("yyyy-MM-dd");
+                    <tr>
+                        <td>@day.Name @date.ToString("dd/MM/yyyy")</td>
+                        @foreach (var s in Model.Schedules)
+                        {
+                            <td>
+                                @if ((s.DaysMask & day.Bit) == 0)
+                                {
+                                    <span class="muted">—</span>
+                                }
+                                else if (Model.WeekTrips.TryGetValue((s.Id, key), out var status))
+                                {
+                                    <span class="badge @(status == TripStatus.Cancelled ? "badge-danger" : status == TripStatus.Completed ? "badge-muted" : "badge-ok")">@status.Ar()</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-warn">لم تُولَّد</span>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.CanEdit)
+        {
+            <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+                <form method="post" asp-controller="Schedules" asp-action="Generate">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="week" value="@weekStart.ToString("yyyy-MM-dd")" />
+                    <button type="submit" class="btn btn-primary">🗓️ أنشئ رحلات الأسبوع</button>
+                </form>
+                <a class="btn btn-ghost" asp-controller="Schedules" asp-action="Index" asp-route-week="@prevWeek">◀ الأسبوع السابق</a>
+                <a class="btn btn-ghost" asp-controller="Schedules" asp-action="Index" asp-route-week="@nextWeek">الأسبوع التالي ▶</a>
+                <a class="btn btn-ghost" asp-controller="Schedules" asp-action="Index">هذا الأسبوع</a>
+            </div>
+            <p class="sub" style="margin:8px 0 0">التوليد لا يلمس رحلة فيها حجوزات، ولا يعيد إنشاء رحلة أُلغيت، ولا يكرّر ما أُنشئ سابقًا.</p>
+        }
+    </div>
+
+    <div class="card">
+        <b>الجدولات (@Fmt.Int(Model.Schedules.Count))</b>
+        @foreach (var s in Model.Schedules)
+        {
+            <div style="border-top:1px solid #eef2f7;padding:9px 0">
+                <div class="row" style="justify-content:space-between">
+                    <div class="row">
+                        <b>@s.Title</b>
+                        @if (s.IsActive)
+                        {
+                            <span class="badge badge-ok">يعمل</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-muted">موقوف</span>
+                        }
+                    </div>
+                    <span class="sub">@s.DepartureTime</span>
+                </div>
+                <p class="sub" style="margin:3px 0">
+                    @CodeBus.Core.Services.ScheduleService.DaysText(s.DaysMask)
+                    · سعر @Fmt.Money(s.TicketPrice)
+                    @if (s.SeatCapacity > 0)
+                    {
+                        <span> · مقاعد @Fmt.Int(s.SeatCapacity)</span>
+                    }
+                    @{
+                        var supRow = Model.Supervisors.FirstOrDefault(x => x.Id == s.SupervisorId);
+                    }
+                    @if (supRow is not null)
+                    {
+                        <span> · مشرف @supRow.FullName</span>
+                    }
+                    @if (s.DriverPay > 0 || s.SupervisorPay > 0)
+                    {
+                        <span> · أجر السائق @Fmt.Money(s.DriverPay) · أجر المشرف @Fmt.Money(s.SupervisorPay)</span>
+                    }
+                </p>
+                @if (Model.CanEdit)
+                {
+                    <div class="row" style="gap:6px;flex-wrap:wrap">
+                        <a class="btn btn-sm btn-ghost" asp-controller="Schedules" asp-action="Index" asp-route-edit="@s.Id" asp-route-week="@weekStart.ToString("yyyy-MM-dd")">تعديل</a>
+                        <form method="post" asp-controller="Schedules" asp-action="Generate">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="week" value="@weekStart.ToString("yyyy-MM-dd")" />
+                            <input type="hidden" name="id" value="@s.Id" />
+                            <button type="submit" class="btn btn-sm btn-primary">توليد</button>
+                        </form>
+                        <form method="post" asp-controller="Schedules" asp-action="Toggle">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@s.Id" />
+                            <button type="submit" class="btn btn-sm btn-ghost">@(s.IsActive ? "إيقاف" : "تشغيل")</button>
+                        </form>
+                        <form method="post" asp-controller="Schedules" asp-action="Delete">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@s.Id" />
+                            <button type="submit" class="btn btn-sm btn-danger">حذف الجدول</button>
+                        </form>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@{
+    var editRow = Model.EditId is int eid ? Model.Schedules.FirstOrDefault(x => x.Id == eid) : null;
+}
+@if (Model.CanEdit)
+{
+    <div class="card" id="schedForm">
+        <div class="card-head"><div><h3 class="card-title">@(editRow is null ? "جدول جديد" : "تعديل الجدول")</h3><div class="card-sub">خط واحد لكل جدول، والأيام التي يعمل فيها.</div></div></div>
+        <form method="post" asp-controller="Schedules" asp-action="Save">
+            @Html.AntiForgeryToken()
+            @if (editRow is not null)
+            {
+                <input type="hidden" name="Id" value="@editRow.Id" />
+            }
+            <div class="form-grid">
+                <div class="field"><label for="LineName">اسم الخط</label><input id="LineName" name="LineName" required placeholder="جهينة ← المرج" value="@editRow?.LineName" /></div>
+                <div class="field"><label for="OriginCity">من</label><input id="OriginCity" name="OriginCity" value="@editRow?.OriginCity" /></div>
+                <div class="field"><label for="DestinationCity">إلى</label><input id="DestinationCity" name="DestinationCity" value="@editRow?.DestinationCity" /></div>
+                <div class="field"><label for="DepartureTime">وقت الانطلاق</label><input id="DepartureTime" name="DepartureTime" type="time" value="@(editRow?.DepartureTime ?? "08:00")" required /></div>
+                <div class="field"><label for="DurationMinutes">مدة الرحلة (دقيقة)</label><input id="DurationMinutes" name="DurationMinutes" type="number" min="30" value="@(editRow?.DurationMinutes ?? 120)" /></div>
+                <div class="field"><label for="TicketPrice">سعر التذكرة</label><input id="TicketPrice" name="TicketPrice" type="number" step="0.5" min="0" value="@(editRow?.TicketPrice.ToString("0.##") ?? "370")" /></div>
+                <div class="field">
+                    <label for="BusId">الحافلة</label>
+                    <select id="BusId" name="BusId" required>
+                        @foreach (var b in Model.Buses)
+                        {
+                            <option value="@b.Id" selected="@(editRow?.BusId == b.Id)">@b.Number — @b.BusType</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="DriverId">السائق</label>
+                    <select id="DriverId" name="DriverId" required>
+                        @foreach (var d in Model.Drivers)
+                        {
+                            <option value="@d.Id" selected="@(editRow?.DriverId == d.Id)">@d.FullName</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="SupervisorId">المشرف (اختياري)</label>
+                    <select id="SupervisorId" name="SupervisorId">
+                        <option value="">— بلا مشرف —</option>
+                        @foreach (var sp in Model.Supervisors)
+                        {
+                            <option value="@sp.Id" selected="@(editRow?.SupervisorId == sp.Id)">@sp.FullName</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label for="SeatCapacity">عدد المقاعد (صفر = مقاعد الحافلة)</label><input id="SeatCapacity" name="SeatCapacity" type="number" min="0" max="60" value="@(editRow?.SeatCapacity ?? 0)" /></div>
+                <div class="field"><label for="DriverPay">أجر السائق</label><input id="DriverPay" name="DriverPay" type="number" step="0.5" min="0" value="@((editRow?.DriverPay ?? 0).ToString("0.##"))" /></div>
+                <div class="field"><label for="SupervisorPay">أجر أو بدل المشرف</label><input id="SupervisorPay" name="SupervisorPay" type="number" step="0.5" min="0" value="@((editRow?.SupervisorPay ?? 0).ToString("0.##"))" /></div>
+                @if (Model.Offices.Count > 0)
+                {
+                    <div class="field">
+                        <label for="OfficeId">المكتب</label>
+                        <select id="OfficeId" name="OfficeId">
+                            @foreach (var o in Model.Offices)
+                            {
+                                <option value="@o.Id" selected="@((editRow?.OfficeId ?? Model.OfficeId) == o.Id)">@o.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+            <div class="row" style="margin-top:10px;gap:12px;flex-wrap:wrap">
+                @foreach (var d in new (string Name, int Bit)[] { ("السبت", 64), ("الأحد", 1), ("الاثنين", 2), ("الثلاثاء", 4), ("الأربعاء", 8), ("الخميس", 16), ("الجمعة", 32) })
+                {
+                    <label style="display:flex;align-items:center;gap:6px">
+                        <input type="checkbox" name="days" value="@d.Bit" style="width:auto" checked="@(editRow is not null && (editRow.DaysMask & d.Bit) != 0)" /> @d.Name
+                    </label>
+                }
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">@(editRow is null ? "حفظ الجدول" : "حفظ التعديل")</button>
+                @if (editRow is not null)
+                {
+                    <a class="btn btn-ghost" asp-controller="Schedules" asp-action="Index">إلغاء التعديل</a>
+                }
+            </div>
+        </form>
+    </div>
+}

@@ -1,0 +1,167 @@
+@{
+    ViewData["Title"] = "جدول الورديات والإجازات";
+    var days = ViewData["Days"] as List<DateTime> ?? new List<DateTime>();
+    var employees = ViewData["Employees"] as List<CodeBus.Core.Domain.Employee> ?? new List<CodeBus.Core.Domain.Employee>();
+    var cells = ViewData["Cells"] as Dictionary<(int, string), string> ?? new Dictionary<(int, string), string>();
+    var leaves = ViewData["Leaves"] as IReadOnlyList<CodeBus.Core.Domain.EmployeeLeave> ?? new List<CodeBus.Core.Domain.EmployeeLeave>();
+    var week = ViewData["WeekStart"] as string ?? "";
+    var empNames = employees.ToDictionary(e => e.Id, e => e.FullName);
+    string DayName(DateTime d) => d.DayOfWeek switch
+    {
+        DayOfWeek.Monday => "الاثنين", DayOfWeek.Tuesday => "الثلاثاء", DayOfWeek.Wednesday => "الأربعاء",
+        DayOfWeek.Thursday => "الخميس", DayOfWeek.Friday => "الجمعة", DayOfWeek.Saturday => "السبت", _ => "الأحد"
+    };
+}
+<div class="page-head">
+    <div>
+        <h1>جدول الورديات والإجازات</h1>
+        <div class="sub">أسبوع ورديات لكل موظف: صباحي · مسائي · ليلي · راحة. وكل خلية تُحفظ وحدها. والإجازات تُطلب وتُعتمد أو تُرفض بلا حذف. لا يمسّ الرواتب ولا الحضور.</div>
+    </div>
+    <div class="row" style="gap:6px">
+        <a class="btn btn-ghost btn-sm" asp-action="Index" asp-route-week="@ViewData["PrevWeek"]">← الأسبوع السابق</a>
+        <a class="btn btn-ghost btn-sm" asp-action="Index" asp-route-week="@ViewData["NextWeek"]">الأسبوع التالي →</a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok))
+{
+    <div class="alert alert-ok">@ok</div>
+}
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err))
+{
+    <div class="alert alert-err">@err</div>
+}
+
+<div class="card" style="margin-bottom:12px">
+    <b>أسبوع @week</b>
+    @if (employees.Count == 0)
+    {
+        <div class="sub" style="margin-top:6px">لا موظفون نشطون. أضف الموظفين أولًا من شاشة الموظفين.</div>
+    }
+    else
+    {
+        <div class="table-wrap" style="margin-top:8px">
+            <table>
+                <thead>
+                    <tr>
+                        <th>الموظف</th>
+                        @foreach (var d in days)
+                        {
+                            <th>@DayName(d)<br /><span class="sub small">@d.ToString("dd/MM")</span></th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var e in employees)
+                {
+                    <tr>
+                        <td data-l="الموظف" class="small">@e.FullName</td>
+                        @foreach (var d in days)
+                        {
+                            var key = d.ToString("yyyy-MM-dd");
+                            var cur = cells.TryGetValue((e.Id, key), out var st) ? st : "off";
+                            <td data-l="@DayName(d)">
+                                <form method="post" asp-action="SaveCell" style="margin:0">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="employeeId" value="@e.Id" />
+                                    <input type="hidden" name="date" value="@key" />
+                                    <input type="hidden" name="week" value="@week" />
+                                    <select name="shiftType" onchange="this.form.requestSubmit()" style="max-width:110px">
+                                        @foreach (var t in CodeBus.Core.Domain.ShiftPlan.Types)
+                                        {
+                                            <option value="@t" selected="@(cur == t)">@CodeBus.Core.Domain.ShiftPlan.TypeName(t)</option>
+                                        }
+                                    </select>
+                                </form>
+                            </td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h2 style="margin-top:0">الإجازات</h2>
+    <form method="post" asp-action="SaveApprovalSteps" class="row" style="gap:8px;align-items:end;margin-bottom:8px">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="week" value="@week" />
+        <label>سلسلة الاعتماد
+            <select name="steps" style="max-width:220px">
+                <option value="1" selected="@((ViewData["ApprovalSteps"] as string ?? "1") == "1")">خطوة واحدة — المالك مباشرة</option>
+                <option value="2" selected="@((ViewData["ApprovalSteps"] as string ?? "1") == "2")">خطوتان — مدير ثم مالك</option>
+            </select>
+        </label>
+        <button class="btn btn-ghost btn-sm" type="submit">حفظ السلسلة</button>
+    </form>
+    <form method="post" asp-action="RequestLeave">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="week" value="@week" />
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+            <label>الموظف
+                <select name="employeeId" required style="max-width:220px">
+                    <option value="">— اختر الموظف —</option>
+                    @foreach (var e in employees)
+                    {
+                        <option value="@e.Id">@e.FullName</option>
+                    }
+                </select>
+            </label>
+            <label>من<input name="from" type="date" lang="en-GB" required style="max-width:160px" /></label>
+            <label>إلى<input name="to" type="date" lang="en-GB" required style="max-width:160px" /></label>
+            <label>النوع
+                <select name="kind" style="max-width:150px">
+                    @foreach (var k in CodeBus.Core.Domain.EmployeeLeave.Kinds)
+                    {
+                        <option value="@k">@CodeBus.Core.Domain.EmployeeLeave.KindName(k)</option>
+                    }
+                </select>
+            </label>
+            <label>ملاحظة<input name="note" style="max-width:200px" /></label>
+            <button class="btn" type="submit">تسجيل طلب إجازة</button>
+        </div>
+    </form>
+
+    @if (leaves.Count > 0)
+    {
+        <div class="table-wrap" style="margin-top:10px">
+            <table>
+                <thead><tr><th>الموظف</th><th>من</th><th>إلى</th><th>النوع</th><th>الحالة</th><th>ملاحظة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var l in leaves)
+                {
+                    <tr>
+                        <td data-l="الموظف" class="small">@(empNames.TryGetValue(l.EmployeeId, out var nm) ? nm : "—")</td>
+                        <td data-l="من" class="small">@l.FromDate</td>
+                        <td data-l="إلى" class="small">@l.ToDate</td>
+                        <td data-l="النوع" class="small">@CodeBus.Core.Domain.EmployeeLeave.KindName(l.Kind)</td>
+                        <td data-l="الحالة" class="small">@CodeBus.Core.Domain.EmployeeLeave.StatusName(l.Status)</td>
+                        <td data-l="ملاحظة" class="small">@(string.IsNullOrWhiteSpace(l.Note) ? "—" : l.Note)</td>
+                        <td>
+                            @if (l.Status == "pending" || l.Status == "pending_owner")
+                            {
+                                <form method="post" asp-action="DecideLeave" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@l.Id" />
+                                    <input type="hidden" name="approve" value="true" />
+                                    <input type="hidden" name="week" value="@week" />
+                                    <button class="btn btn-sm" type="submit">اعتماد</button>
+                                </form>
+                                <form method="post" asp-action="DecideLeave" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@l.Id" />
+                                    <input type="hidden" name="approve" value="false" />
+                                    <input type="hidden" name="week" value="@week" />
+                                    <button class="btn btn-sm btn-ghost" type="submit">رفض</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

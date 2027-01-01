@@ -1,0 +1,14 @@
+@{
+    ViewData["Title"] = Model.Title;
+}
+@model CodeBus.Web.Models.DeniedModel
+<div class="card" style="max-width:640px;margin:24px auto;text-align:center">
+    <div style="font-size:44px;line-height:1;margin-bottom:6px">🔒</div>
+    <h3 class="card-title" style="justify-content:center">@Model.Title</h3>
+    <div class="sub" style="font-weight:700;color:#b91c1c">لا تملك صلاحية لهذه الشاشة</div>
+    <p class="muted" style="font-size:15px">@Model.Message</p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px">
+        <a class="btn btn-navy" asp-controller="Home" asp-action="Index">العودة إلى لوحة التحكم</a>
+        <a class="btn btn-ghost" href="javascript:history.back()">رجوع</a>
+    </div>
+</div>

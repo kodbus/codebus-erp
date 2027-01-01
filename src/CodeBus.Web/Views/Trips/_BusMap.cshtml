@@ -1,0 +1,110 @@
+@model BusMapViewModel
+@{
+    var seats = Model.Seats.ToDictionary(s => s.Number);
+    // التذاكر السارية فقط: التذكرة الملغاة لا تفتح بيانًا ولا تُحسب مبيعًا.
+    var tickets = Model.Tickets
+        .Where(t => t.Status != CodeBus.Core.Domain.TicketStatus.Cancelled)
+        .GroupBy(t => t.SeatNumber)
+        .ToDictionary(g => g.Key, g => g.First());
+    var holds = Model.Holds.Select(h => h.SeatNumber).ToHashSet();
+    string State(int n)
+    {
+        if (!seats.TryGetValue(n, out var s) || !s.IsTaken)
+            return holds.Contains(n) ? "held" : "free";
+        if (tickets.TryGetValue(n, out var t) && t.PaidAmount < t.Price) return "part";
+        return "sold";
+    }
+    string Cell(int n)
+    {
+        var st = State(n);
+        // مقعد راكبة (طلب المالك): يظهر بمبي ولو كان مدفوعًا أو بمتبقٍ.
+        var girl = tickets.TryGetValue(n, out var gt) && gt.IsFemale && st is "sold" or "part";
+        var who = seats.TryGetValue(n, out var s) && !string.IsNullOrWhiteSpace(s.PassengerName) ? s.PassengerName : "";
+        // جزء الخط المباع على الكرسي (أمر المالك ٣٠ ديسمبر): يظهر في التلميح، وبعلامة صغيرة على الكرسي.
+        var seg = seats.TryGetValue(n, out var sSeg) ? sSeg.Segment : null;
+        var title = $"الكرسي {n}{(who.Length > 0 ? " - " + who : "")}"
+            + (tickets.TryGetValue(n, out var gtt) && gtt.IsFemale && st is "sold" or "part" ? " · أنثى" : "")
+            + (string.IsNullOrWhiteSpace(seg) ? "" : " · " + seg);
+        // المتاح يفتح البيع على المقعد، والمباع يفتح بيان التذكرة — كما في القديمة.
+        // الصفحة العامة: نفس الخريطة، والمتاح زر اختيار بدل رابط البيع.
+        if (Model.PublicMode)
+        {
+            // مكتب المقعد (أمر المالك ٣١ ديسمبر): يُرسَل إلى الشاشة لتبهيت مقاعد المكاتب الأخرى.
+            var offAttr = seats.TryGetValue(n, out var sOff) && sOff.OfficeId is int oid ? $" data-office=\"{oid}\"" : "";
+            if (st == "free")
+                return $"<label class=\"bseat {st}\" data-seat=\"{n}\"{offAttr} title=\"الكرسي {n} — متاح\"><input type=\"radio\" name=\"seatNumber\" value=\"{n}\" required style=\"display:none\" />{n}</label>";
+            return $"<div class=\"bseat {st}\" data-seat=\"{n}\"{offAttr} title=\"الكرسي {n} — محجوز ولا يُختار\">{n}</div>";
+        }
+        if (st == "free" && Model.TripId > 0 && !Model.CanBook)
+        {
+            return $"<div class=\"bseat {st} off\" data-seat=\"{n}\" title=\"{title} — البيع غير متاح في هذه الرحلة\">{n}</div>";
+        }
+        if (st == "free" && Model.TripId > 0)
+        {
+            return $"<a class=\"bseat {st}\" data-seat=\"{n}\" href=\"/Trips/Details/{Model.TripId}?seat={n}#book\" title=\"{title} — اضغط للبيع\">{n}</a>";
+        }
+        if ((st == "sold" || st == "part") && tickets.TryGetValue(n, out var tk))
+        {
+            var mark = string.IsNullOrWhiteSpace(seg) ? "" : "<sup style=\"font-size:9px\">·</sup>";
+            return $"<a class=\"bseat {st}{(girl ? " girl" : "")}\" data-seat=\"{n}\" href=\"/Tickets/View/{tk.Id}\" title=\"{title} — اضغط لبيان التذكرة\">{n}{mark}</a>";
+        }
+        return $"<div class=\"bseat {st}{(girl ? " girl" : "")}\" data-seat=\"{n}\" title=\"{title}\">{n}</div>";
+    }
+    // صفوف مخطط ٥٠ مقعدًا كما في القديمة: (الصف، رقم الكرسي الأيمن، رقم الكرسي الأيسر) — العمود ١ يمينًا
+    var rows = new (int Row, int Right, int Left, int LeftInner)[]
+    {
+        (2, 3, 4, 2), (3, 7, 8, 6), (4, 11, 12, 10), (5, 15, 16, 14), (6, 19, 20, 18),
+        (9, 25, 26, 28), (10, 31, 32, 30), (11, 35, 36, 34), (12, 39, 40, 38), (13, 43, 44, 42)
+    };
+    var rowsLeftOnly = new (int Row, int Outer, int Inner)[] { (7, 21, 22), (8, 23, 24) };
+}
+<div class="busmap">
+    @if (Model.Capacity >= 50)
+    {
+        @* السائق في المقدمة على اليسار (العمودان ٤-٥)، والمقعد ٥٠ على يمينه (العمود ١) — مطابق لصورة المالك. *@
+        <div class="bdriver" style="grid-column:4 / span 2;grid-row:1">🚌 السائق</div>
+        @* المقعد 50 في المقدمة على يمين السائق، بعرض العمودين (طلب المالك ٢٤ ديسمبر: بعرض مقعدَي ٣ و٤). *@
+        @Html.Raw(Cell(50).Replace("class=\"bseat", "style=\"grid-column:1 / span 2;grid-row:1\" class=\"bseat"))
+        foreach (var r in rows)
+        {
+            @Html.Raw(Cell(r.Right).Replace("class=\"bseat", $"style=\"grid-column:1;grid-row:{r.Row}\" class=\"bseat"))
+            @Html.Raw(Cell(r.Right + 1).Replace("class=\"bseat", $"style=\"grid-column:2;grid-row:{r.Row}\" class=\"bseat"))
+            @Html.Raw(Cell(r.LeftInner).Replace("class=\"bseat", $"style=\"grid-column:4;grid-row:{r.Row}\" class=\"bseat"))
+            @Html.Raw(Cell(r.LeftInner - 1).Replace("class=\"bseat", $"style=\"grid-column:5;grid-row:{r.Row}\" class=\"bseat"))
+        }
+        foreach (var r in rowsLeftOnly)
+        {
+            @Html.Raw(Cell(r.Inner).Replace("class=\"bseat", $"style=\"grid-column:4;grid-row:{r.Row}\" class=\"bseat"))
+            @Html.Raw(Cell(r.Outer).Replace("class=\"bseat", $"style=\"grid-column:5;grid-row:{r.Row}\" class=\"bseat"))
+        }
+        <div class="bstair" style="grid-column:1 / span 2;grid-row:7 / span 2">سلم</div>
+        @for (var i = 0; i < 5; i++)
+        {
+            var n = 49 - i;
+            @Html.Raw(Cell(n).Replace("class=\"bseat", $"style=\"grid-column:{i + 1};grid-row:14\" class=\"bseat"))
+        }
+    }
+    else
+    {
+        <div class="bdriver" style="grid-column:1 / span 2;grid-row:1">🚌 السائق</div>
+        var n = Model.Capacity;
+        for (var k = 1; k <= n; k += 4)
+        {
+            <div class="brow" style="grid-column:1 / -1">
+                @for (var c = k + 3; c >= k; c--)
+                {
+                    if (c <= n) { @Html.Raw(Cell(c)) }
+                    if (c == k + 2) { <div class="baisle"></div> }
+                }
+            </div>
+        }
+    }
+</div>
+<div class="busmap-legend">
+    <span><i class="lg free"></i>متاح</span>
+    <span><i class="lg sold"></i>محجوز ومدفوع</span>
+    <span><i class="lg part"></i>محجوز بباقتي</span>
+    <span><i class="lg held"></i>محجوز هاتفًا</span>
+    <span><i class="lg girl"></i>أنثى</span>
+</div>
+<div class="busmap-note">الفردي عند الشباك والزوجي عند الممر · المقعد 50 في المقدمة على يمين السائق · السلم في منتصف الجانب الأيمن · الصف الأخير خمسة مقاعد متجاورة</div>

@@ -1,0 +1,107 @@
+@model SupplierRow
+@{
+    ViewData["Title"] = "كشف حساب مورد";
+    var invoices = ViewData["Invoices"] as List<PurchaseInvoiceRow> ?? new List<PurchaseInvoiceRow>();
+    var ledger = ViewData["Ledger"] as List<(string Date, string Text, decimal Debit, decimal Credit, decimal Balance)>
+                 ?? new List<(string, string, decimal, decimal, decimal)>();
+}
+<div class="ptop">
+    <div>
+        <h1>كشف حساب: @Model.Name</h1>
+        <div class="sub">@Model.Kind · @Model.Phone</div>
+    </div>
+    <div class="row" style="gap:8px">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">🖨️ طباعة</button>
+        <a class="btn btn-ghost btn-sm" asp-action="Index">↩️ الموردون</a>
+    </div>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>فواتير</span><b>@Fmt.Int(Model.Invoices)</b></div>
+    <div class="kpi"><span>المشتريات</span><b>@Fmt.Money(Model.Buys)</b></div>
+    <div class="kpi"><span>المدفوع</span><b>@Fmt.Money(Model.Pays)</b></div>
+    <div class="kpi"><span>الرصيد</span><b class="@(Model.Balance > 0 ? "neg" : "")">@Fmt.Money(Model.Balance)</b></div>
+</div>
+
+<div class="card">
+    <h3 class="card-title" style="margin-bottom:8px">دفعة لمورد</h3>
+    <form method="post" asp-action="Pay" class="filters">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="supplierId" value="@Model.Id" />
+        <div class="field"><label>المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" required /></div>
+        <div class="field">
+            <label>طريقة الدفع</label>
+            <select name="method">
+                <option value="نقدي">نقدي</option>
+                <option value="محفظة إلكترونية">محفظة إلكترونية</option>
+                <option value="إنستاباي">إنستاباي</option>
+                <option value="تحويل بنكي">تحويل بنكي</option>
+            </select>
+        </div>
+        <div class="field"><label>ملاحظة</label><input name="note" placeholder="سداد نقدي/تحويل" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn or">تسجيل الدفعة</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <h3 class="card-title" style="margin-bottom:8px">كشف الحساب</h3>
+    @if (ledger.Count == 0)
+    {
+        <p class="muted">لا حركة على هذا المورد بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>البيان</th><th>مدين (علينا)</th><th>دائن (دفعنا)</th><th>الرصيد</th></tr></thead>
+                <tbody>
+                @foreach (var l in ledger)
+                {
+                    <tr>
+                        <td>@l.Date</td>
+                        <td>@l.Text</td>
+                        <td class="num">@(l.Debit == 0 ? "—" : Fmt.Money(l.Debit))</td>
+                        <td class="num">@(l.Credit == 0 ? "—" : Fmt.Money(l.Credit))</td>
+                        <td class="num"><b>@Fmt.Money(l.Balance)</b></td>
+                    </tr>
+                }
+                <tr>
+                    <td></td>
+                    <td><b>الرصيد الحالي</b></td>
+                    <td></td>
+                    <td></td>
+                    <td class="num"><b>@Fmt.Money(Model.Balance)</b></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h3 class="card-title" style="margin-bottom:8px">فواتير الشراء</h3>
+    @if (invoices.Count == 0)
+    {
+        <p class="muted">لا فواتير لهذا المورد بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>رقم الفاتورة</th><th>النوع</th><th>الإجمالي</th><th>الحالة</th></tr></thead>
+                <tbody>
+                @foreach (var i in invoices)
+                {
+                    <tr>
+                        <td>@i.Date</td>
+                        <td dir="ltr">@i.Number</td>
+                        <td>@i.Kind</td>
+                        <td class="num">@Fmt.Money(i.Total)</td>
+                        <td>@(i.Cancelled ? "ملغاة بقيد عكسي" : "سارية")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

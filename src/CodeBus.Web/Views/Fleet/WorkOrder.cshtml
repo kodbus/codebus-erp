@@ -1,0 +1,106 @@
+@{
+    Layout = null;
+    var t = (CodeBus.Core.Domain.MaintenanceTicket)ViewData["Ticket"]!;
+    var bus = ViewData["Bus"] as CodeBus.Core.Domain.Bus;
+    var office = ViewData["Office"] as CodeBus.Core.Domain.Office;
+    var title = "أمر شغل " + t.Number;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>@title</title>
+    <style>
+        @@page { size: A4; margin: 14mm; }
+        body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #0b1f3a; margin: 0; }
+        .sheet { max-width: 780px; margin: 0 auto; padding: 18px; }
+        .hd { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #0b1f3a; padding-bottom: 8px; }
+        .hd h1 { margin: 0; font-size: 20px; }
+        .hd .num { font-family: monospace; font-size: 16px; font-weight: 700; direction: ltr; }
+        .meta { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 12px 0; font-size: 13px; }
+        .meta div b { display: inline-block; min-width: 72px; color: #475569; font-weight: 600; }
+        table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 13px; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: right; }
+        th { background: #f1f5f9; }
+        .tot { display: flex; justify-content: flex-end; gap: 18px; font-size: 14px; margin: 6px 0 16px; }
+        .tot b { min-width: 90px; display: inline-block; }
+        .sign { display: flex; gap: 30px; margin-top: 26px; font-size: 13px; }
+        .sign div { flex: 1; border-top: 1px dashed #94a3b8; padding-top: 6px; text-align: center; color: #475569; }
+        .note { font-size: 13px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 8px; border-radius: 6px; }
+        .no-print { text-align: center; margin: 14px 0; }
+        @@media print { .no-print { display: none; } body { padding: 0; } }
+    </style>
+</head>
+<body>
+<div class="sheet">
+    <div class="no-print">
+        <button onclick="window.print()" style="padding:8px 18px;border-radius:8px;border:1px solid #0b1f3a;background:#0b1f3a;color:#fff;font-size:14px;cursor:pointer">🖨 طباعة</button>
+    </div>
+    <div class="hd">
+        <div>
+            <h1>أمر شغل صيانة</h1>
+            <div style="font-size:13px;color:#475569">كود باص — إدارة شركة النقل الجماعي@(office is null ? "" : " · " + office.Name)</div>
+        </div>
+        <div class="num">@t.Number</div>
+    </div>
+
+    <div class="meta">
+        <div><b>الحافلة</b> @(bus?.Number ?? ("#" + t.BusId))</div>
+        <div><b>اللوحة</b> <span dir="ltr">@(bus?.PlateNumber ?? "—")</span></div>
+        <div><b>العداد</b> @(bus is null ? "—" : Fmt.Int(bus.OdometerKm ?? 0) + " كم")</div>
+        <div><b>نوع العمل</b> @(string.IsNullOrWhiteSpace(t.MaintType) ? t.FaultType : t.MaintType)</div>
+        <div><b>الورشة</b> @(string.IsNullOrWhiteSpace(t.Workshop) ? "—" : t.Workshop)</div>
+        <div><b>الفني</b> @(string.IsNullOrWhiteSpace(t.TechnicianName) ? "—" : t.TechnicianName)</div>
+        <div><b>فُتح</b> @Fmt.DateTime12(t.OpenedAtUtc)</div>
+        <div><b>الحالة</b> @CodeBus.Core.Domain.MaintenanceStatusNames.Of(t.Status)</div>
+        @if (t.RepairedAtUtc is not null)
+        {
+            <div><b>تم الإصلاح</b> @Fmt.DateTime12(t.RepairedAtUtc.Value) · @t.RepairedByName</div>
+        }
+    </div>
+
+    <div class="note">
+        <b>العمل المطلوب:</b> @t.FaultType@(string.IsNullOrWhiteSpace(t.Description) ? "" : " — " + t.Description)
+        @if (!string.IsNullOrWhiteSpace(t.RepairNote))
+        {
+            <div style="margin-top:6px"><b>ملاحظة الفني:</b> @t.RepairNote</div>
+        }
+    </div>
+
+    <table>
+        <thead><tr><th>القطعة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
+        <tbody>
+        @if (t.Parts.Count == 0)
+        {
+            <tr><td colspan="4" style="text-align:center;color:#64748b">لا قطع مصروفة على هذا الأمر.</td></tr>
+        }
+        else
+        {
+            foreach (var p in t.Parts)
+            {
+                <tr>
+                    <td>@p.PartName</td>
+                    <td>@Fmt.Int(p.Quantity)</td>
+                    <td>@Fmt.Money(p.UnitPrice)</td>
+                    <td>@Fmt.Money(p.LineTotal)</td>
+                </tr>
+            }
+        }
+        </tbody>
+    </table>
+
+    <div class="tot">
+        <div><b>أجرة</b> @Fmt.Money(t.LaborCost)</div>
+        <div><b>قطع</b> @Fmt.Money(t.PartsCost)</div>
+        <div><b>مصاريف</b> @Fmt.Money(t.DocsCost)</div>
+        <div><b>الإجمالي</b> @Fmt.Money(t.TotalCost)</div>
+    </div>
+
+    <div class="sign">
+        <div>توقيع مسؤول الصيانة</div>
+        <div>توقيع الفني</div>
+        <div>توقيع المستلم</div>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,318 @@
+@model CodeBus.Core.Services.PaymentLinkView
+@{
+    Layout = null;   // صفحة عامة للعميل: بلا قائمة ولا شريط جانبي ولا أي بيانات داخلية.
+    var logo = ViewData["Logo"] as string ?? "";
+    var trip = Model.Trip;
+    var office = Model.Office;
+    var when = trip is null ? "" : CodeBus.Core.Services.Fmt.DateTime12(trip.DepartureAtUtc);
+    // أمر المالك ٢:٣٣ ص: رابط/عنوان إنستاباي — رابط المكتب يتقدّم على رابط الشركة في الإعدادات العامة.
+    var companyIpa = ViewData["CompanyInstaPayLink"] as string ?? "";
+    var companyIpaAddr = ViewData["CompanyInstaPayAddress"] as string ?? "";
+    // أمر المالك ١ يناير (نهائي): كل زر يُبنى من بيانات مكتب العملية وحده.
+    // خانة فارغة عند المكتب = لا يظهر زرها ولا نستعير بيانات مكتب آخر. بيانات الشركة تُستخدم فقط إن لم يكن للعملية مكتب.
+    var companyWallet = ViewData["CompanyWallet"] as string ?? "";
+    var walletRaw = !string.IsNullOrWhiteSpace(office?.WalletNumber) ? office!.WalletNumber!
+                  : (office is null ? companyWallet : "");
+    var ipaLink = !string.IsNullOrWhiteSpace(office?.InstaPayLink) ? office!.InstaPayLink!
+                : (office is null ? companyIpa : "");
+    var ipaAddr = !string.IsNullOrWhiteSpace(office?.InstaPayAddress) ? office!.InstaPayAddress!
+                : (office is null ? companyIpaAddr : "");
+    var vfDirect = !string.IsNullOrWhiteSpace(office?.PayLinkUrl) ? office!.PayLinkUrl!
+                 : (office is null ? "http://vf.eg/vfcash?id=mt&qrId=ovl52k" : "");
+    // أمر المالك ٢:٥١ ص: الطريقة ١٩ نجحت في التجربة — *9*7*<الرقم المحلي>*<المبلغ># تفتح التحويل جاهزًا.
+    var vfDigits = new string((walletRaw ?? "").Where(char.IsDigit).ToArray());
+    if (vfDigits.StartsWith("20") && vfDigits.Length >= 12) vfDigits = "0" + vfDigits.Substring(2);
+    var dueText = Model.Due.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    var ussdMain = vfDigits.Length == 0 ? "" : $"tel:*9*7*{vfDigits}*{dueText}%23";
+    var ussdNoHash = vfDigits.Length == 0 ? "" : $"tel:*9*7*{vfDigits}*{dueText}";
+    var ussdOnly = vfDigits.Length == 0 ? "" : $"tel:*9*7*{vfDigits}%23";
+    // معاينة المالك (أمر ١ يناير): نفس القالب بمبلغ تجريبي — لا إقرار ولا كتابة في القاعدة.
+    var preview = ViewData["Preview"] is bool pv && pv;
+    // أمر المالك ١ يناير: QR محفظة مكتب العملية (بيانات هذا المكتب وحده).
+    var qrTarget = CodeBus.Core.Services.PayQrService.TargetFor(office);
+    var qrUploaded = CodeBus.Core.Services.PayQrService.UploadedImageFor(office);
+    var showQr = !string.IsNullOrWhiteSpace(qrTarget) || !string.IsNullOrWhiteSpace(qrUploaded);
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>دفع الحجز — كود باص</title>
+    <style>
+        *{box-sizing:border-box}
+        body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:#eef2f7;color:#16233a;margin:0;padding:16px 12px 28px}
+        .card{background:#fff;border-radius:18px;padding:18px 16px;box-shadow:0 10px 28px rgba(11,31,58,.10);margin:0 auto 12px;max-width:520px}
+        .card-title{font-size:20px;margin:0 0 4px}
+        .card-sub{color:#5b6b82;font-size:13px}
+        .card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+        .row{display:flex;gap:10px;flex-wrap:wrap}
+        .small{font-size:13px}.muted{color:#5b6b82}
+        .alert{border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
+        .alert-ok{background:#eaf7ee;border:1px solid #bfe3c9;color:#1c5d33}
+        .alert-warn{background:#fff7e6;border:1px solid #f0d9a8;color:#6b4b06}
+        .field{margin:10px 0}
+        .field label{display:block;font-size:13px;color:#5b6b82;margin-bottom:5px}
+        .field input{width:100%;padding:11px 12px;border:1px solid #d7dee8;border-radius:12px;font:inherit;background:#fbfcfe}
+        .btn{display:inline-block;border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}
+        .btn-primary{background:#f5a623;color:#1f1300}
+        .form-actions{margin-top:12px}
+        .logo{display:block;width:120px;margin:0 auto 8px}
+        .btn-copy{background:#eef2f7;border:1px solid #cfd8e6;color:#16233a;border-radius:10px;padding:6px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+        .btn-open-vf{background:#e60000;border:0;color:#fff;border-radius:14px;padding:14px 20px;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
+        .btn-copy-big{background:#0f766e;border:0;color:#fff;border-radius:14px;padding:14px 26px;font:inherit;font-size:17px;font-weight:800;cursor:pointer;min-width:200px}
+        .btn-copy-big.done{background:#166534}
+        .btn-open{display:none;background:#0f766e;border:1px solid #0f766e;color:#fff;border-radius:10px;padding:9px 14px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;text-decoration:none}
+        body.touch .btn-open{display:inline-block}
+        .btn-copy.done{background:#eaf7ee;border-color:#bfe3c9;color:#1c5d33}
+        .steps{margin:8px 0 0;padding-inline-start:6px;list-style:none;line-height:2.1;font-size:15px}
+        .steps .sn{display:inline-block;background:#0f2a4a;color:#fff;border-radius:50%;width:22px;height:22px;line-height:22px;text-align:center;font-size:13px;margin-inline-end:6px}
+        .field input[type=file]{background:#fbfcfe;padding:9px}
+        .pick{display:flex;align-items:center;gap:6px;background:#f8fafc;border:1px solid #d7dee8;border-radius:12px;padding:9px 12px;font-size:14px;cursor:pointer}
+        .pick input{width:auto;margin:0}
+        .pay-big{display:block;text-decoration:none;border-radius:16px;padding:22px 16px;margin:0 0 12px;text-align:center}
+        .pay-big-t{display:block;font-size:22px;font-weight:900;line-height:1.4}
+        .pay-big-s{display:block;font-size:13px;margin-top:6px;opacity:.93}
+        .pay-vf{background:#dc2626;color:#fff}
+        .pay-app{background:#0f766e;color:#fff}
+        .pay-ipa{background:#0f2a4a;color:#fff}
+        .pay-missing{background:#f8fafc;border:1px dashed #cbd5e1;color:#64748b;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:13px;text-align:center}
+    </style>
+</head>
+<body>
+@if (preview)
+{
+    <div style="max-width:640px;margin:0 auto 10px;background:#fff1f2;border:2px solid #e11d48;color:#9f1239;border-radius:14px;padding:12px 14px;font-weight:800;text-align:center">
+        معاينة — لا تُنشئ دفعًا ولا تُسجّل شيئًا
+        <div style="font-weight:600;font-size:13px;margin-top:4px;color:#be123c">هذه صفحة تجريبية للمالك فقط: المبلغ والبيانات للعرض، وزر الإقرار معطّل.</div>
+    </div>
+}
+@if (!string.IsNullOrWhiteSpace(logo))
+{
+    <img class="logo" src="@logo" alt="كود باص" />
+}
+<div class="card" style="max-width:640px;margin:24px auto">
+    <div class="card-head">
+        <div>
+            <h1 class="card-title">دفع الحجز · كود باص</h1>
+            <div class="card-sub">@(trip is null ? "" : trip.LineName + " — " + when)</div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-bottom:12px">
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+            @if (Model.Free)
+            {
+                <div><b>العميل:</b> @Model.Ticket.PassengerName</div>
+                <div class="muted small">رابط دفع</div>
+            }
+            else
+            {
+                <div><b>الراكب:</b> @Model.Ticket.PassengerName</div>
+                <div><b>الكرسي:</b> @Model.Ticket.SeatNumber</div>
+                <div><b>رقم التذكرة:</b> <span dir="ltr">@Model.Ticket.TicketNumber</span></div>
+            }
+        </div>
+    </div>
+
+    @if (Model.Settled)
+    {
+        <div class="alert alert-ok">✅ هذه التذكرة مسدَّدة بالكامل — لا مبلغ متبقٍّ. شكرًا لك.</div>
+    }
+    else if (Model.Expired)
+    {
+        <div class="alert alert-warn">انتهت مهلة هذا الرابط. اطلب من المكتب رابطًا جديدًا.</div>
+    }
+    else
+    {
+        <div class="card" style="margin-bottom:12px;background:#fffdf3;border-color:#f0d9a8">
+            <div class="small muted">المبلغ المطلوب</div>
+            <div style="font-size:30px;font-weight:700">@CodeBus.Core.Services.Fmt.Money(Model.Due)</div>
+            @if (!string.IsNullOrWhiteSpace(Model.Link.Code))
+            {
+                <div style="margin-top:10px;border-top:1px dashed #f0d9a8;padding-top:10px">
+                    <div class="small muted">كود الدفع</div>
+                    <div style="font-size:26px;font-weight:800;letter-spacing:6px;direction:ltr;text-align:right">@Model.Link.Code</div>
+                    <div class="small" style="color:#6b4b06">اكتب هذا الكود في ملاحظة التحويل حتى يُطابق تحويلك بتذكرتك.</div>
+                </div>
+            }
+        </div>
+
+        @* أمر المالك ١ يناير ٢٠٢٧ (نهائي): ثلاثة أزرار فقط، كل واحد من بيانات مكتب العملية. *@
+        @if (!string.IsNullOrEmpty(ussdMain))
+        {
+            <a href="@ussdMain" class="pay-big pay-vf">
+                <span class="pay-big-t">فتح كود فودافون كاش</span>
+                <span class="pay-big-s">الرقم @walletRaw والمبلغ @CodeBus.Core.Services.Fmt.Money(Model.Due) جاهزان</span>
+            </a>
+        }
+        else
+        {
+            <div class="pay-missing">لم يُضبط لهذا المكتب: رقم محفظة فودافون كاش.</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(vfDirect))
+        {
+            <a href="@vfDirect" target="_blank" rel="noopener" class="pay-big pay-app">
+                <span class="pay-big-t">ادفع داخل التطبيق</span>
+                <span class="pay-big-s">يفتح خانة الدفع في تطبيق فودافون كاش ويمتلئ بالرقم تلقائيًا</span>
+            </a>
+        }
+        else
+        {
+            <div class="pay-missing">لم يُضبط لهذا المكتب: رابط التحويل المباشر.</div>
+        }
+        @* أمر المالك ١ يناير: QR محفظة مكتب العملية — كبير ليُصوَّر من شاشة أو ورقة. بيانات هذا المكتب وحده. *@
+        @if (showQr)
+        {
+            <div class="pay-card" style="text-align:center">
+                <div style="font-weight:800;font-size:17px;margin-bottom:8px">امسح رمز محفظة المكتب</div>
+                <img src="/pl/@Model.Link.Token/qr" alt="QR محفظة المكتب" style="width:300px;height:300px;object-fit:contain;background:#fff;padding:8px;border-radius:14px;border:1px solid #e2e8f0" />
+                @if (!string.IsNullOrWhiteSpace(walletRaw))
+                {
+                    <div style="margin-top:8px;font-size:15px;font-weight:700;direction:ltr">@walletRaw</div>
+                }
+                <div class="small muted" style="margin-top:4px">صوّر الرمز من شاشة أخرى أو اطبعه، ثم امسحه بتطبيق المحفظة</div>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(ipaLink))
+        {
+            <a href="@ipaLink" target="_blank" rel="noopener" class="pay-big pay-ipa">
+                <span class="pay-big-t">دفع إنستاباي</span>
+                <span class="pay-big-s">@(string.IsNullOrWhiteSpace(ipaAddr) ? "يفتح تطبيق إنستاباي لإكمال التحويل" : ipaAddr)</span>
+            </a>
+        }
+        else
+        {
+            <div class="pay-missing">لم يُضبط لهذا المكتب: رابط إنستاباي.</div>
+        }
+
+        @if (!Model.Claimed && ViewData["Claimed"] is string msg && !string.IsNullOrWhiteSpace(msg))
+        {
+            <div class="alert alert-ok">@msg</div>
+        }
+
+        @if (Model.Claimed)
+        {
+            <div class="alert alert-ok">
+                وصلنا إقرارك بالتحويل@(string.IsNullOrWhiteSpace(Model.Link.ClaimNote) ? "" : " — " + Model.Link.ClaimNote).
+                @if (!string.IsNullOrWhiteSpace(Model.Link.ProofPath)) { <span>ووصلت صورة التحويل. </span> }
+                المكتب يراجع ويؤكّد.
+            </div>
+        }
+        else if (preview)
+        {
+            <div class="alert alert-warn">زر «أرسلت التحويل» معطّل في المعاينة — لا يُرسل شيئًا ولا يُسجّل إقرارًا.</div>
+        }
+        else
+        {
+            <form method="post" action="/pl/@Model.Link.Token/claim" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <div class="field">
+                    <label>طريقة التحويل</label>
+                    <div class="row" style="gap:8px;flex-wrap:wrap">
+                        @if (!string.IsNullOrWhiteSpace(office?.WalletNumber))
+                        {
+                            <label class="pick"><input type="radio" name="method" value="wallet" checked /> محفظة إلكترونية</label>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(office?.InstaPayAddress))
+                        {
+                            <label class="pick"><input type="radio" name="method" value="instapay" @(string.IsNullOrWhiteSpace(office?.WalletNumber) ? "checked" : "") /> إنستاباي</label>
+                        }
+                        <label class="pick"><input type="radio" name="method" value="transfer" @(string.IsNullOrWhiteSpace(office?.WalletNumber) && string.IsNullOrWhiteSpace(office?.InstaPayAddress) ? "checked" : "") /> تحويل بنكي</label>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="declared">المبلغ الذي حوّلته (بالجنيه)</label>
+                    <input id="declared" name="declared" type="number" step="0.5" min="0.5" value="@Model.Due.ToString("0.##")" />
+                    <div class="small muted" id="diffHint" style="margin-top:5px"></div>
+                </div>
+                <div class="field">
+                    <label for="note">رقم عملية التحويل أو ملاحظة (اختياري)</label>
+                    <input id="note" name="note" maxlength="300" placeholder="مثال: تحويل من 0100… رقم 123456" />
+                </div>
+                <div class="field">
+                    <label for="proof">صورة التحويل أو ملفه (JPG / PNG / PDF)</label>
+                    <input id="proof" name="proof" type="file" accept="image/*,.pdf" />
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">أرسلت التحويل — أبلِغ المكتب</button>
+                </div>
+                <div class="small muted" style="margin-top:8px">الإقرار لا يسدّد التذكرة تلقائيًا؛ المكتب يؤكّد الاستلام بعد مراجعة التحويل.</div>
+            </form>
+        }
+    }
+</div>
+<script>
+// على الموبايل فقط تظهر أزرار فتح التطبيق؛ على الكمبيوتر يبقى زر النسخ وحده بلا زر مكسور.
+if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+document.querySelectorAll('.btn-open').forEach(function (b) {
+    b.addEventListener('click', function () {
+        var v = b.getAttribute('data-copy') || '';
+        if (v && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).catch(function () {});
+        var tel = b.getAttribute('data-tel');
+        if (tel) { window.location.href = tel; }
+    });
+});
+// أمر المالك ١:٥٣ — الزر يحاول فتح تطبيق «أنا فودافون» (حزمة com.emeint.android.myservices)،
+// وإن لم يفتح خلال ١.٥ ثانية يظهر تنبيه صريح وزر النسخ يبقى بجانبه. لا ندّعي أنه يفتح المحفظة دائمًا.
+document.querySelectorAll('.btn-open-vf').forEach(function (b) {
+    b.addEventListener('click', function () {
+        var num = b.getAttribute('data-copy') || '';
+        if (num && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(num).catch(function () {});
+        var ua = navigator.userAgent || '';
+        var isAndroid = /Android/i.test(ua);
+        var isIOS = /iPhone|iPad|iPod/i.test(ua);
+        var fb = document.getElementById('vfFallback');
+        var opened = false;
+        var mark = function () { if (document.hidden) opened = true; };
+        document.addEventListener('visibilitychange', mark);
+        var url;
+        if (isAndroid) {
+            url = 'intent://#Intent;package=com.emeint.android.myservices;scheme=vodafone;'
+                + 'S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.emeint.android.myservices') + ';end';
+        } else if (isIOS) {
+            url = 'vodafone://';
+        } else {
+            if (fb) { fb.style.display = 'block'; fb.textContent = 'على الكمبيوتر لا يُفتح تطبيق المحفظة — انسخ الرقم وافتح محفظتك على هاتفك.'; }
+            return;
+        }
+        try { window.location.href = url; } catch (e) {}
+        setTimeout(function () {
+            if (!opened && !document.hidden && fb) { fb.style.display = 'block'; }
+        }, 1500);
+    });
+});
+document.querySelectorAll('.btn-copy, .btn-copy-big').forEach(function (b) {
+    b.addEventListener('click', function () {
+        var v = b.getAttribute('data-copy') || '';
+        var done = function () { var t = b.textContent; b.textContent = 'تم النسخ ✓'; b.classList.add('done'); setTimeout(function () { b.textContent = t; b.classList.remove('done'); }, 1600); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(v).then(done).catch(function () { fallback(v, done); });
+        } else { fallback(v, done); }
+    });
+});
+(function () {
+    var el = document.getElementById('declared'); var hint = document.getElementById('diffHint');
+    if (!el || !hint) return;
+    var due = @Model.Due.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    var check = function () {
+        var v = parseFloat(el.value || '0') || 0;
+        var d = Math.round((v - due) * 100) / 100;
+        if (d === 0) { hint.textContent = 'المبلغ مطابق للمطلوب.'; hint.style.color = '#1c5d33'; }
+        else if (d < 0) { hint.textContent = 'أقل من المطلوب بـ ' + Math.abs(d).toFixed(2) + ' ج.م — المكتب سيراجع الفرق قبل التأكيد.'; hint.style.color = '#6b4b06'; }
+        else { hint.textContent = 'أكثر من المطلوب بـ ' + d.toFixed(2) + ' ج.م — المكتب سيراجع الفرق قبل التأكيد.'; hint.style.color = '#6b4b06'; }
+    };
+    el.addEventListener('input', check); check();
+})();
+function fallback(v, done) {
+    var ta = document.createElement('textarea');
+    ta.value = v; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { alert('الرقم: ' + v); }
+    document.body.removeChild(ta);
+}
+</script>
+</body>
+</html>

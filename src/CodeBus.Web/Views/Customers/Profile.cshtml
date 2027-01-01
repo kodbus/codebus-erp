@@ -1,0 +1,110 @@
+@model PassengerProfileViewModel
+@{
+    var c = Model.Customer;
+    ViewData["Title"] = "بروفايل الراكب";
+    var digits = (CodeBus.Core.Services.WhatsAppNumber.Normalize(c.Phone ?? "") ?? "");
+    var wa = digits;
+}
+<div class="ptop">
+    <div>
+        <h1>بروفايل: @c.FullName</h1>
+        <div class="sub">
+            <span dir="ltr">@c.Phone</span>
+            @if (!string.IsNullOrWhiteSpace(c.StationName)) { <span> · الموقف: @c.StationName</span> }
+            @if (Model.CustomerSince != "—") { <span> · عميل من @Model.CustomerSince</span> }
+            @if (!string.IsNullOrWhiteSpace(c.Note)) { <span> · ملاحظة: @c.Note</span> }
+        </div>
+    </div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+        @if (digits.Length > 0)
+        {
+            <a class="btn btn-sm btn-ghost" href="tel:@digits" title="اتصال بالراكب">📞 اتصال</a>
+            <a class="btn btn-sm btn-ghost" href="https://wa.me/@wa" target="_blank" rel="noopener" title="واتساب للراكب">📲 واتساب</a>
+        }
+        <a class="btn btn-sm btn-ghost" asp-action="Statement" asp-route-id="@c.Id">📄 كشف حساب</a>
+        <a class="btn btn-sm btn-ghost" asp-controller="Tickets" asp-action="Search" asp-route-q="@c.Phone">🎟️ تذاكر هذا الرقم</a>
+        <a class="btn btn-sm btn-ghost" asp-action="Index">↩️ العملاء</a>
+    </div>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>رحلات (بلا الملغاة)</span><b>@Fmt.Int(Model.Trips)</b></div>
+    <div class="kpi"><span>إجمالي المدفوع</span><b class="pos">@Fmt.Money(Model.Paid)</b></div>
+    <div class="kpi"><span>المتبقي عليه</span><b class="neg">@Fmt.Money(Model.Due)</b></div>
+    <div class="kpi"><span>ملغاة</span><b>@Fmt.Int(Model.Cancelled)</b></div>
+    <div class="kpi"><span>لم يحضر</span><b class="@(Model.NoShow > 0 ? "neg" : "")">@Fmt.Int(Model.NoShow)</b></div>
+    <div class="kpi"><span>نقاط الراكب</span><b>@Fmt.Int(Model.Points)</b></div>
+</div>
+
+@if (Model.Preferences.Count > 0)
+{
+    <div class="card">
+        <h2 style="margin:0 0 8px">تفضيلاته — مستخرجة من تذاكراته</h2>
+        <div class="kpis" style="margin:0">
+            @foreach (var p in Model.Preferences)
+            {
+                <div class="kpi"><span>@p.Label</span><b style="font-size:15px">@p.Value</b></div>
+            }
+        </div>
+    </div>
+}
+
+@if (Model.Upcoming.Count > 0)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4">
+        <h2 style="margin:0 0 8px;color:#166534">رحلات قادمة (@Fmt.Int(Model.Upcoming.Count))</h2>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الانطلاق</th><th>الخط</th><th>من ← إلى</th><th>مقعد</th><th>المدفوع</th><th>المتبقي</th><th>المكتب</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Upcoming)
+                {
+                    <tr>
+                        <td class="num small">@r.Departure</td>
+                        <td>@r.Line</td>
+                        <td>@r.FromTo</td>
+                        <td class="num">@r.Seat</td>
+                        <td class="num">@Fmt.Money(r.Paid)</td>
+                        <td class="num @(r.Due > 0 ? "neg" : "")">@(r.Due > 0 ? Fmt.Money(r.Due) : "—")</td>
+                        <td class="small">@r.Office</td>
+                        <td><a class="btn btn-sm btn-ghost" asp-controller="Tickets" asp-action="View" asp-route-id="@r.TicketId">التذكرة</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card">
+    <h2 style="margin:0 0 8px">كل رحلاته (@Fmt.Int(Model.History.Count))</h2>
+    @if (Model.History.Count == 0)
+    {
+        <p class="muted">لا تذاكر لهذا الرقم بعد. أول تذكرة تُباع برقمه تُنشئ ملفه هنا.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الانطلاق</th><th>رقم التذكرة</th><th>الخط</th><th>من ← إلى</th><th>مقعد</th><th>السعر</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.History)
+                {
+                    <tr>
+                        <td class="num small">@r.Departure</td>
+                        <td dir="ltr" class="small">@r.TicketNumber</td>
+                        <td>@r.Line</td>
+                        <td>@r.FromTo</td>
+                        <td class="num">@r.Seat</td>
+                        <td class="num">@Fmt.Money(r.Price)</td>
+                        <td class="num">@Fmt.Money(r.Paid)</td>
+                        <td class="num @(r.Due > 0 ? "neg" : "")">@(r.Due > 0 ? Fmt.Money(r.Due) : "—")</td>
+                        <td><span class="badge @(r.Status == "ملغاة" ? "neg" : r.Status == "لم يحضر" ? "neg" : "")">@r.Status</span></td>
+                        <td><a class="btn btn-sm btn-ghost" asp-controller="Tickets" asp-action="View" asp-route-id="@r.TicketId">التذكرة</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

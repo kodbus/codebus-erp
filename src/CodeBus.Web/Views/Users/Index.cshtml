@@ -1,0 +1,350 @@
+@model UsersViewModel
+<style>
+    .link-emp[open] > summary { margin-bottom:6px }
+    .link-emp form .field select { min-width:210px; max-width:100% }
+    td.actions-cell { vertical-align: top }
+</style>
+@{
+    ViewData["Title"] = "المستخدمون";
+    var ownerEmails = new[] { "owner@example.com" };
+    var agents = ViewData["Agents"] as Dictionary<string, (string Kind, decimal Amount)>
+                 ?? new Dictionary<string, (string Kind, decimal Amount)>(StringComparer.OrdinalIgnoreCase);
+}
+<form method="get" class="d-flex gap-2 align-items-center mb-2" style="max-width:520px">
+  <input type="search" name="q" value="@(ViewData["Q"] as string)" class="form-control form-control-sm" placeholder="بحث: اسم دخول أو اسم أو بريد" />
+  <button type="submit" class="btn btn-sm btn-primary">بحث</button>
+  <span class="text-muted small">@(ViewData["Total"] ?? 0) حسابًا · صفحة @(ViewData["Page"] ?? 1) من @(ViewData["Pages"] ?? 1)</span>
+</form>
+<div class="ptop">
+    <div>
+        <h1>المستخدمون</h1>
+        <div class="sub">حسابات الموظفين وصلاحياتهم</div>
+    </div>
+    <div class="row">
+        @* أمر المالك ٣٠ ديسمبر: رسالة للمديرين برسالة واتساب جاهزة لكل اسم. *@
+        <a class="btn btn-ghost" asp-action="Managers">📲 رسالة للمديرين</a>
+        <a class="btn btn-ghost" asp-controller="Audit" asp-action="Index">📜 سجل التدقيق</a>
+        <a class="btn btn-ghost" asp-controller="UserGroups" asp-action="Index">👥 مجموعات المستخدمين</a>
+        <a class="btn btn-ghost btn-sm" asp-action="Online">🟢 المتصلون الآن</a>
+            <a class="btn btn-primary" asp-controller="Users" asp-action="Create">＋ مستخدم</a>
+    </div>
+</div>
+
+@{
+    var defCount = Model.DefaultPasswordUserIds.Count;
+    var defText = defCount == 1 ? "حساب واحد" : defCount == 2 ? "حسابان" : defCount <= 10 ? $"{defCount} حسابات" : $"{defCount} حسابًا";
+}
+@if (defCount > 0)
+{
+    <div class="card" style="background:#fff7e6;border:1px solid #f0d9a8">
+        <b>🔑 @defText على الكلمة الافتراضية</b>
+        <p class="sub" style="margin:6px 0 0">هذه الحسابات لم يغيّر المالك كلمة مرورها بعد. تُغيَّر من زر «🔑 كلمة المرور» أمام كل حساب — والمالك وحده من يضع كلمات المرور. لا تُعرض كلمة المرور نفسها في أي شاشة ولا تصدير.</p>
+    </div>
+}
+
+<div class="card" style="background:#eff6ff;border:1px solid #bfdbfe">
+    <b>🔒 حساب المالك — لا يمكن تعديله أو حذفه</b>
+    <p class="sub" style="margin:6px 0 0">صلاحيات المالك كاملة ودائمة، ولا يستطيع أي حساب آخر تغيير دوره أو إيقافه أو حذفه.</p>
+</div>
+
+<div class="card">
+    <b>الأدوار وصلاحياتها</b>
+    <div class="table-wrap" style="margin-top:8px">
+        <table>
+            <thead><tr><th>الدور</th><th>يملك</th><th>لا يملك</th></tr></thead>
+            <tbody>
+                <tr><td><b>المالك</b></td><td>كل شيء بلا استثناء، وإدارة المستخدمين والأدوار</td><td>—</td></tr>
+                <tr><td><b>مدير</b></td><td>البيع والتذاكر والرحلات والخزينة والتقارير والمخزون والأسطول والإعدادات التشغيلية</td><td>إنشاء حساب مدير · حساب المالك · حذف سجل التدقيق</td></tr>
+                <tr><td><b>محاسب</b></td><td>الخزينة والمصروفات والتقارير والرحلات والتذاكر</td><td>إدارة المستخدمين والأدوار · حساب المالك · حذف سجل التدقيق</td></tr>
+                <tr><td><b>مشرف</b></td><td>مسح تذاكر QR وقائمة الركاب للقراءة</td><td>البيع والتعديل والإدارة</td></tr>
+                <tr><td><b>موظف حجز</b></td><td>بيع التذاكر وإلغاؤها وعرض الرحلات</td><td>الأرقام المالية للشركة وإدارة المستخدمين</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <p class="sub" style="margin:0 0 8px"><b>مدير:</b> كل الصلاحيات. <b>محاسب:</b> الرحلات والأسطول والخطوط والمصروفات والتقارير، دون المستخدمين والإعدادات. <b>موظف حجز:</b> بيع التذاكر وإلغاؤها وعرض الرحلات فقط، دون أي أرقام مالية للشركة. <b>وكيل بالعمولة:</b> يحجز مثل الموظف وتُحسب عمولته وتُخصم من المستحق عليه.</p>
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table>
+            <thead>
+            <tr>
+                <th>الاسم</th>
+                <th>البريد</th>
+                <th>الصلاحية</th>
+                <th>النوع</th>
+                <th>الحالة</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var user in Model.Users
+                .OrderBy(u => ownerEmails.Contains((u.Email ?? u.UserName ?? string.Empty).ToLowerInvariant()) ? 0
+                    : (u.Role == Role.Owner || u.Role.Ar() == "مدير" ? 1 : (u.Role == Role.BookingClerk ? 2 : 3)))
+                .ThenBy(u => u.FullName ?? u.Email ?? string.Empty, StringComparer.Ordinal))
+            {
+                // القفل والشارة للمالكين فقط، بالبريد المسجّل — لا لكل من دوره Owner في البيانات.
+                var emailLower = (user.Email ?? user.UserName ?? string.Empty).ToLowerInvariant();
+                var protectedOwner = ownerEmails.Contains(emailLower);
+                <tr>
+                    @{
+                        var email = string.IsNullOrWhiteSpace(user.Email) ? string.Empty : user.Email!;
+                        var officeName = user.OfficeId is null ? string.Empty
+                            : Model.Offices.FirstOrDefault(o => o.Id == user.OfficeId)?.Name ?? string.Empty;
+                        // اسم الموظف: الاسم الحقيقي إن وُجد، وإلا اسم مكتبه، وإلا بريده. لا يُعرض البريد كاسم.
+                        var hasRealName = !string.IsNullOrWhiteSpace(user.FullName) && !user.FullName!.Contains('@', StringComparison.Ordinal);
+                        var displayName = hasRealName ? user.FullName!
+                            : !string.IsNullOrWhiteSpace(officeName) ? officeName
+                            : email;
+                        // لا يظهر البريد مرتين أبدًا: إن كان السطر الأول بريدًا (لا اسم ولا مكتب) لا يُكرَّر تحته.
+                        var secondLine = email.Length > 0
+                            && !displayName.Contains('@', StringComparison.Ordinal)
+                            && !string.Equals(email, displayName, StringComparison.OrdinalIgnoreCase) ? email : string.Empty;
+                    }
+                    <td>
+                        <b>@displayName</b>
+                        @if (protectedOwner)
+                        {
+                            <span class="badge badge-warn" style="margin-inline-start:6px">🔒 المالك — محمي</span>
+                        }
+                        @if (Model.DefaultPasswordUserIds.Contains(user.Id))
+                        {
+                            <span class="badge badge-danger" style="margin-inline-start:6px">🔑 كلمة افتراضية</span>
+                        }
+                    </td>
+                    <td dir="ltr" class="small">@email</td>
+                    <td>@(protectedOwner ? "مدير · كامل دائمًا" : user.Role.Ar())</td>
+                    @{
+                        var mailKey = emailLower;
+                        var isAgent = agents.TryGetValue(mailKey, out var ag) && ag.Kind == "agent";
+                    }
+                    <td>@(protectedOwner ? "مدير عام" : isAgent ? $"وكيل بالعمولة · {ag.Amount:0.##} ج لكل تذكرة" : "موظف")</td>
+                    <td><span class="badge @(user.IsActive ? "badge-ok" : "badge-danger")">@(user.IsActive ? "نشط" : "معطّل")</span></td>
+                    <td class="actions-cell" style="min-width:270px">
+                        @if (protectedOwner)
+                        {
+                            <span class="sub">لا تعديل ولا حذف</span>
+                        }
+                        else
+                        {
+                            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;max-width:270px">
+                                <button type="button" class="btn btn-sm btn-ghost" onclick="agOpen(@user.Id, '@Html.Raw((user.FullName ?? user.Email ?? "").Replace("'", "\\'"))', '@(isAgent ? "agent" : "emp")', '@(isAgent ? ag.Amount.ToString("0.##") : "")')">النوع والعمولة</button>
+                                @{
+                                    var linked = Model.Employees.FirstOrDefault(e => e.UserId == user.Id);
+                                    var linkedSupervisor = Model.Supervisors.FirstOrDefault(x => x.UserId == user.Id);
+                                }
+                                <details class="link-emp" style="display:block;width:100%">
+                                    <summary class="btn btn-sm btn-ghost" style="display:inline-block;list-style:none">
+                                        ربط الموظف@(linked is null ? (linkedSupervisor is null ? "" : " · مشرف: " + linkedSupervisor.FullName) : " · " + linked.FullName)
+                                    </summary>
+                                    <form method="post" asp-controller="Users" asp-action="LinkEmployee" class="filters" style="margin-top:6px;min-width:240px;background:#fff;border:1px solid #dbe3ee;border-radius:10px;padding:10px">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="userId" value="@user.Id" />
+                                        <div class="field" style="min-width:200px">
+                                            <label>سجل الموظف</label>
+                                            <select name="employeeId">
+                                                <option value="">— بلا ربط —</option>
+                                                @foreach (var emp in Model.Employees)
+                                                {
+                                                    var taken = emp.UserId is not null && emp.UserId != user.Id;
+                                                    if (taken) { continue; }
+                                                    <option value="@emp.Id" selected="@(linked?.Id == emp.Id ? "selected" : null)">@emp.FullName — @emp.Job</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="field" style="min-width:200px">
+                                            <label>سجل المشرف</label>
+                                            <select name="supervisorId">
+                                                <option value="">— بلا ربط —</option>
+                                                @foreach (var sup in Model.Supervisors)
+                                                {
+                                                    var takenS = sup.UserId is not null && sup.UserId != user.Id;
+                                                    if (takenS) { continue; }
+                                                    var linkedS = sup.UserId == user.Id;
+                                                    <option value="@sup.Id" selected="@(linkedS ? "selected" : null)">@sup.FullName — مشرف</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-sm btn-primary">حفظ الربط</button></div>
+                                    </form>
+                                </details>
+                                @* أمر المالك ٣٠ ديسمبر: خانة الهاتف ظاهرة في سطر كل مستخدم، وتُحفظ وحدها بلا مساس بالدور أو المكتب. *@
+                                <form method="post" asp-controller="Users" asp-action="UpdatePhone" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="userId" value="@user.Id" />
+                                    <input name="phone" value="@user.Phone" dir="ltr" inputmode="tel" maxlength="20"
+                                           placeholder="رقم الهاتف" title="رقم هاتف المستخدم — يُحفظ وحده بلا تغيير الدور أو المكتب"
+                                           style="width:130px;font-size:12px;padding:2px 6px;height:26px" />
+                                    <button type="submit" class="btn btn-sm btn-ghost">حفظ الرقم</button>
+                                </form>
+                                <form method="post" asp-controller="Users" asp-action="Update" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="userId" value="@user.Id" />
+                                    <input type="hidden" name="fullName" value="@user.FullName" />
+                                    <input type="hidden" name="phone" value="@user.Phone" />
+                                    <select name="role" style="width:132px;font-size:12px">
+                                        @foreach (var r in Enum.GetValues<Role>().Where(x => x != Role.Owner))
+                                        {
+                                            <option value="@r" selected="@(user.Role == r)">@r.Ar()</option>
+                                        }
+                                    </select>
+                                    @* خيارات المكاتب تُبنى عند أول فتح فقط: ٢٧٦ صفًا × ٢٦ مكتبًا كانت تُنتج ٧٠٠٠ عنصر و١.٣ م.ب لكل فتح. *@
+                                    <select name="officeId" class="js-office-select" data-selected="@(user.OfficeId?.ToString() ?? "")" style="width:150px;font-size:12px">
+                                        @{ var currentOffice = Model.Offices.FirstOrDefault(o => o.Id == user.OfficeId); }
+                                        @if (currentOffice is not null)
+                                        {
+                                            <option value="@currentOffice.Id" selected>@currentOffice.Name</option>
+                                        }
+                                    </select>
+                                    <button type="submit" class="btn btn-sm btn-ghost">تغيير الصلاحية</button>
+                                </form>
+                                <button type="button" class="btn btn-sm btn-ghost" data-id="@user.Id" data-email="@user.Email" onclick="pwOpen(this)">🔑 تعيين كلمة مرور</button>
+                                @if (user.LockedUntilUtc.HasValue && user.LockedUntilUtc.Value > DateTime.UtcNow)
+                                {
+                                    <form method="post" asp-controller="Users" asp-action="Unlock" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="userId" value="@user.Id" />
+                                        <button type="submit" class="btn btn-sm btn-danger" title="مقفل حتى @user.LockedUntilUtc.Value.ToString("HH:mm") UTC">🔓 فتح القفل</button>
+                                    </form>
+                                }
+                                <form method="post" asp-controller="Users" asp-action="ToggleActive" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="userId" value="@user.Id" />
+                                    <input type="hidden" name="active" value="@(user.IsActive ? "false" : "true")" />
+                                    <button type="submit" class="btn btn-sm @(user.IsActive ? "btn-danger" : "btn-ghost")">@(user.IsActive ? "إيقاف" : "تشغيل")</button>
+                                </form>
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal" id="agModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:560px;width:100%;margin:0">
+        <div class="card-head"><div><h3 class="card-title" id="agTitle">نوع الموظف:</h3><div class="card-sub" id="agSub"></div></div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="agClose()">✕</button></div>
+        <form method="post" asp-controller="Users" asp-action="SaveAgentType">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="userId" id="agUserId" />
+            <div class="form-grid">
+                <div class="field">
+                    <label for="agKind">النوع</label>
+                    <select id="agKind" name="kind">
+                        <option value="emp">موظف</option>
+                        <option value="agent">وكيل بالعمولة</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="agAmount">عمولته (ج.م لكل تذكرة يحجزها)</label>
+                    <input id="agAmount" name="amount" type="number" step="0.01" min="0" />
+                </div>
+            </div>
+            <p class="sub" style="margin:6px 0 0">تُحسب العمولة تلقائيًا: المبلغ × عدد التذاكر التي حجزها (دون الملغاة)، وتُخصم من المستحق عليه، وتظهر مصروفًا في الرحلة. تغيير المبلغ يسري على كل رحلاته، القديمة أيضًا.</p>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">حفظ</button><button type="button" class="btn btn-ghost" onclick="agClose()">رجوع</button></div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    var m = document.getElementById('agModal');
+    window.agOpen = function (id, name, kind, amount) {
+        if (!m) return;
+        document.getElementById('agUserId').value = id;
+        document.getElementById('agTitle').textContent = 'نوع الموظف:';
+        document.getElementById('agSub').textContent = name || '';
+        document.getElementById('agKind').value = kind || 'emp';
+        document.getElementById('agAmount').value = amount || '';
+        m.classList.add('show');
+    };
+    window.agClose = function () { if (m) m.classList.remove('show'); };
+    if (m) m.addEventListener('click', function (e) { if (e.target === m) window.agClose(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') window.agClose(); });
+})();
+</script>
+
+<div class="modal" id="pwModal">
+    <div class="mbox" style="max-width:460px">
+        <div class="mhead">
+            <b>🔑 تعيين كلمة مرور</b>
+            <button type="button" class="x" onclick="pwClose()">✕</button>
+        </div>
+        <form method="post" asp-controller="Users" asp-action="SetPassword">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="userId" id="pwUserId" value="0" />
+            <div class="mbody">
+                <p class="muted" style="margin-top:0">المستخدم: <b id="pwUser"></b></p>
+                <div class="field"><label for="pwNew">كلمة المرور الجديدة</label><input id="pwNew" name="newPassword" type="password" autocomplete="new-password" required minlength="6" placeholder="٦ أحرف على الأقل" /></div>
+                <p class="muted small">يكتبها المالك بنفسه؛ لا تُحفظ في الكود ولا تُعرض في أي شاشة.</p>
+            </div>
+            <div class="mfoot">
+                <button type="button" class="btn btn-ghost" onclick="pwClose()">إلغاء</button>
+                <button type="submit" class="btn btn-primary">حفظ</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    var m = document.getElementById('pwModal');
+    window.pwOpen = function (btn) {
+        if (!m || !btn) return;
+        document.getElementById('pwUserId').value = btn.getAttribute('data-id') || '0';
+        document.getElementById('pwUser').textContent = btn.getAttribute('data-email') || '';
+        document.getElementById('pwNew').value = '';
+        m.classList.add('show');
+        setTimeout(function () { document.getElementById('pwNew').focus(); }, 50);
+    };
+    window.pwClose = function () { if (m) m.classList.remove('show'); };
+    if (m) m.addEventListener('click', function (e) { if (e.target === m) window.pwClose(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') window.pwClose(); });
+})();
+</script>
+
+<script>
+// تعبئة قائمة المكاتب عند أول تفاعل مع الحقل فقط (تخفيف حجم صفحة المستخدمين).
+(function () {
+  var offices = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+      Model.Offices.Select(o => new { id = o.Id, name = o.Name }).ToList()));
+  function fill(sel) {
+    if (sel.dataset.filled === '1') return;
+    sel.dataset.filled = '1';
+    var current = sel.dataset.selected || '';
+    sel.innerHTML = '';
+    offices.forEach(function (o) {
+      var opt = document.createElement('option');
+      opt.value = o.id; opt.textContent = o.name;
+      if (String(o.id) === String(current)) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
+  document.addEventListener('focusin', function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains('js-office-select')) fill(e.target);
+  });
+  document.addEventListener('mousedown', function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains('js-office-select')) fill(e.target);
+  });
+})();
+</script>
+
+@{
+    var pg = (int)(ViewData["Page"] ?? 1);
+    var pgs = (int)(ViewData["Pages"] ?? 1);
+    var qq = ViewData["Q"] as string;
+}
+@if (pgs > 1)
+{
+    <nav class="mt-2 d-flex gap-1 flex-wrap">
+        @for (var i = 1; i <= pgs; i++)
+        {
+            <a class="btn btn-sm @(i == pg ? "btn-primary" : "btn-ghost")"
+               href="@Url.Action("Index", new { page = i, q = qq })">@i</a>
+        }
+    </nav>
+}

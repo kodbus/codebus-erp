@@ -1,0 +1,115 @@
+@{
+    ViewData["Title"] = "إعدادات البيع";
+    var vat = ViewData["VatPercent"] as string ?? "14";
+    var discountAllowed = ViewData["DiscountAllowed"] as bool? ?? true;
+    var maxDiscount = ViewData["MaxDiscount"] as string ?? "";
+    var blockBelowCost = ViewData["BlockBelowCost"] as bool? ?? false;
+    var showTaxNumber = ViewData["ShowTaxNumber"] as bool? ?? true;
+    var showPhone = ViewData["ShowPhone"] as bool? ?? true;
+    var showNote = ViewData["ShowNote"] as bool? ?? true;
+    var companyTax = ViewData["CompanyTaxNumber"] as string ?? "";
+    var shiftHours = ViewData["ShiftHours"] as string ?? "";
+    var readOnlyMinDiff = ViewData["ReadOnlyMinDiff"] as string ?? "5";
+    string? Sel(bool b) => b ? "selected" : null;
+}
+<div class="page-head">
+    <div>
+        <h1>إعدادات البيع</h1>
+        <div class="sub">الخصم المسموح وحدّه، منع البيع بأقل من التكلفة، وما يظهر في الفاتورة. كل الافتراضيات هي سلوك البرنامج اليوم، فلا يتغير شيء حتى تغيّرها بنفسك.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok))
+{
+    <div class="alert alert-ok">@ok</div>
+}
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err))
+{
+    <div class="alert alert-err">@err</div>
+}
+
+<form method="post" asp-action="SaveSalesSettings">
+    @Html.AntiForgeryToken()
+
+<div class="card" style="margin-bottom:12px">
+        <h2 style="margin-top:0">وضع القراءة فقط التلقائي</h2>
+        <div class="sub" style="margin-bottom:8px">إذا انتهى يوم مكتب وظهر فرق قال به حسابان مستقلان (الخزنة والقيود مقابل ما عدّه الموظف في الوردية)، يُغلق البيع على ذلك المكتب حتى تفتحه بيدك من شاشة المكاتب. القراءة والطباعة والإلغاء تعمل كما هي. الفرق الأقل من هذا الحد يُسجَّل «فرق صغير» ولا يُغلق شيئًا.</div>
+        <label>الحد الأدنى لفرق يُغلق البيع (ج.م)
+            <input name="readOnlyMinDiff" value="@readOnlyMinDiff" dir="ltr" style="max-width:140px" />
+        </label>
+        <div class="small" style="color:#64748b;font-size:12px;margin-top:4px">الافتراضي ٥ جنيهات. اجعله صفرًا إن أردت أن يُغلق البيع على أي فرق ولو قرشًا.</div>
+    </div>
+
+    
+    <div class="card" style="margin-bottom:12px">
+        <h2 style="margin-top:0">الضريبة والخصم</h2>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+            <label>نسبة ضريبة القيمة المضافة الافتراضية (٪)
+                <input name="vatPercent" value="@vat" dir="ltr" style="max-width:120px" />
+            </label>
+            <label>هل الخصم مسموح على سطر الفاتورة؟
+                <select name="discountAllowed" style="max-width:170px">
+                    <option value="1" selected="@Sel(discountAllowed)">مسموح</option>
+                    <option value="0" selected="@Sel(!discountAllowed)">موقوف</option>
+                </select>
+            </label>
+            <label>الحد الأقصى للخصم على السطر (٪)
+                <input name="maxDiscountPercent" value="@maxDiscount" dir="ltr" placeholder="فراغ = بلا حد" style="max-width:170px" />
+            </label>
+        </div>
+        <div class="sub" style="margin-top:6px">إذا كان الخصم موقوفًا تُرفض أي فاتورة فيها خصم. وإذا حُدد حد أقصى تُرفض الفاتورة التي يتجاوز خصم أحد سطورها هذا الحد، مع رسالة تسمّي السطر والنسبة.</div>
+    </div>
+
+    <div class="card" style="margin-bottom:12px">
+        <h2 style="margin-top:0">منع البيع بأقل من التكلفة</h2>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+            <label>الحالة
+                <select name="blockBelowCost" style="max-width:170px">
+                    <option value="1" selected="@Sel(blockBelowCost)">مفعّل</option>
+                    <option value="0" selected="@Sel(!blockBelowCost)">متوقف</option>
+                </select>
+            </label>
+        </div>
+        <div class="sub" style="margin-top:6px">يُحفظ الخيار الآن، ويُطبَّق فعليًا على سطور الأصناف متى وصلت تكلفة الصنف من فواتير الشراء والمخزون (بنود المشتريات والمخزون ٤٠–٤٦). الفواتير الحالية سطورها حرة بلا تكلفة مرتبطة، فلا يوجد ما يُقارن به بعد — أقولها صريحة ولا أدّعي حماية غير قائمة.</div>
+    </div>
+
+    <div class="card" style="margin-bottom:12px">
+        <h2 style="margin-top:0">وردية الموظف</h2>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+            <label>مدة الوردية (ساعات)
+                <input name="shiftHours" value="@shiftHours" dir="ltr" inputmode="decimal" placeholder="مثال: 8" style="max-width:140px" />
+            </label>
+        </div>
+        <div class="sub" style="margin-top:6px">بها يُحسب «باقي من وقت الوردية» في بطاقة «ورديتي الآن». اتركها فارغة إن لم تكن الورديات محددة المدة — وحينها تُعرض «غير محدد» ولا يُخترع رقم.</div>
+    </div>
+
+    <div class="card" style="margin-bottom:12px">
+        <h2 style="margin-top:0">ما يظهر في الفاتورة</h2>
+        <div class="row" style="gap:10px;flex-wrap:wrap">
+            <label>الرقم الضريبي للشركة (يظهر إن كُتب)
+                <input name="companyTaxNumber" value="@companyTax" dir="ltr" style="max-width:220px" />
+            </label>
+            <label>إظهار الرقم الضريبي
+                <select name="showTaxNumber" style="max-width:150px">
+                    <option value="1" selected="@Sel(showTaxNumber)">يظهر</option>
+                    <option value="0" selected="@Sel(!showTaxNumber)">مخفي</option>
+                </select>
+            </label>
+            <label>إظهار هاتف الشركة
+                <select name="showPhone" style="max-width:150px">
+                    <option value="1" selected="@Sel(showPhone)">يظهر</option>
+                    <option value="0" selected="@Sel(!showPhone)">مخفي</option>
+                </select>
+            </label>
+            <label>إظهار ملاحظة الفاتورة
+                <select name="showNote" style="max-width:150px">
+                    <option value="1" selected="@Sel(showNote)">تظهر</option>
+                    <option value="0" selected="@Sel(!showNote)">مخفية</option>
+                </select>
+            </label>
+        </div>
+        <div class="sub" style="margin-top:6px">هذه الخيارات تحكم ملف الفاتورة PDF المرسل عبر واتساب. الافتراضي مطابق لما تراه اليوم تمامًا.</div>
+    </div>
+
+    <button class="btn" type="submit">حفظ إعدادات البيع</button>
+</form>

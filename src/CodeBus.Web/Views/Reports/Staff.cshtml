@@ -1,0 +1,150 @@
+@model StaffReportViewModel
+@{
+    ViewData["Title"] = "تقرير الموظفين";
+    var modes = new[] { ("day", "اليوم"), ("week", "آخر 7 أيام"), ("month", "هذا الشهر"), ("all", "كل الرحلات"), ("trip", "رحلة محددة") };
+}
+<div class="ptop">
+    <div>
+        <h1>تقرير الموظفين</h1>
+        <div class="sub">كل موظف حجز كم تذكرة، وكم حصّل نقدي ومحفظة إلكترونية وإنستاباي، وكم سلّم للمكتب والفرق</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost btn-sm" href="/Export/Staff?mode=@Model.Mode&tripId=@Model.TripId">⬇️ تصدير إكسل</a>
+        <a class="btn btn-ghost btn-sm" href="/Export/Staff?mode=@Model.Mode&tripId=@Model.TripId&format=csv">CSV</a>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        @foreach (var (key, label) in modes)
+        {
+            <a class="btn btn-sm @(Model.Mode == key ? "" : "btn-ghost")"
+               asp-action="Staff" asp-route-mode="@key" asp-route-tripId="@(Model.TripId)">@label</a>
+        }
+    </div>
+    @if (Model.Mode == "trip")
+    {
+        <form method="get" asp-action="Staff" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <input type="hidden" name="mode" value="trip" />
+            <select name="tripId" onchange="this.form.submit()" style="max-width:420px">
+                <option value="">اختر الرحلة</option>
+                @foreach (var t in Model.Trips)
+                {
+                    <option value="@t.Id" selected="@(Model.TripId == t.Id)">@Fmt.Date(t.DepartureAtUtc) @Fmt.Time12(t.DepartureAtUtc) · @t.LineName</option>
+                }
+            </select>
+            <noscript><button type="submit" class="btn btn-sm">عرض</button></noscript>
+        </form>
+    }
+</div>
+
+@{
+    decimal Method(string k) => Model.ByMethod.TryGetValue(k, out var v) ? v : 0m;
+}
+<div class="kpis">
+    <div class="kpi"><span>تذكرة محجوزة</span><b>@Fmt.Int(Model.TicketCount)</b></div>
+    <div class="kpi"><span>نقدي</span><b class="pos">@Fmt.Money(Method("cash"))</b></div>
+    <div class="kpi"><span>محفظة إلكترونية</span><b>@Fmt.Money(Method("wallet"))</b></div>
+    <div class="kpi"><span>إنستاباي</span><b>@Fmt.Money(Method("insta"))</b></div>
+    <div class="kpi"><span>إجمالي المحصّل</span><b class="pos">@Fmt.Money(Model.Collected)</b></div>
+</div>
+
+@if (!Model.HasPayMethodData)
+{
+    <div class="card"><p class="muted small" style="margin:0">تقسيم الحصيلة (نقدي / محفظة إلكترونية / إنستاباي) لا يظهر لأن كل التذاكر الحالية بلا طريقة دفع مسجَّلة؛ يظهر تلقائيًا بمجرد تسجيل طريقة الدفع عند البيع.</p></div>
+}
+
+<div class="card">
+    <div data-live-refresh="staff">
+    <h3 class="card-title" style="margin-bottom:8px">الإجمالي لكل موظف — @Fmt.Int(Model.TripCount) رحلة في الفترة</h3>
+    @if (Model.Rows.Count == 0)
+    {
+        <p class="muted">لا توجد تذاكر في هذه الفترة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الموظف</th><th>تذاكر</th><th>إجمالي مستحق</th><th>حصّل نقدي</th><th>حصّل محفظة</th><th>حصّل إنستاباي</th><th>إجمالي ما حصّله</th><th>سلّم للمكتب</th><th>رصيد عليه</th><th>لم يقبضه من العملاء</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    <tr>
+                        <td><b>@r.Name</b></td>
+                        <td class="num">@Fmt.Int(r.Tickets)@(r.Cancelled > 0 ? Html.Raw($" <span class=\"muted small\">(+{Fmt.Int(r.Cancelled)} ملغاة)</span>") : null)</td>
+                        <td class="num">@Fmt.Money(r.Due)</td>
+                        <td class="num">@Fmt.Money(r.Cash)</td>
+                        <td class="num">@Fmt.Money(r.Wallet)</td>
+                        <td class="num">@Fmt.Money(r.Insta)</td>
+                        <td class="num"><b>@Fmt.Money(r.Collected)</b></td>
+                        <td class="num">@Fmt.Money(r.Remitted)</td>
+                        <td class="num @(r.Balance > 0 ? "neg" : "")">@(r.Balance > 0 ? Fmt.Money(r.Balance) : "—")</td>
+                        <td class="num @(r.Uncollected > 0 ? "neg" : "")">@(r.Uncollected > 0 ? Fmt.Money(r.Uncollected) : "—")</td>
+                    </tr>
+                }
+                @if (Model.Rows.Count > 1)
+                {
+                    <tr style="font-weight:800;background:#f4f6fb">
+                        <td>الإجمالي</td>
+                        <td class="num">@Fmt.Int(Model.TicketCount)</td>
+                        <td class="num">@Fmt.Money(Model.Due)</td>
+                        <td class="num">@Fmt.Money(Model.Rows.Sum(x => x.Cash))</td>
+                        <td class="num">@Fmt.Money(Model.Rows.Sum(x => x.Wallet))</td>
+                        <td class="num">@Fmt.Money(Model.Rows.Sum(x => x.Insta))</td>
+                        <td class="num">@Fmt.Money(Model.Collected)</td>
+                        <td class="num">@Fmt.Money(Model.Remitted)</td>
+                        <td class="num">@(Model.Due - Model.Remitted > 0 ? Fmt.Money(Model.Due - Model.Remitted) : "—")</td>
+                        <td class="num">@Fmt.Money(Model.Rows.Sum(x => x.Uncollected))</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    </div>
+</div>
+
+@if (Model.PerTrip.Count > 0)
+{
+    <div class="sech" style="margin:18px 0 8px;font-weight:800;color:#0f2a4a">تفصيل كل رحلة</div>
+    @if (Model.PerTrip.Count < Model.TripCount)
+    {
+        <p class="muted small" style="margin:0 0 8px">
+            تُعرض الرحلات التي فيها تذاكر أو تسليم فقط: @Fmt.Int(Model.PerTrip.Count) من @Fmt.Int(Model.TripCount) رحلة.
+            باقي الرحلات في الفترة بلا تذاكر ولا تسليم.
+        </p>
+    }
+    foreach (var b in Model.PerTrip)
+    {
+        <div class="card" style="margin-bottom:12px">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title">@b.LineName</h3>
+                    <div class="card-sub">@Fmt.DateTime12(b.DepartureAtUtc) · @Fmt.Int(b.Rows.Sum(x => x.Tickets)) تذكرة · محصّل @Fmt.Money(b.Rows.Sum(x => x.Collected))</div>
+                </div>
+                <a class="btn btn-ghost btn-sm" href="/Reports/Staff?mode=trip&tripId=@b.TripId">فتح الرحلة</a>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>الموظف</th><th>تذاكر</th><th>إجمالي مستحق</th><th>نقدي</th><th>محفظة</th><th>إنستاباي</th><th>إجمالي المحصّل</th><th>لم يقبضه</th></tr></thead>
+                    <tbody>
+                    @foreach (var r in b.Rows)
+                    {
+                        <tr>
+                            <td><b>@r.Name</b></td>
+                            <td class="num">@Fmt.Int(r.Tickets)</td>
+                            <td class="num">@Fmt.Money(r.Due)</td>
+                            <td class="num">@Fmt.Money(r.Cash)</td>
+                            <td class="num">@Fmt.Money(r.Wallet)</td>
+                            <td class="num">@Fmt.Money(r.Insta)</td>
+                            <td class="num"><b>@Fmt.Money(r.Collected)</b></td>
+                            <td class="num">@(r.Uncollected > 0 ? Fmt.Money(r.Uncollected) : "—")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+}

@@ -1,0 +1,9 @@
+@{
+    ViewData["Title"] = "خطأ";
+}
+<div class="card">
+    <h3 class="card-title">حدث خطأ غير متوقع</h3>
+    <p class="muted">لم تُنفَّذ العملية. أعد المحاولة، وإذا تكرر الخطأ أبلغ المالك بهذين السطرين:</p>
+    <p style="font-weight:800">رقم المرجع: <span dir="ltr">@(ViewData["ErrorRef"] ?? "—")</span> · الوقت: @(ViewData["ErrorWhen"] ?? "—")</p>
+    <a class="btn btn-navy" asp-controller="Home" asp-action="Index">العودة إلى لوحة التحكم</a>
+</div>

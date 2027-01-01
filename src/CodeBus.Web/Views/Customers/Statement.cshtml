@@ -1,0 +1,57 @@
+@model List<CodeBus.Core.Domain.Ticket>
+@{
+    var customer = ViewData["Customer"] as CodeBus.Core.Domain.Customer;
+    ViewData["Title"] = "كشف حساب عميل";
+    var live = Model.Where(t => t.Status != CodeBus.Core.Domain.TicketStatus.Cancelled).ToList();
+}
+<div class="ptop">
+    <div>
+        <h1>كشف حساب: @customer?.FullName</h1>
+        <div class="sub" dir="ltr">@customer?.Phone</div>
+    </div>
+    <a class="btn btn-ghost btn-sm" asp-action="Index">↩️ العملاء والمستحقات</a>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>رحلات</span><b>@Fmt.Int(live.Count)</b></div>
+    <div class="kpi"><span>إجمالي المدفوع</span><b class="pos">@Fmt.Money(live.Sum(t => t.PaidAmount))</b></div>
+    <div class="kpi"><span>المتبقي عليه</span><b class="neg">@Fmt.Money(live.Sum(t => t.DueAmount))</b></div>
+    <div class="kpi"><span>نقاط الراكب</span><b>@Fmt.Int((int)(ViewData["Points"] as int? ?? 0))</b></div>
+</div>
+@if ((ViewData["Points"] as int? ?? 0) >= 10)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4">
+        <b style="color:#166534">هذا العميل عنده @(ViewData["Points"]) نقطة — يمكن استبدال ١٠ نقاط بكوبون خصم ٥٪ على التذكرة التالية.</b>
+        <a class="btn or" href="/Loyalty" style="margin-inline-start:10px">شاشة النقاط والاستبدال</a>
+    </div>
+}
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا تذاكر لهذا العميل بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>الرحلة</th><th>المقعد</th><th>السعر</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var t in Model)
+                {
+                    <tr>
+                        <td class="num small">@Fmt.DateTime12(t.IssuedAtUtc)</td>
+                        <td dir="ltr">@t.TicketNumber</td>
+                        <td class="num">@t.SeatNumber</td>
+                        <td class="num">@Fmt.Money(t.Price)</td>
+                        <td class="num">@Fmt.Money(t.PaidAmount)</td>
+                        <td class="num @(t.DueAmount > 0 ? "neg" : "")">@Fmt.Money(t.DueAmount)</td>
+                        <td>@(t.Status == CodeBus.Core.Domain.TicketStatus.Cancelled ? "ملغاة" : "سارية")</td>
+                        <td><a class="btn btn-sm btn-ghost" asp-controller="Tickets" asp-action="View" asp-route-id="@t.Id">التذكرة</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

@@ -1,0 +1,184 @@
+@{
+    ViewData["Title"] = "الصعود بالمسح";
+    var code = ViewData["Code"] as string;
+    var f = ViewData["Found"] as CodeBus.Core.Services.BoardingService.Found;
+    var recent = ViewData["Recent"] as List<(string Passenger, int Seat, DateTime AtUtc)>;
+    var mapUrl = ViewData["BoardStationMap"] as string;
+    var stationName = ViewData["BoardStationName"] as string;
+    var reviewUrl = ViewData["ReviewUrl"] as string;
+}
+<div class="page-head">
+    <div>
+        <h1>🎫 الصعود بالمسح</h1>
+        <div class="sub">امسح كود التذكرة بكاميرا الهاتف أو اكتبه، فيظهر الراكب والمقعد والرحلة، ثم أكّد الصعود. لا حذف — الرجوع عن الصعود يُسجَّل بسببه.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok)) { <div class="alert alert-ok">@ok</div> }
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err)) { <div class="alert alert-err">@err</div> }
+
+<div class="card">
+    <form method="get" asp-action="Board" id="scanForm">
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+            <input name="code" id="scanCode" value="@code" autofocus autocomplete="off" placeholder="امسح الكود هنا أو اكتب رقم التذكرة…"
+                   dir="ltr" style="max-width:100%;font-size:22px;padding:12px" />
+            <button type="submit" class="btn btn-primary" style="font-size:18px;padding:12px 20px">بحث</button>
+            <button type="button" class="btn btn-ghost" id="scanCamBtn" style="font-size:18px;padding:12px 18px">📷 مسح بالكاميرا</button>
+        </div>
+    </form>
+    <div id="scanMsg" class="sub" style="margin-top:8px;font-weight:700"></div>
+    <div id="scanWrap" style="display:none;margin-top:10px">
+        <div style="position:relative;max-width:420px">
+            <video id="scanVideo" playsinline muted style="width:100%;border-radius:12px;background:#000"></video>
+            <div style="position:absolute;inset:12%;border:3px solid #22c55e;border-radius:12px;pointer-events:none"></div>
+        </div>
+        <button type="button" class="btn btn-ghost" id="scanStop" style="margin-top:8px">إيقاف الكاميرا</button>
+    </div>
+</div>
+<script>
+    (function () {
+        var btn = document.getElementById('scanCamBtn');
+        var msg = document.getElementById('scanMsg');
+        var wrap = document.getElementById('scanWrap');
+        var video = document.getElementById('scanVideo');
+        var stop = document.getElementById('scanStop');
+        var input = document.getElementById('scanCode');
+        var form = document.getElementById('scanForm');
+        var stream = null, timer = null, detector = null;
+
+        function say(text, kind) {
+            if (!msg) return;
+            msg.textContent = text || '';
+            msg.style.color = kind === 'err' ? '#b91c1c' : (kind === 'ok' ? '#15803d' : '#475569');
+        }
+        function stopCam() {
+            if (timer) { clearInterval(timer); timer = null; }
+            if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+            if (wrap) wrap.style.display = 'none';
+        }
+        window.addEventListener('pagehide', stopCam);
+
+        btn.addEventListener('click', async function () {
+            if (stream) { stopCam(); say('أُوقفت الكاميرا. يمكنك كتابة رقم التذكرة يدويًا.', ''); return; }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                say('لا توجد كاميرا متاحة على هذا الجهاز — اكتب رقم التذكرة في الخانة أعلاه ثم اضغط «بحث».', 'err');
+                return;
+            }
+            if (typeof window.BarcodeDetector === 'undefined') {
+                say('هذا المتصفح لا يقرأ الباركود من الكاميرا — استخدم كروم على الهاتف، أو اكتب رقم التذكرة يدويًا.', 'err');
+                return;
+            }
+            say('جارٍ فتح الكاميرا…', '');
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+            } catch (e) {
+                var n = e && e.name;
+                if (n === 'NotAllowedError' || n === 'SecurityError')
+                    say('الكاميرا مرفوضة — اسمح بالكاميرا من إعدادات المتصفح لهذا الموقع ثم أعد المحاولة. أو اكتب رقم التذكرة يدويًا.', 'err');
+                else if (n === 'NotFoundError' || n === 'OverconstrainedError')
+                    say('لا توجد كاميرا على هذا الجهاز — اكتب رقم التذكرة في الخانة أعلاه.', 'err');
+                else if (n === 'NotReadableError')
+                    say('الكاميرا مشغولة ببرنامج آخر — أغلق البرنامج الآخر أو اكتب رقم التذكرة يدويًا.', 'err');
+                else
+                    say('تعذّر فتح الكاميرا (' + (n || 'خطأ غير معروف') + ') — اكتب رقم التذكرة يدويًا.', 'err');
+                return;
+            }
+            video.srcObject = stream;
+            await video.play().catch(function () { });
+            wrap.style.display = 'block';
+            say('وجّه الكاميرا إلى رمز QR في التذكرة…', 'ok');
+            try {
+                detector = new window.BarcodeDetector({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13'] });
+            } catch (e) {
+                detector = new window.BarcodeDetector();
+            }
+            timer = setInterval(async function () {
+                if (!detector || !video.videoWidth) return;
+                try {
+                    var codes = await detector.detect(video);
+                    if (codes && codes.length) {
+                        var raw = codes[0].rawValue || '';
+                        var m = raw.match(/T-\d{8}-[0-9A-Z]+/);
+                        var value = m ? m[0] : raw.trim();
+                        stopCam();
+                        say('قُرئ الكود: ' + value, 'ok');
+                        input.value = value;
+                        form.submit();
+                    }
+                } catch (e) { /* تجاهل إطارًا فاشلًا */ }
+            }, 350);
+        });
+        stop.addEventListener('click', function () { stopCam(); say('أُوقفت الكاميرا.', ''); });
+    })();
+</script>
+
+@if (f is not null)
+{
+    <div class="card" style="margin-top:12px">
+        <h3 style="margin-top:0">@f.Passenger — مقعد @f.SeatNumber</h3>
+        <div class="sub">تذكرة @f.TicketNumber · رحلة @f.TripCode (@f.LineName) · تحرك @Fmt.DateTime12(f.DepartureAtUtc)</div>
+        <div style="margin-top:10px;font-weight:700;color:@(f.Boarded ? "#15803d" : "#b45309")">
+            @(f.Boarded ? $"صعد بالفعل في {Fmt.DateTime12(f.BoardedAtUtc ?? DateTime.UtcNow)} بواسطة {f.BoardedBy}" : "لم يُسجَّل صعودها بعد")
+        </div>
+        <div class="row" style="gap:8px;margin-top:14px;flex-wrap:wrap">
+            @if (!f.Boarded)
+            {
+                <form method="post" asp-action="BoardConfirm" style="margin:0">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ticketId" value="@f.TicketId" />
+                    <input type="hidden" name="code" value="@code" />
+                    <button type="submit" class="btn btn-primary" style="font-size:18px;padding:12px 22px">✅ تأكيد الصعود</button>
+                </form>
+            }
+            else
+            {
+                <form method="post" asp-action="BoardUndo" style="margin:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ticketId" value="@f.TicketId" />
+                    <input type="hidden" name="code" value="@code" />
+                    <input name="reason" required placeholder="سبب الرجوع عن الصعود" style="min-width:220px" />
+                    <button type="submit" class="btn btn-ghost">↩️ رجوع عن الصعود</button>
+                </form>
+            }
+            <a class="btn btn-ghost" asp-controller="Tickets" asp-action="Details" asp-route-id="@f.TicketId">تفاصيل التذكرة</a>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+        <h3 style="margin-top:0">خدمات الراكب</h3>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+            @if (!string.IsNullOrWhiteSpace(reviewUrl))
+            {
+                <a class="btn btn-primary" href="@reviewUrl" target="_blank" rel="noopener">🎫 صفحة خدمة الراكب — التقييم والشكوى</a>
+            }
+            else
+            {
+                <span class="sub small">لا يوجد رابط خدمة راكب لهذه التذكرة بعد.</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(mapUrl))
+            {
+                <a class="btn btn-ghost" href="@mapUrl" target="_blank" rel="noopener">🗺️ موقع محطة الصعود@(string.IsNullOrWhiteSpace(stationName) ? "" : " — " + stationName)</a>
+            }
+            else
+            {
+                <span class="sub small">محطة الصعود لهذه التذكرة بلا موقع مسجَّل.</span>
+            }
+        </div>
+    </div>
+
+    @if (recent is not null && recent.Count > 0)
+    {
+        <div class="card" style="margin-top:12px">
+            <h3 style="margin-top:0">من صعد على هذه الرحلة (@recent.Count)</h3>
+            <table class="tbl">
+                <thead><tr><th>الراكب</th><th>المقعد</th><th>وقت الصعود</th></tr></thead>
+                <tbody>
+                @foreach (var r in recent)
+                {
+                    <tr><td>@r.Passenger</td><td class="num">@r.Seat</td><td class="num">@Fmt.DateTime12(r.AtUtc)</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+}

@@ -1,0 +1,280 @@
+@{
+    Layout = null;
+    var ipa = ViewBag.InstaPayLink as string;
+    var ipaOffice = ViewBag.InstaPayOffice as string;
+    var vf = new (string Label, string Url)[]
+    {
+        ("الرئيسية — مرجع", "intent://#Intent;package=com.emeint.android.myservices;end"),
+        ("محفظة كاش", "intent://cash#Intent;scheme=vodafone;package=com.emeint.android.myservices;end"),
+        ("تحويل", "intent://transfer#Intent;scheme=vodafonecash;package=com.emeint.android.myservices;end"),
+        ("مخطط مباشر", "vodafonecash://transfer"),
+        ("مخطط أنا فودافون", "anavodafone://cash"),
+        ("المحفظة", "intent://wallet#Intent;package=com.emeint.android.myservices;end")
+    };
+    var ip = new List<(string Label, string Url)>
+    {
+        ("الرئيسية — مرجع", "intent://#Intent;package=com.egyptianbanks.instapay;end"),
+        ("مخطط إنستاباي", "instapay://"),
+        ("تحويل", "instapay://transfer"),
+        ("intent تحويل", "intent://transfer#Intent;package=com.egyptianbanks.instapay;end"),
+        ("intent تحويل بمخطط", "intent://transfer#Intent;scheme=instapay;package=com.egyptianbanks.instapay;end")
+    };
+    if (!string.IsNullOrWhiteSpace(ipa)) ip.Add(("رابط إنستاباي الرسمي للشركة (IPA)", ipa!));
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>تجربة روابط المحفظة</title>
+    <style>
+        body{font-family:"Cairo","Segoe UI",Tahoma,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:16px}
+        h1{font-size:20px;margin:0 0 4px}
+        h2{font-size:17px;margin:24px 0 8px;padding-bottom:6px;border-bottom:2px solid #e2e8f0}
+        .note{background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:14px;margin:12px 0}
+        .row{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;margin:8px 0}
+        .num{display:inline-block;background:#1d4ed8;color:#fff;border-radius:8px;padding:2px 9px;font-weight:700;font-size:14px;margin-inline-end:8px}
+        a.go{display:inline-block;background:#dc2626;color:#fff;text-decoration:none;border-radius:10px;padding:8px 16px;font-weight:700;font-size:15px}
+        code{display:block;direction:ltr;text-align:left;background:#0f172a;color:#e2e8f0;border-radius:8px;padding:8px;margin-top:8px;font-size:12px;word-break:break-all}
+        .lbl{font-weight:700;font-size:15px}
+        .foot{margin-top:24px;font-size:13px;color:#64748b}
+    </style>
+</head>
+<body>
+    <h1>تجربة روابط فتح المحفظة</h1>
+    <p class="sub">اضغط الزر على هاتف أندرويد، ولاحظ أين يفتح التطبيق. اكتب لنا رقم الزر.</p>
+    <div class="note">هذه صفحة تجربة فقط — لا شيء هنا مضمون. الرابط مكتوب حرفيًا تحت كل زر.</div>
+
+    <h2>شاشة تحويل الأموال (٣٩–٤١)</h2>
+    <div class="note">
+        صيغ مستنبطة من قراءة كود التطبيق، <b>غير مجرّبة</b>. المطلوب: أي زر يفتح شاشة «تحويل أموال»
+        التي فيها تبويبا <b>إرسال</b> و<b>طلب</b> وخانة <b>رقم الموبايل</b>.
+    </div>
+    @{
+        var mt = new (string Label, string Url)[]
+        {
+            ("vfcash?id=money_transfer", "vfeg://deeplink/vfcash?id=money_transfer"),
+            ("vfcash?SecondLevel=money_transfer", "vfeg://deeplink/vfcash?SecondLevel=money_transfer"),
+            ("vfcash (بلا معاملات)", "vfeg://deeplink/vfcash")
+        };
+        var m = 39;
+    }
+    @foreach (var x in mt)
+    {
+        <div class="row">
+            <span class="num">@m</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">افتح</a>
+            <code>@x.Url</code>
+        </div>
+        m++;
+    }
+
+    <h2>محاولات الرقم (٤٢–٤٥)</h2>
+    @{
+        var nums = new (string Label, string Url)[]
+        {
+            ("uri مشفّر بـqrId/qrString/parameters", "vfeg://deeplink/vfcash?id=money_transfer&uri=x%26qrId%3D1%26qrString%3D1%26parameters%3D150")
+        };
+        var q2 = 42;
+    }
+    @foreach (var x in nums)
+    {
+        <div class="row">
+            <span class="num">@q2</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">افتح</a>
+            <code>@x.Url</code>
+        </div>
+        q2++;
+    }
+
+    <h2>رابط تحويل فودافون كاش الرسمي (٤٦–٤٩)</h2>
+    <div class="note">
+        صيغة رسمية من المالك: <code dir="ltr">http://vf.eg/vfcash?id=mt&amp;qrId=ovl52k</code>.
+        المطلوب: قل هل ظهر رقم <b dir="ltr">01092424624</b> في الخانة، وهل ظهر المبلغ <b>150</b>.
+    </div>
+    @{
+        var vfeg2 = new (string Label, string Url)[]
+        {
+            ("vf.eg — تحويل إلى محفظتي", "http://vf.eg/vfcash?id=mt&qrId=ovl52k"),
+            ("vf.eg + amount", "http://vf.eg/vfcash?id=mt&qrId=ovl52k&amount=150"),
+            ("vf.eg + amt", "http://vf.eg/vfcash?id=mt&qrId=ovl52k&amt=150"),
+            ("vfeg deeplink + qrId", "vfeg://deeplink/vfcash?id=mt&qrId=ovl52k")
+        };
+        var z = 46;
+    }
+    @foreach (var x in vfeg2)
+    {
+        <div class="row">
+            <span class="num">@z</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">افتح</a>
+            <code>@x.Url</code>
+        </div>
+        z++;
+    }
+
+    <h2>فودافون كاش — «أنا فودافون» (com.emeint.android.myservices)</h2>
+    @{ var n = 1; }
+    @foreach (var x in vf)
+    {
+        <div class="row">
+            <span class="num">@n</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">افتح</a>
+            <code>@x.Url</code>
+        </div>
+        n++;
+    }
+
+    <h2>إنستاباي (com.egyptianbanks.instapay)</h2>
+    @foreach (var x in ip)
+    {
+        <div class="row">
+            <span class="num">@n</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">افتح</a>
+            <code>@x.Url</code>
+        </div>
+        n++;
+    }
+    @if (string.IsNullOrWhiteSpace(ipa))
+    {
+        <div class="row"><span class="lbl">رابط إنستاباي الرسمي (IPA)</span><div class="sub small">لا يوجد رابط IPA محفوظ في بيانات أي مكتب بعد.</div></div>
+    }
+    else
+    {
+        <div class="row"><span class="sub small">مصدر رابط IPA: بيانات مكتب «@ipaOffice».</span></div>
+    }
+
+    <h2>أكواد الاتصال المباشر — فودافون (USSD)</h2>
+    <div class="note">هذه أكواد اتصال لا روابط تطبيق: قد يفتح مُنتقي الاتصال أو تُنفَّذ مباشرة. جرّبها على هاتفك وأخبرنا بالرقم الذي يصل إلى شاشة التحويل.</div>
+    @{
+        var ussd = new (string Label, string Url)[]
+        {
+            ("تحويل مباشر", "tel:*9*7%23"),
+        };
+        var k = 14;
+    }
+    @foreach (var x in ussd)
+    {
+        <div class="row">
+            <span class="num">@k</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">اتصل</a>
+            <code>@x.Url</code>
+        </div>
+        k++;
+    }
+
+    @if (!string.IsNullOrWhiteSpace(ViewBag.CompanyIpa as string))
+    {
+        <h2>رابط إنستاباي الرسمي للشركة (IPA)</h2>
+        <div class="row">
+            <span class="num">18</span><span class="lbl">ادفع بإنستاباي (رابط الشركة)</span>
+            <a class="go" href="@(ViewBag.CompanyIpa as string)" style="margin-inline-start:10px">افتح</a>
+            <code>@(ViewBag.CompanyIpa as string)</code>
+        </div>
+        <div class="row"><span class="sub small">العنوان: <b dir="ltr">@(ViewBag.CompanyIpaAddr as string)</b></span></div>
+    }
+
+    <h2>أكواد محلية — بعد ملاحظة المالك (١٩–٢١)</h2>
+    <div class="note">المالك لاحظ أن الرقم يظهر في لوحة الاتصال بـ«٢» زائدة. هذه صيغ محلية للمقارنة.</div>
+    @{
+        var local = new (string Label, string Url)[]
+        {
+        };
+        var j = 19;
+    }
+    @foreach (var x in local)
+    {
+        <div class="row">
+            <span class="num">@j</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">اتصل</a>
+            <code>@x.Url</code>
+        </div>
+        j++;
+    }
+
+    <h2>محاولات فتح التطبيق على شاشة الدفع (٢٢–٢٥)</h2>
+    <div class="note">
+        ما هو موثّق: أن المتصفح يستطيع أن يطلب من أندرويد <b>فتح تطبيق</b> بحزمته (intent:// مع package).
+        ما ليس موثّقًا: أي مخطط (scheme) أو activity داخلية في تطبيق «أنا فودافون» تفتح شاشة التحويل — لم أجد له توثيقًا رسميًا ولا شائعًا.
+        الصيغ ٢٢–٢٤ محاولات اختبار، و٢٥ كود شبكة يفتح قائمة المحفظة.
+    </div>
+    @{
+        var attempts = new (string Label, string Url, string Note)[]
+        {
+            ("فتح التطبيق بحزمته + بديل المتجر",
+             "intent://#Intent;package=com.emeint.android.myservices;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.emeint.android.myservices;end",
+             "موثّق أنه يفتح التطبيق على شاشته الرئيسية (نفس ما يفعله الزر الحالي)."),
+            ("مخطط مزعوم للتطبيق",
+             "anavodafone://open",
+             "استنتاج لا توثيق: إن لم يكن التطبيق يعلن هذا المخطط فلن يفتح شيئًا."),
+            ("intent إلى شاشة الدفع مع تمرير المبلغ",
+             "intent://#Intent;package=com.emeint.android.myservices;action=android.intent.action.VIEW;S.amount=150;end",
+             "استنتاج: التطبيق لن يقرأ المبلغ إلا إن كان يعلن هذا الوسم — غير موثّق."),
+            ("قائمة المحفظة عبر الشبكة",
+             "tel:*9*7%23",
+             "موثّق عمليًا: يفتح خدمة *9*7 (تحويل) عبر USSD، خطوة واحدة قبل التحويل.")
+        };
+        var q = 22;
+    }
+    @foreach (var x in attempts)
+    {
+        <div class="row">
+            <span class="num">@q</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">افتح</a>
+            <code>@x.Url</code>
+            <div class="small" style="color:#475569;margin-top:6px">@x.Note</div>
+        </div>
+        q++;
+    }
+
+    <h2>روابط vfeg المعلنة داخل التطبيق (٢٦–٣٠)</h2>
+    <div class="note">
+        من فحص مستقل لمانيفست «أنا ڤودافون» 2026.12.3: المخطط المعلن <b>vfeg</b> بلا host وبلا path، والوجهة MainActivity.
+        جدول Deeplinks داخل assets يربط: vfcash → vodafone_cash، bt → تحويل رصيد، scan → merchant_payment، payforothers، payget، recharge، balance.
+        هذه محاولات — لا نضمن أن يفتح أي منها شاشة بعينها.
+    </div>
+    @{
+        var vfeg = new (string Label, string Url)[]
+        {
+            ("المحفظة (vfeg://deeplink/vfcash)", "vfeg://deeplink/vfcash"),
+            ("المحفظة (vfeg:///vfcash)", "vfeg:///vfcash"),
+            ("تحويل رصيد (bt)", "vfeg://deeplink/bt"),
+            ("مسح تاجر (scan)", "vfeg://deeplink/scan"),
+            ("الدفع عن آخرين (payforothers)", "vfeg://deeplink/payforothers")
+        };
+        var v = 26;
+    }
+    @foreach (var x in vfeg)
+    {
+        <div class="row">
+            <span class="num">@v</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">افتح</a>
+            <code>@x.Url</code>
+        </div>
+        v++;
+    }
+
+    <h2>أسماء خانات محتملة داخل شاشة تحويل الرصيد (٣١–٣٨)</h2>
+    <div class="note">
+        كل ما هنا محاولات: أسماء الخانات غير موثّقة، وقد يتجاهلها التطبيق كلها.
+    </div>
+    @{
+        var params31 = new (string Label, string Url)[]
+        {
+            ("scan + amount", "vfeg://deeplink/scan?amount=150")
+        };
+        var w = 31;
+    }
+    @foreach (var x in params31)
+    {
+        <div class="row">
+            <span class="num">@w</span><span class="lbl">@x.Label</span>
+            <a class="go" href="@x.Url" style="margin-inline-start:10px">افتح</a>
+            <code>@x.Url</code>
+        </div>
+        w++;
+    }
+
+    <div class="foot">صفحة مؤقتة للمالك فقط — تُزال بعد معرفة الرابط الصحيح. رقم البناء: @(System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "build.txt")) ? System.IO.File.ReadAllText(System.IO.Path.Combine(AppContext.BaseDirectory, "build.txt")).Trim() : "—")</div>
+</body>
+</html>

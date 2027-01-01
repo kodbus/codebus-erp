@@ -1,0 +1,42 @@
+@model Tuple<string?, object?, string?>
+@{
+    ViewData["Title"] = "تتبع شحنة";
+    var found = Model.Item2 as CodeBus.Core.Services.ShipmentTrackingService.TrackView;
+}
+<div style="max-width:520px;margin:24px auto;padding:0 12px">
+    <h2 style="text-align:center">📦 تتبع شحنة</h2>
+    <p class="sub" style="text-align:center">أدخل كود الشحنة وآخر ٤ أرقام من هاتف المستلم.</p>
+
+    @if (Model.Item3 is string err)
+    {
+        <div class="alert alert-err">@err</div>
+    }
+
+    <form method="post" class="card">
+        @Html.AntiForgeryToken()
+        <label>كود الشحنة</label>
+        <input name="code" value="@Model.Item1" dir="ltr" required />
+        <label>آخر ٤ أرقام من هاتف المستلم</label>
+        <input name="last4" dir="ltr" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required />
+        <div style="margin-top:12px"><button type="submit" class="btn btn-primary">تتبع</button></div>
+    </form>
+
+    @if (found is not null)
+    {
+        <div class="card" style="margin-top:14px">
+            <h3 style="margin-top:0">@found.Code — @found.Status</h3>
+            <div class="sub">من @found.From إلى @found.To · @found.Pieces طردًا · المستلم @found.ReceiverMasked</div>
+            <table class="tbl" style="margin-top:10px">
+                <tbody>
+                    <tr><th>تاريخ التسجيل</th><td class="num">@Fmt.DateTime12(found.RegisteredAtUtc)</td></tr>
+                    <tr><th>التحميل</th><td class="num">@(found.LoadedAtUtc is null ? "لم تُحمَّل بعد" : Fmt.DateTime12(found.LoadedAtUtc.Value))</td></tr>
+                    <tr><th>التسليم</th><td class="num">@(found.DeliveredAtUtc is null ? "لم تُسلَّم بعد" : Fmt.DateTime12(found.DeliveredAtUtc.Value))</td></tr>
+                    @if (found.TrustAmount is decimal ta)
+                    {
+                        <tr><th>أمانة البضاعة</th><td class="num">@Fmt.Money(ta)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

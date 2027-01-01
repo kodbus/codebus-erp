@@ -1,0 +1,81 @@
+@model CodeBus.Core.Domain.SalesInvoice
+@{
+    Layout = null;
+    var company = ViewData["Company"] as string ?? "كود باص";
+    var phone = ViewData["CompanyPhone"] as string ?? "";
+    var taxNo = ViewData["CompanyTaxNumber"] as string ?? "";
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>فاتورة @Model.Number — ٨٠ ملم</title>
+    <style>
+        @@page { size: 80mm auto; margin: 2mm; }
+        * { box-sizing: border-box; }
+        body { font-family: "Segoe UI", Tahoma, sans-serif; margin: 0; padding: 4px; color: #000; font-size: 12px; width: 76mm; }
+        .c { text-align: center; }
+        .brand { font-size: 16px; font-weight: 800; }
+        .kind { font-size: 13px; font-weight: 800; border: 1px solid #000; border-radius: 4px; display: inline-block; padding: 2px 8px; margin: 4px 0; }
+        .num { font-size: 12px; direction: ltr; }
+        .hr { border-top: 1px dashed #000; margin: 5px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { font-size: 11px; padding: 2px 1px; text-align: right; word-break: break-word; }
+        th { border-bottom: 1px solid #000; }
+        .row { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; }
+        .grand { font-size: 14px; font-weight: 800; border-top: 1px solid #000; padding-top: 4px; margin-top: 4px; }
+        .print { text-align: center; margin: 8px 0; }
+        @@media print { .print { display: none; } body { padding: 0; } }
+    </style>
+</head>
+<body>
+    <div class="print">
+        <button onclick="window.print()">🖨️ طباعة ٨٠ ملم</button>
+        <a href="/Invoices/Print/@Model.Id" target="_blank">نسخة A4</a>
+    </div>
+    <div class="c">
+        <div class="brand">@company</div>
+        @if (!string.IsNullOrWhiteSpace(phone)) { <div>@phone</div> }
+        @if (!string.IsNullOrWhiteSpace(taxNo)) { <div>الرقم الضريبي: <span dir="ltr">@taxNo</span></div> }
+        <div class="kind">فاتورة بيع ضريبية</div>
+        <div class="num">@Model.Number</div>
+        <div>@Fmt.DateTime12(Model.IssuedAtUtc)</div>
+    </div>
+    <div class="hr"></div>
+    <div class="row"><span>العميل</span><b>@Model.CustomerName</b></div>
+    @if (!string.IsNullOrWhiteSpace(Model.CustomerTaxNumber))
+    {
+        <div class="row"><span>الرقم الضريبي للعميل</span><b dir="ltr">@Model.CustomerTaxNumber</b></div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.CustomerPhone))
+    {
+        <div class="row"><span>الهاتف</span><b dir="ltr">@Model.CustomerPhone</b></div>
+    }
+    <div class="hr"></div>
+    <table>
+        <thead><tr><th>الصنف</th><th>كمية</th><th>سعر</th><th>إجمالي</th></tr></thead>
+        <tbody>
+        @foreach (var l in Model.Lines)
+        {
+            <tr>
+                <td>@l.Description</td>
+                <td>@l.Quantity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)</td>
+                <td>@Fmt.Money(l.UnitPrice)</td>
+                <td>@Fmt.Money(l.LineTotal)</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <div class="hr"></div>
+    <div class="row"><span>الإجمالي قبل الضريبة</span><b>@Fmt.Money(Model.SubTotal)</b></div>
+    <div class="row"><span>ض.ق.م (@Model.TaxPercent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)٪)</span><b>@Fmt.Money(Model.TaxTotal)</b></div>
+    <div class="row grand"><span>الإجمالي المستحق</span><span>@Fmt.Money(Model.GrandTotal)</span></div>
+    @if (!string.IsNullOrWhiteSpace(Model.Note))
+    {
+        <div class="hr"></div>
+        <div>@Model.Note</div>
+    }
+    <div class="hr"></div>
+    <div class="c" style="font-size:10px">فاتورة إلكترونية من نظام @company — شكرًا لتعاملكم معنا</div>
+</body>
+</html>

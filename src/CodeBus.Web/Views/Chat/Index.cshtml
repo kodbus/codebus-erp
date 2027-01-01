@@ -1,0 +1,136 @@
+@model IReadOnlyList<CodeBus.Core.Services.ChatService.Row>
+@{
+    var search = ViewData["Search"] as string ?? "";
+    var rooms = ViewData["Rooms"] as IReadOnlyList<CodeBus.Core.Services.ChatService.Room> ?? new List<CodeBus.Core.Services.ChatService.Room>();
+    var room = ViewData["Room"] as string ?? CodeBus.Core.Services.ChatService.General;
+    var roomName = ViewData["RoomName"] as string ?? CodeBus.Core.Services.ChatService.General;
+    ViewData["Title"] = roomName;
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">💬 @roomName</h3>
+            <div class="card-sub">غرفة واحدة لكل من يدخل البرنامج بحساب مكتب أو مدير. نص فقط · تظهر الرسالة عند الآخرين خلال ثانيتين · الحذف يبقي علامة «حُذفت» في مكانها.</div>
+        </div>
+        <div class="row" style="gap:8px;align-items:center">
+            <a class="btn btn-sm ghost" asp-action="PetroAlert" title="رسالة جاهزة فيها رصيد بتروآب الرئيسي والإجمالي ووقت آخر قراءة، تُرسل للمديرين بواتساب">⛽ تنبيه بتروآب</a>
+            <span id="unreadBadge" class="tag" style="display:none"></span>
+        </div>
+    </div>
+
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:8px 0 4px">
+        @foreach (var r in rooms)
+        {
+            <a class="btn btn-sm @(r.Key == room ? "" : "gray")" asp-action="Index" asp-route-room="@r.Key">@r.Name@(r.Unread > 0 ? " (" + r.Unread + ")" : "")</a>
+        }
+    </div>
+
+    <form method="get" asp-action="Index" class="row" style="gap:8px;margin:6px 0 10px">
+        <input type="hidden" name="room" value="@room" />
+        <input name="q" value="@search" placeholder="ابحث في نص الرسائل…" style="max-width:320px" />
+        <button class="btn btn-sm" type="submit">بحث</button>
+        @if (search.Length > 0) { <a class="btn btn-sm gray" asp-action="Index">إلغاء البحث</a> }
+    </form>
+
+    <div id="feed" style="max-height:62vh;overflow-y:auto;border:1px solid #e5e7eb;border-radius:12px;padding:10px;background:#fbfcfe"></div>
+
+    <form id="sendForm" method="post" asp-action="Send" class="row" style="gap:8px;margin-top:10px;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="room" value="@room" />
+        <textarea name="body" id="bodyBox" rows="2" maxlength="2000" placeholder="اكتب رسالتك… (Enter للإرسال، Shift+Enter لسطر جديد)"
+                  style="flex:1;min-width:240px;resize:vertical"></textarea>
+        <button class="btn" type="submit">إرسال</button>
+    </form>
+    <div class="sub small" id="sendMsg" style="margin-top:4px"></div>
+</div>
+
+<script>
+(function () {
+  var feed = document.getElementById('feed');
+  var box = document.getElementById('bodyBox');
+  var form = document.getElementById('sendForm');
+  var msg = document.getElementById('sendMsg');
+  var badge = document.getElementById('unreadBadge');
+  var search = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(search));
+  var room = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(room));
+  var lastId = 0, rendered = [], firstLoad = true;
+
+  function el(html) { var d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
+  function escapeHtml(s) { return (s || '').replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+  function scrollDown() { feed.scrollTop = feed.scrollHeight; }
+
+  function addRow(r) {
+    if (rendered.indexOf(r.id) >= 0) return;
+    rendered.push(r.id);
+    var last = feed.lastElementChild;
+    var lastDay = last ? last.getAttribute('data-day') : null;
+    if (r.day !== lastDay) {
+      feed.appendChild(el('<div class="sub" style="text-align:center;margin:10px 0 6px;font-weight:700;color:#6b7280" data-day="' + r.day + '">' + r.day + '</div>'));
+    }
+    var mine = r.mine ? 'background:#dcfce7;border-color:#86efac' : 'background:#fff';
+    var del = r.canDelete ? '<button class="btn btn-sm gray" data-del="' + r.id + '" style="padding:1px 6px;font-size:11px">حذف</button>' : '';
+    var body = r.deleted ? '<span class="sub" style="font-style:italic">— حُذفت هذه الرسالة —</span>' : escapeHtml(r.body).replace(/\n/g, '<br>');
+    var who = escapeHtml(r.author) + (r.office ? ' · ' + escapeHtml(r.office) : '') + ' · ' + r.at;
+    var node = el('<div data-day="' + r.day + '" data-id="' + r.id + '" style="border:1px solid #e5e7eb;border-radius:10px;padding:7px 10px;margin:6px 0;' + mine + '">'
+      + '<div class="row" style="gap:6px;align-items:center"><b style="font-size:13px">' + who + '</b><span class="sp"></span>' + del + '</div>'
+      + '<div style="margin-top:3px;white-space:normal">' + body + '</div></div>');
+    feed.appendChild(node);
+  }
+
+  function paint(rows, unread, reset) {
+    if (reset) { feed.innerHTML = ''; rendered = []; lastId = 0; }
+    rows.forEach(function (r) { addRow(r); if (r.id > lastId) lastId = r.id; });
+    scrollDown();
+    if (typeof unread === 'number') {
+      badge.style.display = unread > 0 ? '' : 'none';
+      badge.textContent = unread > 0 ? 'جديد: ' + unread : '';
+    }
+  }
+
+  async function load(reset) {
+    try {
+      var url = '/Chat/Feed?room=' + encodeURIComponent(room) + '&after=' + (reset ? 0 : lastId) + (search ? '&q=' + encodeURIComponent(search) : '');
+      var r = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+      if (!r.ok) return;
+      var j = await r.json();
+      paint(j.rows || [], j.unread, reset);
+      if (firstLoad) { firstLoad = false; scrollDown(); }
+    } catch (e) { }
+  }
+
+  form.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var text = (box.value || '').trim();
+    if (!text) return;
+    var fd = new FormData(form);
+    try {
+      var r = await fetch('/Chat/Send', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+      var j = await r.json();
+      if (j.ok) { box.value = ''; msg.textContent = ''; await load(false); }
+      else { msg.textContent = j.error || 'لم تُرسل الرسالة.'; }
+    } catch (e) { msg.textContent = 'تعذّر الإرسال — تحقق من الشبكة.'; }
+  });
+
+  box.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); form.requestSubmit(); }
+  });
+
+  feed.addEventListener('click', async function (ev) {
+    var btn = ev.target.closest('[data-del]');
+    if (!btn) return;
+    if (!confirm('حذف الرسالة؟ ستبقى علامة «حُذفت» في مكانها.')) return;
+    var fd = new FormData();
+    fd.append('id', btn.getAttribute('data-del'));
+    var tok = form.querySelector('input[name=__RequestVerificationToken]');
+    if (tok) fd.append('__RequestVerificationToken', tok.value);
+    try {
+      var r = await fetch('/Chat/Delete', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+      var j = await r.json();
+      if (j.ok) await load(true); else msg.textContent = j.error || 'لم تُحذف.';
+    } catch (e) { msg.textContent = 'تعذّر الحذف.'; }
+  });
+
+  load(true);
+  setInterval(function () { load(false); }, 2000);
+})();
+</script>

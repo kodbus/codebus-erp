@@ -1,0 +1,58 @@
+@model CodeBus.Core.Services.OfficeComparisonService.Board
+@{
+    ViewData["Title"] = "مقارنة المكاتب أسبوعيًا";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">مقارنة المكاتب أسبوعيًا</h3>
+            <div class="card-sub">
+                الأسبوع: @CodeBus.Core.Services.Fmt.Date(Model.FromCairo) ← @CodeBus.Core.Services.Fmt.Date(Model.ToCairo)
+                · يُقارَن بـ @CodeBus.Core.Services.Fmt.Date(Model.PrevFromCairo) ← @CodeBus.Core.Services.Fmt.Date(Model.PrevToCairo)
+            </div>
+        </div>
+        <div class="row" style="gap:10px">
+            <span class="tag ok">تذاكر: @Model.TotalTickets</span>
+            <span class="tag ok">إيراد: @CodeBus.Core.Services.Fmt.Money(Model.TotalRevenue) ج</span>
+            <span class="tag" style="background:#fee2e2;color:#991b1b">إلغاءات: @Model.TotalCancelled</span>
+        </div>
+    </div>
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="empty">لا مكاتب مسجّلة.</div>
+    }
+    else
+    {
+        <div style="overflow:auto">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>المكتب</th>
+                        <th>تذاكر</th>
+                        <th>الأسبوع السابق</th>
+                        <th>الفرق</th>
+                        <th>إيراد</th>
+                        <th>الفرق</th>
+                        <th>%</th>
+                        <th>إلغاءات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var r in Model.Rows) @* ترتيب المكاتب الرسمي من المصدر الواحد (أمر المالك ٣١ ديسمبر) — لا ترتيب بالإيراد *@
+                {
+                    <tr>
+                        <td>@r.OfficeName</td>
+                        <td>@r.Tickets</td>
+                        <td class="small muted">@r.PrevTickets</td>
+                        <td style="color:@(r.TicketDelta >= 0 ? "#166534" : "#991b1b")" dir="ltr">@(r.TicketDelta > 0 ? "+" : "")@r.TicketDelta</td>
+                        <td dir="ltr">@CodeBus.Core.Services.Fmt.Money(r.Revenue)</td>
+                        <td style="color:@(r.RevenueDelta >= 0 ? "#166534" : "#991b1b")" dir="ltr">@(r.RevenueDelta > 0 ? "+" : "")@CodeBus.Core.Services.Fmt.Money(r.RevenueDelta)</td>
+                        <td dir="ltr" style="color:@(r.RevenuePercent >= 0 ? "#166534" : "#991b1b")">@r.RevenuePercent%</td>
+                        <td>@r.Cancelled</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

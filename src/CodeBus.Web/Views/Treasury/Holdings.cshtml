@@ -1,0 +1,196 @@
+@model EmployeeTreasuryViewModel
+@{
+    ViewData["Title"] = "خزينة الموظفين";
+}
+<div class="ptop">
+    <div>
+        <h1>👤 خزينة الموظفين</h1>
+        <div class="sub">«عند الموظفين» محسوبة من تقسيم حركات الخزينة نفسها (الحائز = empId وإلا by) — بلا رصيد مخزَّن وبلا معادلة موازية</div>
+    </div>
+    <div class="row"><a class="btn btn-ghost" asp-action="Index">الخزينة</a></div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">عند الموظفين</h3><div class="card-sub">الداخل ناقص الخارج لكل حائز، من كل الحركات</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الموظف</th><th>داخل</th><th>خارج</th><th>عنده الآن</th><th>عدد الحركات</th><th>يوميته</th></tr></thead>
+            <tbody>
+            @if (Model.Rows.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">لا حركات مسجَّلة.</td></tr>
+            }
+            @foreach (var r in Model.Rows)
+            {
+                <tr>
+                    <td>@r.Name</td>
+                    <td class="num">@Fmt.Money(r.In)</td>
+                    <td class="num money-out">@Fmt.Money(r.Out)</td>
+                    <td class="num"><strong>@Fmt.Money(r.Holding)</strong></td>
+                    <td class="num">@r.Movements</td>
+                    <td><a class="btn btn-sm btn-ghost" asp-action="Holdings" asp-route-holder="@r.HolderUserId" asp-route-date="@Model.Date">يومية @Model.Date</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.Day is not null)
+{
+    var d = Model.Day;
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">يومية @d.Name — @d.Date</h3>
+            <div class="card-sub">رصيد أول اليوم + الداخل − الخارج = الرصيد الختامي، وحركات اليوم وتحصيلاته بالطرق</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>البند</th><th>المبلغ</th></tr></thead>
+                <tbody>
+                    <tr><td>رصيد أول اليوم</td><td class="num">@Fmt.Money(d.Opening)</td></tr>
+                    <tr><td>الداخل اليوم</td><td class="num">@Fmt.Money(d.In)</td></tr>
+                    <tr><td>الخارج اليوم</td><td class="num money-out">@Fmt.Money(d.Out)</td></tr>
+                    <tr><td><strong>الرصيد الختامي</strong></td><td class="num"><strong>@Fmt.Money(d.Closing)</strong></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="card-sub" style="margin-top:8px">
+            تحصيلات اليوم بالطرق:
+            @if (d.Collections.Count == 0)
+            {
+                <span class="muted">لا تحصيلات اليوم.</span>
+            }
+            else
+            {
+                @string.Join(" · ", d.Collections.Select(c => $"{c.Method} {Fmt.Money(c.Amount)} ({c.Count})"))
+            }
+        </p>
+        @if (d.TransferProofs.Count > 0)
+        {
+            <p class="card-sub">إثباتات التحويل اليوم: @string.Join("، ", d.TransferProofs)</p>
+        }
+        <div class="table-wrap" style="margin-top:10px">
+            <table>
+                <thead><tr><th>الوقت</th><th>الاتجاه</th><th>المبلغ</th><th>البند</th><th>البيان</th><th>إثبات</th></tr></thead>
+                <tbody>
+                @if (d.Movements.Count == 0)
+                {
+                    <tr><td colspan="6" class="muted">لا حركات في هذا اليوم.</td></tr>
+                }
+                @foreach (var m in d.Movements)
+                {
+                    <tr>
+                        <td class="small">@Fmt.Time12(m.OccurredAtUtc)</td>
+                        <td class="small">@m.Direction</td>
+                        <td class="num">@Fmt.Money(m.Amount)</td>
+                        <td class="small">@m.Category</td>
+                        <td class="small">@m.Description</td>
+                        <td class="small">
+                            @if (!string.IsNullOrWhiteSpace(m.TransferId))
+                            {
+                                <a class="btn btn-ghost btn-sm" href="/Treasury/DeliveryReceipt?transferId=@Uri.EscapeDataString(m.TransferId!)" target="_blank" rel="noopener">إيصال</a>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(m.ProofPath))
+                            {
+                                <a href="/Treasury/Proof?file=@m.ProofPath" target="_blank" rel="noopener" title="إثبات التسليم">
+                                    <img src="/Treasury/Proof?file=@m.ProofPath" alt="إثبات" style="height:34px;width:auto;border-radius:6px;border:1px solid #dbe3ec" />
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="mono small">@(m.TransferId ?? "—")</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.CanDeliver)
+        {
+            <form method="post" asp-action="Deliver" enctype="multipart/form-data" style="margin-top:12px" onsubmit="return cbDeliverSubmit(this);">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="holderUserId" value="@d.HolderUserId" />
+                <div class="form-grid">
+                    <div class="field"><label for="officeId">إلى مكتب</label>
+                        <select id="officeId" name="officeId" required>
+                            @foreach (var o in Model.Offices)
+                            {
+                                <option value="@o.Id" selected="@(Model.OfficeId == o.Id)">@o.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field"><label for="amount">المبلغ (ج.م)</label><input id="amount" name="amount" type="number" step="0.5" min="0.5" required /></div>
+                    <div class="field"><label for="proofFile">إثبات (صورة)</label><input id="proofFile" name="proof" type="file" accept="image/*" capture="environment" /></div>
+                    <div class="field" style="grid-column:1/-1">
+                        <label>أو توقيع المستلم (ارسم بإصبعك أو بالماوس)</label>
+                        <canvas id="sigPad" width="620" height="150" style="width:100%;max-width:620px;height:150px;background:#fff;border:1px dashed #b9c4d2;border-radius:10px;touch-action:none"></canvas>
+                        <input type="hidden" name="signature" id="sigData" />
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="cbSigClear()">مسح التوقيع</button>
+                    </div>
+                    <div class="field"><label for="note">ملاحظة</label><input id="note" name="note" placeholder="تسليم وردية…" /></div>
+                </div>
+                <div class="form-actions"><button type="submit" class="btn btn-primary">تسجيل تسليم نقدية</button></div>
+            </form>
+        }
+    </div>
+}
+
+@* البند ٢٨: سجل العهد وطلبات تسويتها — ما بيد كل موظف مع تسوياته المعتمدة والمعلّقة *@
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div>
+        <h3 class="card-title">📋 سجل العهد وطلبات تسويتها</h3>
+        <div class="card-sub">ما بيد كل موظف الآن (من حركات الخزينة) مع طلبات تسوية العهدة المعتمدة والمعلّقة — بلا رصيد مخزَّن.</div>
+    </div></div>
+    @if (Model.Custody.Count == 0)
+    {
+        <p class="sub">لا عهد مسجّلة بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الموظف</th><th>عنده الآن</th><th>تسويات معتمدة</th><th>معلّقة</th><th>عدد المعلّق</th><th>آخر تسوية معتمدة</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Custody)
+                {
+                    <tr>
+                        <td data-l="الموظف" class="small">@r.Name</td>
+                        <td data-l="عنده الآن" class="num" style="font-weight:700;color:@(r.Holding > 0 ? "#b54708" : "#0f7a3d")">@Fmt.Money(r.Holding)</td>
+                        <td data-l="تسويات معتمدة" class="num">@Fmt.Money(r.Settled)</td>
+                        <td data-l="معلّقة" class="num">@Fmt.Money(r.Pending)</td>
+                        <td data-l="عدد المعلّق" class="num">@Fmt.Int(r.PendingCount)</td>
+                        <td data-l="آخر تسوية معتمدة" class="small">@(r.LastSettledAtUtc is null ? "—" : Fmt.DateTime12(r.LastSettledAtUtc.Value) + " — " + (r.LastSettledTitle ?? ""))</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <p class="sub" style="margin-top:8px">لإنشاء طلب تسوية عهدة أو اعتماده: صفحة <a asp-controller="Approvals" asp-action="Index">الموافقات</a>.</p>
+</div>
+
+<script>
+// البند ١١: لوحة التوقيع + تأكيد التسليم
+(function () {
+    var c = document.getElementById('sigPad'); if (!c) return;
+    var ctx = c.getContext('2d'), drawing = false, has = false;
+    function pos(e) {
+        var r = c.getBoundingClientRect();
+        var t = (e.touches && e.touches[0]) ? e.touches[0] : e;
+        return { x: (t.clientX - r.left) * (c.width / r.width), y: (t.clientY - r.top) * (c.height / r.height) };
+    }
+    function start(e) { drawing = true; has = true; var p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault(); }
+    function move(e) { if (!drawing) return; var p = pos(e); ctx.lineTo(p.x, p.y); ctx.strokeStyle = '#0F1D33'; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.stroke(); e.preventDefault(); }
+    function end() { drawing = false; }
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ['mousedown', 'touchstart'].forEach(function (ev) { c.addEventListener(ev, start, { passive: false }); });
+    ['mousemove', 'touchmove'].forEach(function (ev) { c.addEventListener(ev, move, { passive: false }); });
+    ['mouseup', 'mouseleave', 'touchend'].forEach(function (ev) { c.addEventListener(ev, end); });
+    window.cbSigClear = function () { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); has = false; document.getElementById('sigData').value = ''; };
+    window.cbDeliverSubmit = function (f) {
+        if (!confirm('تسجيل تسليم نقدية من هذا الموظف إلى خزينة الفرع؟')) return false;
+        if (has) document.getElementById('sigData').value = c.toDataURL('image/png');
+        return true;
+    };
+})();
+</script>

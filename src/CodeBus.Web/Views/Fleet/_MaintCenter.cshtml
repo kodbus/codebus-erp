@@ -1,0 +1,576 @@
+@model CodeBus.Web.Models.FleetViewModel
+@{
+    var today = DateTime.UtcNow.Date;
+    var busOptions = Model.Buses;
+    // صفحة «تذاكر الصيانة» (٢) تُظهر التذاكر وحدها، وصفحة «الفنيون وأنواع الأعطال» (٥) تُظهر قوائمها وحدها.
+    var part = ViewData["MaintCenterPart"] as string ?? "all";
+            if (part != "setup")
+            {
+            @* ===== تذاكر الصيانة (البند ١٣): مستند لكل مركبة، بلا قيد محاسبي ===== *@
+            var repeats = ViewBag.RepeatFaults as IReadOnlyList<CodeBus.Core.Services.MaintenanceTicketService.RepeatFault>;
+            if (repeats is not null && repeats.Count > 0)
+            {
+                <div class="card" style="border:2px solid #b91c1c;background:#fef2f2;margin-bottom:12px">
+                    <b style="color:#b91c1c">🔁 هذه الحافلة تحتاج فحصًا لا إصلاحًا — عطل تكرر ٣ مرات في ٣٠ يومًا</b>
+                    <ul class="sub" style="margin:6px 0 0">
+                        @foreach (var r in repeats)
+                        {
+                            <li>حافلة <b>@r.BusNumber</b> — «@r.FaultType» تكرر <b>@r.Count</b> مرات@(r.Dates is null || r.Dates.Count == 0 ? "" : " — التواريخ: " + string.Join(" · ", r.Dates.Select(d => Fmt.Date(d))))</li>
+                        }
+                    </ul>
+                </div>
+            }
+            <div class="card" style="margin-bottom:12px">
+                <div class="card-head">
+                    <div>
+                        <h3 class="card-title">🧾 تذاكر الصيانة</h3>
+                        <div class="card-sub">مستند لكل مركبة: نوع العطل · الفني ووقته · القطع المصروفة من المخزون · الأجرة · الحالة (مفتوحة · قيد العمل · منجزة). القطع المصروفة تُنشئ قيدًا تلقائيًا (مدين 5030 قطع غيار / دائن 1130 مخزون)، والإرجاع قيد عكسي — والتكلفة تظهر في تحليلات المركبة.</div>
+                    </div>
+                    @if ((Model.CanManage || Model.CanManageMaint))
+                    {
+                        @* عيب ٢٧ ديسمبر: كان رابط «CSV صيانة» مدسوسًا داخل زر «＋ تذكرة صيانة»، فنصّ الزر هو نص الرابط،
+                           والنقر عليه يصدّر CSV بدل فتح نموذج التذكرة. فُصلا إلى عنصرين. *@
+                        @* أمر المالك ١ يناير: الأزرار الثلاثة في مجموعة واحدة بترتيب الاستخدام بدل تفرّقها في الرأس. *@
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;align-items:center">
+                            <button type="button" class="btn or" onclick="openBox('ticketBox')">＋ تذكرة صيانة</button>
+                            <button type="button" class="btn gray" onclick="openBox('schedBox')">＋ تذكرة صيانة دورية</button>
+                            <a class="btn sm gray" asp-action="ExportMaint" title="تصدير كل تذاكر الصيانة + ملخص لكل حافلة ولكل نوع عطل">⬇ CSV صيانة</a>
+                        </div>
+                    }
+                </div>
+                <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                    <a class="btn sm @(Model.TicketFilter == "all" ? "" : "gray")" asp-action="Maintenance" asp-route-page="2" asp-route-tfilter="all">الكل (@Fmt.Int(Model.TicketsOpen + Model.TicketsInProgress + Model.TicketsClosed))</a>
+                    <a class="btn sm @(Model.TicketFilter == "open" ? "" : "gray")" asp-action="Maintenance" asp-route-page="2" asp-route-tfilter="open">مفتوحة (@Fmt.Int(Model.TicketsOpen))</a>
+                    <a class="btn sm @(Model.TicketFilter == "progress" ? "" : "gray")" asp-action="Maintenance" asp-route-page="2" asp-route-tfilter="progress">قيد العمل (@Fmt.Int(Model.TicketsInProgress))</a>
+                    <a class="btn sm @(Model.TicketFilter == "closed" ? "" : "gray")" asp-action="Maintenance" asp-route-page="2" asp-route-tfilter="closed">منجزة (@Fmt.Int(Model.TicketsClosed))</a>
+                </div>
+                @if (Model.Tickets.Count == 0)
+                {
+                    <p class="sub">لا توجد تذاكر صيانة بعد.</p>
+                }
+                else
+                {
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>التذكرة</th><th>الحافلة</th><th>المُبلِّغ</th><th>العطل</th><th>الورشة</th><th>الفني ووقته</th><th>القطع المصروفة</th><th>أجرة</th><th>قطع</th><th>فواتير/مصاريف</th><th>الإجمالي</th><th>فُتحت</th><th>أُنجزت</th><th>الموافقة</th><th>الحالة</th><th></th></tr></thead>
+                            <tbody>
+                            @foreach (var t in Model.Tickets)
+                            {
+                                var bus = Model.Buses.FirstOrDefault(b => b.Id == t.BusId);
+                                <tr>
+                                    <td data-l="التذكرة" dir="ltr" style="font-weight:700">@t.Number</td>
+                                    <td data-l="الحافلة">@(bus?.Number ?? "—")</td>
+                                    <td data-l="المُبلِّغ">
+                                        @{ var repName = t.ReportedByDriverId is int did && Model.DriverNames.TryGetValue(did, out var dn) ? dn : t.ReportedByName; }
+                                        <span class="small">@repName</span>
+                                        @{ var nextDep = Model.NextTripByBus.TryGetValue(t.BusId, out var dep) ? (DateTime?)dep : null;
+                                           var early = CodeBus.Core.Services.MaintenanceTicketService.IsEarly(t.OpenedAtUtc, nextDep); }
+                                        @if (early)
+                                        {
+                                            <span class="pill" style="background:#dcfce7;color:#166534;font-weight:700" title="أُبلغ قبل الرحلة القادمة بـ١٢ ساعة أو أكثر — وقت للإصلاح قبل الانطلاق">⏱ تبليغ مبكر</span>
+                                        }
+                                    </td>
+                                    <td data-l="العطل">@t.FaultType@(string.IsNullOrWhiteSpace(t.Description) ? "" : " — " + t.Description)</td>
+                                    <td data-l="الورشة">@(string.IsNullOrWhiteSpace(t.Workshop) ? "—" : t.Workshop)</td>
+                                    <td data-l="الفني ووقته">@(t.TechnicianName ?? "—")@(t.TechnicianAtUtc is null ? "" : " · " + Fmt.DateTime12(t.TechnicianAtUtc.Value))</td>
+                                    <td data-l="القطع المصروفة">
+                                        @if (t.Parts.Count == 0) { <span class="sub">—</span> }
+                                        else
+                                        {
+                                            foreach (var pl in t.Parts)
+                                            {
+                                                <div style="font-size:12px">
+                                                    @pl.PartName × @Fmt.Int(pl.Quantity) = @Fmt.Money(pl.LineTotal)
+                                                    @if ((Model.CanManage || Model.CanManageMaint) && t.Status == CodeBus.Core.Domain.MaintenanceTicketStatus.Open)
+                                                    {
+                                                        <form method="post" asp-action="TicketReturn" style="display:inline">
+                                                            @Html.AntiForgeryToken()
+                                                            <input type="hidden" name="lineId" value="@pl.Id" />
+                                                            <button class="btn sm gray" title="إرجاع للمخزون">↩</button>
+                                                        </form>
+                                                    }
+                                                </div>
+                                            }
+                                        }
+                                    </td>
+                                    <td data-l="أجرة" class="num">@Fmt.Money(t.LaborCost)</td>
+                                    <td data-l="قطع" class="num">@Fmt.Money(t.PartsCost)</td>
+                                    <td data-l="فواتير/مصاريف" class="num">@Fmt.Money(t.DocsCost)</td>
+                                    <td data-l="الإجمالي" class="num" style="font-weight:800">@Fmt.Money(t.TotalCost)</td>
+                                    <td data-l="فُتحت" class="small">@Fmt.DateTime12(t.OpenedAtUtc)</td>
+                                    <td data-l="أُنجزت" class="small">@(t.ClosedAtUtc is null ? "—" : Fmt.DateTime12(t.ClosedAtUtc.Value))</td>
+                                    <td data-l="الموافقة">
+                                        @if (!t.IsScheduled) { <span class="sub">—</span> }
+                                        else if (t.ApprovalStatus == 2) { <b class="pos">معتمدة</b> }
+                                        else if (t.ApprovalStatus == 3) { <b style="color:#b42318">مرفوضة</b> }
+                                        else
+                                        {
+                                            <span style="color:#b45309;font-weight:700">معلَّقة</span>
+                                            @if ((Model.CanManage || Model.CanManageMaint))
+                                            {
+                                                <form method="post" asp-action="ApproveTicket" style="display:inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="ticketId" value="@t.Id" />
+                                                    <input type="hidden" name="paidNow" value="true" />
+                                                    <button class="btn sm or" title="اعتماد وترحيل القيد نقدًا من الخزينة">اعتماد</button>
+                                                </form>
+                                                <form method="post" asp-action="ApproveTicket" style="display:inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="ticketId" value="@t.Id" />
+                                                    <input type="hidden" name="paidNow" value="false" />
+                                                    <button class="btn sm gray" title="اعتماد وترحيل القيد آجلًا على الموردين">اعتماد آجل</button>
+                                                </form>
+                                            }
+                                        }
+                                    </td>
+                                    <td data-l="الحالة">
+                                        @{ var stName = CodeBus.Core.Domain.MaintenanceStatusNames.Of(t.Status); }
+                                        <span style="font-weight:700;color:@(t.Status == CodeBus.Core.Domain.MaintenanceTicketStatus.Closed ? "#16a34a" : t.Status == CodeBus.Core.Domain.MaintenanceTicketStatus.InProgress ? "#b45309" : "#0b1f3a")">@stName</span>
+                                    </td>
+                                    <td style="white-space:nowrap">
+                                        @if ((Model.CanManage || Model.CanManageMaint) && t.Status == CodeBus.Core.Domain.MaintenanceTicketStatus.Open)
+                                        {
+                                            <form method="post" asp-action="TicketStart" style="display:inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="ticketId" value="@t.Id" />
+                                                <button class="btn sm or" title="تحويل التذكرة إلى «قيد العمل»">بدء العمل</button>
+                                            </form>
+                                        }
+                                        @if (Model.IsOwner)
+                                        {
+                                            <form method="post" asp-action="HideFault" style="display:inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="ticketId" value="@t.Id" />
+                                                <button class="btn sm gray" title="إخفاء البلاغ من القوائم — الصف يبقى في السجل">إخفاء</button>
+                                            </form>
+                                        }
+                                        @if ((Model.CanManage || Model.CanManageMaint) && t.Status != CodeBus.Core.Domain.MaintenanceTicketStatus.Closed)
+                                        {
+                                            <button type="button" class="btn sm" data-tid="@t.Id" data-tnum="@t.Number"
+                                                    onclick="openPart(this)">صرف قطعة</button>
+                                            <button type="button" class="btn sm gray" data-tid="@t.Id" data-tnum="@t.Number" data-bus="@t.BusId"
+                                                    onclick="openDoc(this)">فاتورة/مصروف</button>
+                                            <form method="post" asp-action="TicketClose" style="display:inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="ticketId" value="@t.Id" />
+                                                <button class="btn sm gray">إغلاق</button>
+                                            </form>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                @if (Model.TicketSummary.Count > 0)
+                {
+                    <div class="sech" style="margin:14px 0 8px;font-weight:800;color:#0f2a4a">تحليلات لكل مركبة</div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>الحافلة</th><th>عدد التذاكر</th><th>مفتوحة</th><th>قيد العمل</th><th>منجزة</th><th>أجور</th><th>قطع</th><th>الإجمالي</th><th>متوسط أيام الإغلاق</th></tr></thead>
+                            <tbody>
+                            @foreach (var r in Model.TicketSummary)
+                            {
+                                var bus = Model.Buses.FirstOrDefault(b => b.Id == r.BusId);
+                                <tr>
+                                    <td data-l="الحافلة">@(bus?.Number ?? ("#" + r.BusId))</td>
+                                    <td data-l="عدد التذاكر" class="num">@Fmt.Int(r.Tickets)</td>
+                                    <td data-l="مفتوحة" class="num">@Fmt.Int(r.Open)</td>
+                                    <td data-l="قيد العمل" class="num">@Fmt.Int(r.InProgress)</td>
+                                    <td data-l="منجزة" class="num">@Fmt.Int(r.Closed)</td>
+                                    <td data-l="أجور" class="num">@Fmt.Money(r.Labor)</td>
+                                    <td data-l="قطع" class="num">@Fmt.Money(r.Parts)</td>
+                                    <td data-l="الإجمالي" class="num" style="font-weight:800">@Fmt.Money(r.Labor + r.Parts)</td>
+                                    <td data-l="متوسط أيام الإغلاق" class="num">@r.AvgCloseDays</td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+
+            @if (Model.FaultSummary.Count > 0)
+            {
+                <div class="sech" style="margin:14px 0 8px;font-weight:800;color:#0f2a4a">تقرير الأعطال بنوع العطل</div>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>نوع العطل</th><th>عدد التذاكر</th><th>مفتوحة</th><th>قيد العمل</th><th>منجزة</th><th>أجور</th><th>قطع</th><th>الإجمالي</th><th>متوسط أيام الإغلاق</th></tr></thead>
+                        <tbody>
+                        @foreach (var f in Model.FaultSummary)
+                        {
+                            <tr>
+                                <td data-l="نوع العطل">@f.FaultType</td>
+                                <td data-l="عدد التذاكر" class="num">@Fmt.Int(f.Tickets)</td>
+                                <td data-l="مفتوحة" class="num">@Fmt.Int(f.Open)</td>
+                                <td data-l="قيد العمل" class="num">@Fmt.Int(f.InProgress)</td>
+                                <td data-l="مغلقة" class="num">@Fmt.Int(f.Closed)</td>
+                                <td data-l="أجور" class="num">@Fmt.Money(f.Labor)</td>
+                                <td data-l="قطع" class="num">@Fmt.Money(f.Parts)</td>
+                                <td data-l="الإجمالي" class="num" style="font-weight:800">@Fmt.Money(f.Total)</td>
+                                <td data-l="متوسط أيام الإغلاق" class="num">@f.AvgCloseDays</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            }
+            if (part != "tickets")
+            {
+            @* البند ١٦: أنواع الأعطال والفنيون — قوائم يديرها المالك/المدير *@
+            <div class="card" style="margin-bottom:12px">
+                <div class="card-head"><div>
+                    <h3 class="card-title">🧰 أنواع الأعطال والفنيون</h3>
+                    <div class="card-sub">تُستخدم في نموذج تذكرة الصيانة. النوع أو الفني المحذوف لا يؤثر على التذاكر المسجّلة.</div>
+                </div></div>
+                <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+                    @foreach (var f in Model.FaultTypes)
+                    {
+                        <span class="btn sm gray" style="display:inline-flex;align-items:center;gap:6px">
+                            @f
+                            @if ((Model.CanManage || Model.CanManageMaint))
+                            {
+                                <form method="post" asp-action="DeleteFaultType" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="name" value="@f" />
+                                    <button class="btn sm" style="padding:0 4px;min-height:auto" title="حذف النوع">✕</button>
+                                </form>
+                            }
+                        </span>
+                    }
+                </div>
+                @if ((Model.CanManage || Model.CanManageMaint))
+                {
+                    <form method="post" asp-action="SaveFaultType" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">
+                        @Html.AntiForgeryToken()
+                        <input name="name" placeholder="نوع عطل جديد" style="max-width:220px" required />
+                        <button class="btn sm or">＋ إضافة نوع</button>
+                    </form>
+                }
+                <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+                    @if (Model.Technicians.Count == 0) { <span class="sub">لا فنيون مسجّلون بعد.</span> }
+                    @foreach (var t in Model.Technicians)
+                    {
+                        <span class="btn sm gray" style="display:inline-flex;align-items:center;gap:6px">
+                            @t.Name@(string.IsNullOrWhiteSpace(t.Phone) ? "" : " · " + t.Phone)
+                            @if ((Model.CanManage || Model.CanManageMaint))
+                            {
+                                <form method="post" asp-action="DeleteTechnician" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="name" value="@t.Name" />
+                                    <button class="btn sm" style="padding:0 4px;min-height:auto" title="حذف الفني">✕</button>
+                                </form>
+                            }
+                        </span>
+                    }
+                </div>
+                @if ((Model.CanManage || Model.CanManageMaint))
+                {
+                    <form method="post" asp-action="SaveTechnician" class="row" style="gap:6px;flex-wrap:wrap">
+                        @Html.AntiForgeryToken()
+                        <input name="name" placeholder="اسم الفني" style="max-width:200px" required />
+                        <input name="phone" placeholder="هاتفه (اختياري)" style="max-width:170px" />
+                        <button class="btn sm or">＋ إضافة فني</button>
+                    </form>
+                }
+            </div>
+
+            <h3 class="sech" style="margin:14px 0 8px">سجلات الصيانة الدورية</h3>
+            if (Model.Maintenance.Count == 0)
+            {
+                <p class="sub">لا توجد سجلات صيانة.</p>
+            }
+            else
+            {
+                <table>
+                    <thead><tr><th>التاريخ</th><th>الحافلة</th><th>النوع</th><th>التكلفة</th><th>العداد</th><th>الصيانة القادمة</th>@if ((Model.CanManage || Model.CanManageMaint)) { <th></th> }</tr></thead>
+                    <tbody>
+                    @foreach (var m in Model.Maintenance)
+                    {
+                        var bus = Model.Buses.FirstOrDefault(b => b.Id == m.BusId);
+                        <tr style="@(m.IsVoided ? "opacity:.55" : "")">
+                            <td data-l="التاريخ">@Fmt.Date(m.Date)</td>
+                            <td data-l="الحافلة">@(bus?.Number ?? "—")</td>
+                            <td data-l="النوع">@m.Type@if (m.IsVoided) { <span class="badge red" style="margin-inline-start:6px">ملغى</span> }</td>
+                            <td data-l="التكلفة">@Fmt.Money(m.Cost)</td>
+                            <td data-l="العداد">@(m.OdometerKm is null ? "—" : Fmt.Int(m.OdometerKm.Value) + " كم")</td>
+                            <td data-l="الصيانة القادمة">@(m.NextDate is null ? "" : Fmt.Date(m.NextDate.Value))@(m.NextKm is null ? "" : " / " + Fmt.Int(m.NextKm.Value) + " كم")</td>
+                            @if ((Model.CanManage || Model.CanManageMaint))
+                            {
+                                <td>
+                                    <button type="button" class="btn sm gray"
+                                            data-id="@m.Id" data-bus="@m.BusId" data-date="@m.Date.ToString("yyyy-MM-dd")"
+                                            data-type="@m.Type" data-cost="@m.Cost.ToString("0.##")"
+                                            data-odo="@m.OdometerKm" data-next="@(m.NextDate?.ToString("yyyy-MM-dd"))"
+                                            data-nextkm="@m.NextKm" data-note="@m.Note"
+                                            onclick="editMaint(this)">تعديل</button>
+                                    @if (m.IsVoided)
+                                    {
+                                        <form method="post" asp-action="UnvoidMaint" style="display:inline">
+                                            <input type="hidden" name="id" value="@m.Id" />
+                                            <button type="submit" class="btn sm">إرجاع</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-action="VoidMaint" style="display:inline"
+                                              onsubmit="return askVoid(this,'إبطال سجل الصيانة؟ السجل يبقى محفوظًا ويخرج من المجاميع. اكتب السبب:')">
+                                            <input type="hidden" name="id" value="@m.Id" />
+                                            <input type="hidden" name="reason" />
+                                            <button type="submit" class="btn sm gray">إبطال</button>
+                                        </form>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+            }
+
+}
+
+<div class="modal" id="ticketBox">
+        <div class="mbox" style="background:#fff;max-width:620px;width:100%;padding:16px">
+            <form method="post" asp-action="OpenTicket">
+                @Html.AntiForgeryToken()
+                <h3 style="margin:0 0 10px">＋ تذكرة صيانة</h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label>الحافلة
+                        <select name="busId" required>
+                            @foreach (var b in busOptions) { <option value="@b.Id">@b.Number</option> }
+                        </select>
+                    </label>
+                    <label>نوع العطل
+                        <input name="faultType" list="faultTypes" value="عام" required />
+                        <datalist id="faultTypes">
+                            @foreach (var f in Model.FaultTypes) { <option value="@f"></option> }
+                        </datalist>
+                    </label>
+                    <label>الورشة
+                        <input name="workshop" placeholder="اسم الورشة (للمقارنة بين الورش)" />
+                    </label>
+                    <label>الفني
+                        <input name="technicianName" list="techniciansList" placeholder="اسم الفني" />
+                        <datalist id="techniciansList">
+                            @foreach (var t in Model.Technicians) { <option value="@t.Name">@(string.IsNullOrWhiteSpace(t.Phone) ? "" : t.Phone)</option> }
+                        </datalist>
+                    </label>
+                    <label>وقت العمل عند الفني
+                        <input name="technicianAt" type="datetime-local" />
+                    </label>
+                    <label>العداد (كم)<input name="odometerKm" type="number" min="0" /></label>
+                    <label>أجرة العمل (ج.م)<input name="laborCost" type="number" step="0.5" min="0" value="0" /></label>
+                    <label style="grid-column:1/-1">وصف العطل<input name="description" /></label>
+                    <label style="grid-column:1/-1">ملاحظة<input name="note" /></label>
+                </div>
+                <div class="sub" style="margin-top:8px">القطع تُصرف بعد فتح التذكرة من زر «صرف قطعة» — تُخصم من المخزون وتُسجَّل على التذكرة.</div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('ticketBox')">إلغاء</button>
+                    <button type="submit" class="btn or">فتح التذكرة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    
+<div class="modal" id="schedBox">
+        <div class="mbox" style="background:#fff;max-width:620px;width:100%;padding:16px">
+            <form method="post" asp-action="OpenScheduledTicket">
+                @Html.AntiForgeryToken()
+                <h3 style="margin:0 0 10px">＋ تذكرة صيانة دورية</h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label>الحافلة
+                        <select name="busId" required>
+                            @foreach (var b in busOptions) { <option value="@b.Id">@b.Number</option> }
+                        </select>
+                    </label>
+                    <label>نوع الصيانة الدورية
+                        <select name="maintType" required>
+                            @foreach (var mt in Model.MaintTypes) { <option value="@mt.Name">@mt.Name</option> }
+                        </select>
+                    </label>
+                    <label>أجرة العمل (ج.م)<input name="laborCost" type="number" step="0.5" min="0" value="0" /></label>
+                    <label>طريقة الصرف
+                        <select name="paidNow">
+                            <option value="true">مدفوع من خزينة المكتب (نقدي)</option>
+                            <option value="false">آجل على الموردين (2010)</option>
+                        </select>
+                    </label>
+                    <label style="grid-column:1/-1">ملاحظة<input name="note" /></label>
+                </div>
+                <div class="sub" style="margin-top:8px">تُفتح التذكرة <b>بانتظار الموافقة</b>، ولا تُغلق قبل الاعتماد. عند الاعتماد يُرحَّل قيد تلقائي بمركز تكلفة المركبة: مدين 5020 (أجرة) و5030 (قطع) / دائن خزينة المكتب أو الموردين.</div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('schedBox')">إلغاء</button>
+                    <button type="submit" class="btn or">فتح التذكرة</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="partBox">
+        <div class="mbox" style="background:#fff;max-width:560px;width:100%;padding:16px">
+            <form method="post" asp-action="TicketPart">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="ticketId" id="ptTicketId" value="0" />
+                <h3 style="margin:0 0 10px">صرف قطعة — <span id="ptTitle" dir="ltr"></span></h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label>القطعة
+                        <select name="partId" required>
+                            @foreach (var pt in Model.Parts)
+                            {
+                                <option value="@pt.Id">@pt.Name — متاح @Fmt.Int(pt.Quantity) — @Fmt.Money(pt.UnitPrice)</option>
+                            }
+                        </select>
+                    </label>
+                    <label>الكمية<input name="quantity" type="number" min="1" value="1" required /></label>
+                </div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('partBox')">إلغاء</button>
+                    <button type="submit" class="btn or">صرف</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="maintBox">
+        <div class="mbox" style="background:#fff;max-width:560px;width:100%;padding:16px">
+            <form method="post" asp-action="SaveMaintenance">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="mId" value="0" />
+                <h3 style="margin:0 0 10px">صيانة</h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label>الحافلة
+                        <select name="BusId" id="mBus">
+                            @foreach (var b in busOptions) { <option value="@b.Id">@b.Number</option> }
+                        </select>
+                    </label>
+                    <label>التاريخ<input name="Date" id="mDate" type="date" lang="en-GB" value="@today.ToString("yyyy-MM-dd")" required /></label>
+                    <label>النوع
+                        <select name="Type" id="mType">
+                            @foreach (var t in Model.MaintTypes) { <option value="@t.Name">@t.Name</option> }
+                        </select>
+                    </label>
+                    <label>التكلفة<input name="Cost" id="mCost" type="number" step="0.01" min="0" required /></label>
+                    <label>العداد (كم)<input name="OdometerKm" id="mOdo" type="number" min="0" /></label>
+                    <label>الصيانة القادمة<input name="NextDate" id="mNext" type="date" lang="en-GB" /></label>
+                    <label>أو عند كم<input name="NextKm" id="mNextKm" type="number" min="0" /></label>
+                    <label>ملاحظة<input name="Note" id="mNote" /></label>
+                </div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('maintBox')">إلغاء</button>
+                    <button type="submit" class="btn or">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    
+<script>
+// الإبطال بدل الحذف: السبب مطلوب، ولا يُرسَل النموذج بلا سبب.
+function askVoid(form, msg) {
+    var r = prompt(msg);
+    if (!r || !r.trim()) return false;
+    form.reason.value = r.trim();
+    return true;
+}
+    function openBox(id) { document.getElementById(id).classList.add('show'); }
+    function openDoc(btn) {
+        document.getElementById('dcTicketId').value = btn.dataset.tid;
+        document.getElementById('dcBusId').value = btn.dataset.bus;
+        document.getElementById('dcTitle').textContent = btn.dataset.tnum || '';
+        openBox('docBox');
+    }
+    function openPart(btn) {
+        document.getElementById('ptTicketId').value = btn.dataset.tid;
+        document.getElementById('ptTitle').textContent = btn.dataset.tnum || '';
+        openBox('partBox');
+    }
+    function closeBox(id) { document.getElementById(id).classList.remove('show'); }
+    function mtypeForm(b) {
+        if (b === -1) {
+            document.getElementById('mtIndex').value = '-1';
+            document.getElementById('mtName').value = '';
+            document.getElementById('mtDays').value = 30;
+        } else {
+            document.getElementById('mtIndex').value = b.dataset.index;
+            document.getElementById('mtName').value = b.dataset.name || '';
+            document.getElementById('mtDays').value = b.dataset.days || 30;
+        }
+        openBox('mtypeBox');
+    }
+    function busFormCheck(form) {
+        var lic = document.getElementById('busLic');
+        var stored = document.getElementById('busLicStored');
+        if (lic && !lic.value && stored && /\d/.test(stored.textContent)) {
+            return confirm('خانة «انتهاء الرخصة» فارغة وسيُمحى التاريخ المحفوظ. أتريد المتابعة؟');
+        }
+        return true;
+    }
+    function editBus(b) {
+        document.getElementById('busId').value = b.dataset.id;
+        document.getElementById('busNumber').value = b.dataset.number || '';
+        document.getElementById('busModel').value = b.dataset.model || '';
+        document.getElementById('busPlate').value = b.dataset.plate || '';
+        document.getElementById('busCostCenter').value = b.dataset.cc || '';
+        document.getElementById('busTrackId').value = b.dataset.track || '';
+        document.getElementById('busTrackProvider').value = b.dataset.trackprovider || '';
+        document.getElementById('busPetroapp').value = b.dataset.petroapp || '';
+        document.getElementById('busCapacity').value = b.dataset.capacity || 50;
+        document.getElementById('busType').value = b.dataset.type || 'عادية';
+        // المكتب: كانت النافذة تعرض المكتب الأول دائمًا ولا تُظهر مكتب الحافلة الحقيقي.
+        var off = document.querySelector('#busBox form [name="officeId"]');
+        if (off && b.dataset.office) off.value = b.dataset.office;
+        setDate('busLic', b.dataset.lic);
+        setDate('busIns', b.dataset.ins);
+        document.getElementById('busKm').value = b.dataset.km || '';
+        document.getElementById('busKmLast').value = b.dataset.kmlast || '';
+        openBox('busBox');
+        // بعد فتح النافذة يعيد المتصفح رسم حقل التاريخ؛ نؤكد القيمة في الإطار التالي حتى لا يظهر فارغًا.
+        requestAnimationFrame(() => { setDate('busLic', b.dataset.lic); setDate('busIns', b.dataset.ins); });
+        setTimeout(() => { setDate('busLic', b.dataset.lic); setDate('busIns', b.dataset.ins); }, 60);
+    }
+
+    // تعبئة حقل تاريخ بشكل موثوق: القيمة والسمة معًا، ونص «المحفوظ» بجانبه بالعربية.
+    function setDate(id, iso) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        var v = iso || '';
+        el.value = v;
+        if (v) el.setAttribute('value', v); else el.removeAttribute('value');
+        if (window.cbDateRefresh) window.cbDateRefresh(el);
+        var out = document.getElementById(id + 'Stored');
+        if (out) out.textContent = v ? 'المحفوظ حاليًا: ' + fmtDate(v) : 'لا تاريخ محفوظ';
+    }
+    function fmtDate(iso) {
+        var p = (iso || '').split('-');
+        return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
+    }
+    function editMaint(b) {
+        document.getElementById('mId').value = b.dataset.id;
+        document.getElementById('mBus').value = b.dataset.bus;
+        document.getElementById('mDate').value = b.dataset.date || '';
+        document.getElementById('mType').value = b.dataset.type || 'عام';
+        document.getElementById('mCost').value = b.dataset.cost || '';
+        document.getElementById('mOdo').value = b.dataset.odo || '';
+        document.getElementById('mNext').value = b.dataset.next || '';
+        document.getElementById('mNextKm').value = b.dataset.nextkm || '';
+        document.getElementById('mNote').value = b.dataset.note || '';
+        openBox('maintBox');
+    }
+    function editFuel(b) {
+        document.getElementById('fId').value = b.dataset.id;
+        document.getElementById('fBus').value = b.dataset.bus;
+        document.getElementById('fDate').value = b.dataset.date || '';
+        document.getElementById('fLitres').value = b.dataset.litres || '';
+        document.getElementById('fCost').value = b.dataset.cost || '';
+        document.getElementById('fOdo').value = b.dataset.odo || '';
+        document.getElementById('fTrip').value = b.dataset.trip || '';
+        document.getElementById('fNote').value = b.dataset.note || '';
+        openBox('fuelBox');
+    }
+</script>

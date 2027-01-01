@@ -1,0 +1,138 @@
+@model ReportsViewModel
+@{
+    ViewData["Title"] = "التقارير";
+    var isSales = Model.Type == "sales";
+}
+<div class="card no-print">
+    <div class="card-head"><div><h3 class="card-title">التقارير المطبوعة</h3><div class="card-sub">كشف خزينة يومي أو كشف مبيعات مكتب، قابل للطباعة ولتنزيل PDF.</div></div></div>
+    <form method="get" asp-controller="Reports" asp-action="Index" class="filters">
+        <div class="field">
+            <label for="type">نوع التقرير</label>
+            <select id="type" name="type">
+                <option value="daily" selected="@(!isSales)">كشف خزينة يومي</option>
+                <option value="sales" selected="@isSales">كشف مبيعات مكتب</option>
+            </select>
+        </div>
+        @if (Model.CanChooseOffice)
+        {
+            <div class="field">
+                <label for="officeId">المكتب</label>
+                <select id="officeId" name="officeId">
+                    <option value="">كل المكاتب</option>
+                    @foreach (var office in Model.Offices)
+                    {
+                        <option value="@office.Id" selected="@(Model.OfficeId == office.Id)">@office.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="field">
+            <label for="date">اليوم (للكشف اليومي)</label>
+            <input id="date" name="date" type="date" lang="en-GB" value="@Model.Date" />
+        </div>
+        <div class="field">
+            <label for="from">من تاريخ</label>
+            <input id="from" name="from" type="date" lang="en-GB" value="@Model.From" />
+        </div>
+        <div class="field">
+            <label for="to">إلى تاريخ</label>
+            <input id="to" name="to" type="date" lang="en-GB" value="@Model.To" />
+        </div>
+        <button type="submit" class="btn btn-navy">عرض</button>
+    </form>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-err">@Model.Error</div>
+}
+
+@if (isSales && Model.Sales is not null)
+{
+    <div class="card" style="margin-top:16px" data-live-refresh="sales">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">كشف مبيعات @(Model.Sales.Office?.Name ?? "كل المكاتب")</h3>
+                <div class="card-sub">@Fmt.Date(Model.Sales.FromUtc) إلى @Fmt.Date(Model.Sales.ToUtc.AddDays(-1))</div>
+            </div>
+            <div class="row no-print">
+                <a class="btn btn-primary btn-sm" href="/Reports/SalesPdf?officeId=@Model.OfficeId&from=@Model.From&to=@Model.To">تنزيل PDF</a>
+                <button class="btn btn-ghost btn-sm" onclick="window.print()">طباعة</button>
+            </div>
+        </div>
+        <div class="grid grid-3" style="margin-bottom:14px">
+            <div class="card stat"><div class="label">تذاكر صادرة</div><div class="value num">@Fmt.Int(Model.Sales.IssuedCount)</div></div>
+            <div class="card stat"><div class="label">تذاكر ملغاة</div><div class="value num">@Fmt.Int(Model.Sales.CancelledCount)</div></div>
+            <div class="card stat money"><div class="label">إجمالي الإيراد</div><div class="value num">@Fmt.Money(Model.Sales.Revenue)</div></div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>اليوم</th><th>عدد التذاكر</th><th>الإيراد</th></tr></thead>
+                <tbody>
+                @foreach (var day in Model.Sales.ByDay)
+                {
+                    <tr><td class="num">@Fmt.Date(Fmt.FromCairo(day.Day))</td><td class="num">@Fmt.Int(day.Count)</td><td class="num">@Fmt.Money(day.Amount)</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (!isSales && Model.Treasury is not null)
+{
+    <div class="card" style="margin-top:16px" data-live-refresh="treasury">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">كشف خزينة يوم @Fmt.Date(Model.Treasury.DayStartUtc)</h3>
+                <div class="card-sub">@(Model.Treasury.Office?.Name ?? "كل المكاتب")</div>
+            </div>
+            <div class="row no-print">
+                <a class="btn btn-primary btn-sm" href="/Reports/DailyPdf?officeId=@Model.OfficeId&date=@Model.Date">تنزيل PDF</a>
+                <button class="btn btn-ghost btn-sm" onclick="window.print()">طباعة</button>
+            </div>
+        </div>
+        <div class="grid grid-4" style="margin-bottom:14px">
+            <div class="card stat"><div class="label">الداخل</div><div class="value num">@Fmt.Money(Model.Treasury.TotalIn)</div></div>
+            <div class="card stat"><div class="label">الخارج</div><div class="value num">@Fmt.Money(Model.Treasury.TotalOut)</div></div>
+            <div class="card stat money"><div class="label">الصافي</div><div class="value num">@Fmt.Money(Model.Treasury.Balance)</div></div>
+            <div class="card stat"><div class="label">عدد الحركات</div><div class="value num">@Fmt.Int(Model.Treasury.Items.Count)</div></div>
+        </div>
+        @* البند ٨٢: إيراد الشحن في التقارير — سطر مستقل عن إيراد التذاكر، ويشمل غير المدفوع. *@
+        @if (Model.ShipmentRevenue is { } sh)
+        {
+            <div class="grid grid-4" style="margin-bottom:14px">
+                <div class="card stat"><div class="label">شحنات اليوم</div><div class="value num">@Fmt.Int(sh.Count)</div></div>
+                <div class="card stat"><div class="label">إجمالي أجور الشحن</div><div class="value num">@Fmt.Money(sh.Total)</div></div>
+                <div class="card stat money"><div class="label">المحصَّل من الشحن</div><div class="value num">@Fmt.Money(sh.Paid)</div></div>
+                <div class="card stat"><div class="label">شحن غير مدفوع</div><div class="value num">@Fmt.Money(sh.Unpaid)</div></div>
+            </div>
+            <div class="small muted" style="margin-bottom:10px">الشحن سطر مستقل عن إيراد التذاكر — المحصَّل منه @sh.PaidPercent٪ من أجور اليوم.</div>
+        }
+        @if (Model.Treasury.Items.Count == 0)
+        {
+            <div class="empty">لا توجد حركات في هذا اليوم.</div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>الوقت</th><th>النوع</th><th>المبلغ</th><th>البند</th><th>البيان</th><th>المرجع</th></tr></thead>
+                    <tbody>
+                    @foreach (var item in Model.Treasury.Items)
+                    {
+                        <tr>
+                            <td class="num small">@Fmt.Time12(item.OccurredAtUtc)</td>
+                            <td><span class="@(item.Direction == LedgerDirection.In ? "badge badge-ok" : "badge badge-danger")">@item.Direction.Ar()</span></td>
+                            <td class="num @(item.Direction == LedgerDirection.In ? "money-in" : "money-out")">@Fmt.Money(item.Amount)</td>
+                            <td>@item.Category</td>
+                            <td class="small">@item.Description</td>
+                            <td class="mono small">@item.ReferenceNumber</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}

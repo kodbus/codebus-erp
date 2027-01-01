@@ -1,0 +1,79 @@
+@model TripCreateViewModel
+@{
+    ViewData["Title"] = "رحلة جديدة";
+    var req = Model.Request;
+}
+<div class="card" style="max-width:none">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">إنشاء رحلة</h3>
+            <div class="card-sub">الوقت بتوقيت القاهرة. عدد الكراسي يأتي من الحافلة المختارة، ولا تُحجز حافلة أو سائق في وقتين متداخلين.</div>
+        </div>
+    </div>
+    @if (ViewData.ModelState.ErrorCount > 0)
+    {
+        <div class="alert alert-err" asp-validation-summary="All"></div>
+    }
+    <form method="post" asp-controller="Trips" asp-action="Create">
+        @Html.AntiForgeryToken()
+        <partial name="_TripFields" model="Model" />
+
+        <div class="card" style="margin:10px 0 0">
+            <b>التكرار</b>
+            <div class="form-grid" style="margin-top:6px">
+                <div class="field">
+                    <label for="RepeatCount">عدد الرحلات (مع رحلة هذا اليوم)</label>
+                    <input id="RepeatCount" name="RepeatCount" type="number" min="1" max="61" value="1" placeholder="1" />
+                </div>
+                <div class="field">
+                    <label for="RepeatMode">كل كم يوم؟</label>
+                    <select id="RepeatMode" name="RepeatMode" onchange="repModeChg()">
+                        <option value="1">كل يوم</option>
+                        <option value="2">يوم بعد يوم</option>
+                        <option value="3">كل ٣ أيام</option>
+                        <option value="7">أسبوعيًا</option>
+                        <option value="custom">أيام محددة أختارها</option>
+                    </select>
+                </div>
+            </div>
+            <div id="t_repDays" style="display:none;margin-top:8px">
+                <label for="repDate">اختر تاريخًا</label>
+                <input id="repDate" type="date" lang="en-GB" />
+                <button type="button" class="btn btn-sm btn-ghost" style="margin-top:8px" onclick="repAddDay()">+ أضف التاريخ</button>
+                <div id="repChips" class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"></div>
+                <input type="hidden" name="RepeatDates" id="RepeatDates" />
+            </div>
+        </div>
+        <script>
+            function repModeChg() {
+                var m = document.getElementById('RepeatMode');
+                var box = document.getElementById('t_repDays');
+                if (box) box.style.display = (m && m.value === 'custom') ? 'block' : 'none';
+            }
+            function repAddDay() {
+                var d = document.getElementById('repDate');
+                var chips = document.getElementById('repChips');
+                var hidden = document.getElementById('RepeatDates');
+                if (!d || !d.value || !chips) return;
+                var list = hidden.value ? hidden.value.split(',') : [];
+                if (list.indexOf(d.value) >= 0) return;
+                list.push(d.value);
+                hidden.value = list.join(',');
+                var chip = document.createElement('span');
+                chip.className = 'badge badge-muted';
+                chip.textContent = d.value;
+                chips.appendChild(chip);
+            }
+        </script>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary" style="background:#f5a623;border-color:#f5a623;color:#1f1300">حفظ</button>
+            <a class="btn btn-ghost" asp-controller="Trips" asp-action="Index">رجوع</a>
+        </div>
+    </form>
+    @if (Model.Buses.Count == 0 || Model.Drivers.Count == 0)
+    {
+        <div class="alert alert-warn" style="margin-top:14px;margin-bottom:0">
+            لا توجد حافلات أو سائقون في هذا المكتب بعد. أضِفهم أولًا من شاشة «الحافلات والسائقون».
+        </div>
+    }
+</div>

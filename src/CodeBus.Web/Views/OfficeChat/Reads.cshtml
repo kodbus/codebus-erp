@@ -1,0 +1,25 @@
+@{
+    ViewData["Title"] = "من قرأ الرسالة";
+    var status = ViewData["Status"] as IReadOnlyList<(string Office, DateTime? ReadAtUtc, string? User)>
+        ?? new List<(string, DateTime?, string?)>();
+}
+<div class="ptop"><div><h1>من قرأ الرسالة</h1><div class="sub">لكل مكتب مستهدف: تاريخ الاطلاع أو «لم يقرأ».</div></div>
+    <div class="row"><a class="btn btn-ghost" asp-action="Index">رجوع</a></div></div>
+<div class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>المكتب</th><th>الحالة</th><th>الوقت</th><th>من قرأ</th></tr></thead>
+            <tbody>
+            @foreach (var s in status)
+            {
+                <tr>
+                    <td>@s.Office</td>
+                    <td>@(s.ReadAtUtc is null ? "لم يقرأ" : "تم الاطلاع")</td>
+                    <td class="small">@(s.ReadAtUtc is null ? "—" : CodeBus.Core.Services.Fmt.DateTime12(s.ReadAtUtc.Value))</td>
+                    <td class="small">@(s.User ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

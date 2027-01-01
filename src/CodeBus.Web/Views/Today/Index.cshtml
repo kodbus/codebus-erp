@@ -1,0 +1,93 @@
+@model CodeBus.Web.Controllers.TodayVm
+@{
+    ViewData["Title"] = "اليوم";
+}
+@* لوحة «اليوم» (أمر المالك ٢٩ ديسمبر): أعداد فقط، بلا مبالغ ولا أرباح — المبالغ في صفحاتها. *@
+<div class="card" style="border:2px solid #f5a623">
+    <div class="row" style="justify-content:space-between;align-items:center">
+        <b style="font-size:16px">لوحة اليوم · @Model.Date</b>
+        <span class="sub">أعداد فقط — المبالغ في صفحاتها</span>
+    </div>
+
+    <div class="kpis" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+        <div class="kpi"><span>رحلات اليوم</span><b>@Model.TripsTotal</b></div>
+        <div class="kpi"><span>تذاكر بيعت اليوم</span><b>@Model.SoldToday</b></div>
+        <div class="kpi"><span>تذاكر أمس</span><b>@Model.SoldYesterday</b></div>
+        <div class="kpi"><span>ملغاة أمس</span><b>@Model.CancelledYesterday</b></div>
+        <div class="kpi"><span>الخزائن</span><b>@Model.CashBoxes</b></div>
+        <div class="kpi"><span>حركات الخزنة اليوم</span><b>@Model.CashMovesToday</b></div>
+        <div class="kpi"><span>رسائل دردشة غير مقروءة</span><b>@Model.ChatUnread</b></div>
+        <div class="kpi"><span>رسائل المكاتب</span><b>@Model.OfficeMessages</b></div>
+        <div class="kpi"><span>أخطاء مسجّلة اليوم</span><b style="@(Model.ErrorsToday > 0 ? "color:#dc2626" : "")">@Model.ErrorsToday</b></div>
+    </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <b>المكاتب اليوم</b>
+        <span class="sub">فتح @Model.OpenedOffices.Count · @(Model.OfficesCutoffPassed ? "لم يفتح اليوم" : "لم يفتح بعد") @Model.ClosedOffices.Count</span>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px">
+        <div style="flex:1;min-width:240px;border:1px solid #e2e8f0;border-radius:12px;padding:10px">
+            <div style="font-weight:800;color:#166534;margin-bottom:6px">فتح البرنامج اليوم (@Model.OpenedOffices.Count)</div>
+            @foreach (var n in Model.OpenedOffices) { <span style="display:inline-block;background:#dcfce7;color:#166534;border-radius:999px;padding:2px 10px;margin:2px;font-size:12px">@n</span> }
+            @if (Model.OpenedOffices.Count == 0) { <span class="sub">لا أحد بعد.</span> }
+        </div>
+        @{ var late = Model.OfficesCutoffPassed;
+           var edge = late ? "#fecaca" : "#e2e8f0";
+           var head = late ? "#991b1b" : "#475569";
+           var chipBg = late ? "#fee2e2" : "#f1f5f9";
+           var chipFg = late ? "#991b1b" : "#475569"; }
+        <div style="flex:1;min-width:240px;border:1px solid @edge;border-radius:12px;padding:10px">
+            <div style="font-weight:800;color:@head;margin-bottom:6px">@(late ? "لم يفتح اليوم" : "لم يفتح بعد") (@Model.ClosedOffices.Count)</div>
+            @foreach (var n in Model.ClosedOffices) { <span style="display:inline-block;background:@chipBg;color:@chipFg;border-radius:999px;padding:2px 10px;margin:2px;font-size:12px">@n</span> }
+            @if (Model.ClosedOffices.Count == 0) { <span class="sub">كل المكاتب فتحت.</span> }
+            else if (!late) { <div class="sub" style="margin-top:6px;font-size:11px">التنبيه الأحمر يبدأ بعد العاشرة صباحًا.</div> }
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+    <b>رحلات اليوم وحالتها</b>
+    @if (Model.TripsByStatus.Count == 0)
+    {
+        <div class="sub" style="margin-top:8px">لا رحلات مجدولة اليوم.</div>
+    }
+    else
+    {
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+            @foreach (var s in Model.TripsByStatus)
+            {
+                <div style="border:1px solid #e2e8f0;border-radius:12px;padding:10px 16px;text-align:center;min-width:120px">
+                    <div style="font-size:20px;font-weight:800;color:#0f2a4a">@s.Count</div>
+                    <div class="sub">@s.Status</div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<div class="card" style="margin-top:12px">
+    <div class="row" style="justify-content:space-between">
+        <b>كل مكتب وما عليه اليوم</b>
+        <span class="sub">@Model.Offices.Count مكتب</span>
+    </div>
+    <div style="overflow-x:auto;margin-top:8px">
+        <table>
+            <thead>
+                <tr><th>المكتب</th><th>المجموعة</th><th>رحلات اليوم</th><th>تذاكر بيعت اليوم</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var o in Model.Offices)
+                {
+                    <tr>
+                        <td>@o.Office</td>
+                        <td>@o.Group</td>
+                        <td>@o.Trips</td>
+                        <td>@o.Tickets</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

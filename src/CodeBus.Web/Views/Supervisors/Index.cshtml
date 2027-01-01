@@ -1,0 +1,101 @@
+@model SupervisorsViewModel
+@{
+    ViewData["Title"] = "المشرفون";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">المشرفون</h3>
+            <div class="card-sub">@Fmt.Int(Model.Supervisors.Count(s => s.IsActive)) نشطًا من @Fmt.Int(Model.Supervisors.Count) مسجَّلًا. المشرف يتابع الرحلات والتذاكر ويسجّل الحضور.</div>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الاسم</th><th>الهاتف</th><th>المكتب</th><th>البدل الشهري</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @if (Model.Supervisors.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">لا يوجد مشرفون بعد.</td></tr>
+            }
+            @foreach (var s in Model.Supervisors)
+            {
+                <tr>
+                    @if (Model.CanManage)
+                    {
+                        <td colspan="6">
+                            <form method="post" asp-controller="Supervisors" asp-action="Update" class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.Id" />
+                                <div class="field"><label>الاسم</label><input name="fullName" value="@s.FullName" required /></div>
+                                <div class="field"><label>الهاتف</label><input name="phone" value="@s.Phone" /></div>
+                                <div class="field">
+                                    <label>المكتب</label>
+                                    <select name="officeId">
+                                        <option value="">— بلا مكتب —</option>
+                                        @foreach (var o in Model.Offices)
+                                        {
+                                            <option value="@o.Id" selected="@(s.OfficeId == o.Id)">@o.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="field"><label>البدل</label><input name="pay" type="number" step="0.5" min="0" value="@s.Pay.ToString("0.##")" /></div>
+                                <div class="field"><button type="submit" class="btn btn-ghost btn-sm">حفظ</button></div>
+                                <div class="field"><span class="badge @(s.IsActive ? "badge-green" : "")">@(s.IsActive ? "نشط" : "موقوف")</span></div>
+                            </form>
+                        </td>
+                    }
+                    else
+                    {
+                        <td><strong>@s.FullName</strong></td>
+                        <td class="mono small">@s.Phone</td>
+                        <td class="small">@(Model.Offices.FirstOrDefault(o => o.Id == s.OfficeId)?.Name ?? "—")</td>
+                        <td class="num">@Fmt.Money(s.Pay)</td>
+                        <td><span class="badge @(s.IsActive ? "badge-green" : "")">@(s.IsActive ? "نشط" : "موقوف")</span></td>
+                        <td></td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.CanManage)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">إضافة مشرف</h3><div class="card-sub">الاسم والهاتف مطلوبان، والمكتب للربط.</div></div></div>
+        <form method="post" asp-controller="Supervisors" asp-action="Add" novalidate onsubmit="return supValidate(this)">
+            <div id="supErr" class="card-sub" style="display:none;color:#b42318;font-weight:700;margin-bottom:8px"></div>
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="field"><label for="fullName">الاسم</label><input id="fullName" name="fullName" required /></div>
+                <div class="field"><label for="phone">الهاتف</label><input id="phone" name="phone" inputmode="tel" required /></div>
+                <div class="field">
+                    <label for="officeId">المكتب</label>
+                    <select id="officeId" name="officeId">
+                        <option value="">— بلا مكتب —</option>
+                        @foreach (var o in Model.Offices)
+                        {
+                            <option value="@o.Id">@o.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label for="pay">البدل الشهري</label><input id="pay" name="pay" type="number" step="0.5" min="0" value="0" /></div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">إضافة المشرف</button></div>
+        </form>
+    </div>
+}
+<script>
+    function supValidate(f) {
+        var box = document.getElementById('supErr');
+        var name = (f.querySelector('[name=fullName]').value || '').trim();
+        var phone = (f.querySelector('[name=phone]').value || '').trim();
+        var msg = '';
+        if (name.length < 3) msg = 'اكتب اسم المشرف (٣ أحرف على الأقل).';
+        else if (phone.length < 8) msg = 'اكتب رقم هاتف صحيح للمشرف.';
+        if (msg) { box.textContent = '⚠ ' + msg; box.style.display = 'block'; return false; }
+        box.style.display = 'none';
+        return true;
+    }
+</script>

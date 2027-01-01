@@ -1,0 +1,98 @@
+@model IReadOnlyList<CodeBus.Core.Services.PurchaseOrderRow>
+@{
+    ViewData["Title"] = "أوامر الشراء";
+    var suppliers = ViewData["Suppliers"] as IReadOnlyList<CodeBus.Core.Services.SupplierRow> ?? new List<CodeBus.Core.Services.SupplierRow>();
+    var canEdit = ViewData["CanEdit"] as bool? ?? false;
+    var open = Model.Count(o => o.Status == "open");
+}
+<div class="page-head">
+    <div>
+        <h1>أوامر الشراء</h1>
+        <div class="sub">أمر شراء لمورد قبل وصول الفاتورة: رقم متسلسل وتاريخ ووصول متوقع ومبلغ. «استلام» يُغلق الأمر، والإلغاء بقيد عكسي بلا حذف. لا يمسّ الخزينة ولا يُرحّل قيدًا.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok))
+{
+    <div class="alert alert-ok">@ok</div>
+}
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err))
+{
+    <div class="alert alert-err">@err</div>
+}
+
+@if (canEdit)
+{
+    <div class="card" style="margin-bottom:12px">
+        <form method="post" asp-action="Add">
+            @Html.AntiForgeryToken()
+            <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+                <label>المورد
+                    <select name="supplierId" required style="max-width:220px">
+                        <option value="">— اختر المورد —</option>
+                        @foreach (var s in suppliers)
+                        {
+                            <option value="@s.Id">@s.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>تاريخ الأمر
+                    <input name="date" type="date" lang="en-GB" style="max-width:160px" />
+                </label>
+                <label>الوصول المتوقع
+                    <input name="expectedDate" type="date" lang="en-GB" style="max-width:160px" />
+                </label>
+                <label>الإجمالي (ج.م)
+                    <input name="total" type="number" step="0.01" min="0.01" required dir="ltr" style="max-width:150px" />
+                </label>
+                <label>ملاحظة
+                    <input name="note" style="max-width:220px" />
+                </label>
+                <button class="btn" type="submit">إصدار أمر شراء</button>
+            </div>
+        </form>
+    </div>
+}
+
+@if (Model.Count == 0)
+{
+    <div class="card"><div class="sub">لا أوامر شراء بعد. أصدر أول أمر من النموذج أعلاه.</div></div>
+}
+else
+{
+    <div class="card" style="margin-bottom:12px"><b>مفتوح: @open</b> · إجمالي الأوامر: @Model.Count</div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الأمر</th><th>التاريخ</th><th>الوصول المتوقع</th><th>المورد</th><th>الإجمالي</th><th>الحالة</th><th>ملاحظة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var o in Model)
+            {
+                <tr>
+                    <td data-l="الأمر" class="small mono" dir="ltr">@o.Number</td>
+                    <td data-l="التاريخ" class="small">@o.Date</td>
+                    <td data-l="الوصول المتوقع" class="small">@(string.IsNullOrWhiteSpace(o.ExpectedDate) ? "—" : o.ExpectedDate)</td>
+                    <td data-l="المورد" class="small">@o.Supplier</td>
+                    <td data-l="الإجمالي" class="num">@Fmt.Money(o.Total)</td>
+                    <td data-l="الحالة" class="small">@CodeBus.Core.Domain.PurchaseOrder.StatusName(o.Status)</td>
+                    <td data-l="ملاحظة" class="small">@(string.IsNullOrWhiteSpace(o.Note) ? "—" : o.Note)</td>
+                    <td>
+                        @if (canEdit && o.Status == "open")
+                        {
+                            <form method="post" asp-action="Receive" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@o.Id" />
+                                <button class="btn btn-sm" type="submit">استلام</button>
+                            </form>
+                            <form method="post" asp-action="Cancel" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@o.Id" />
+                                <button class="btn btn-sm btn-ghost" type="submit">إلغاء</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

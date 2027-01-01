@@ -1,0 +1,63 @@
+@model DeparturesViewModel
+@{
+    ViewData["Title"] = "انطلاق المحطة";
+    var q = Model.StationId is int sid && sid > 0 ? "?stationId=" + sid : "";
+}
+<div class="ptop">
+    <div>
+        <h1>🕒 انطلاق المحطة</h1>
+        <div class="sub">الرحلات القادمة خلال ٢٤ ساعة — @Model.Day · تُحدَّث وحدها كل دقيقة</div>
+    </div>
+    <div class="row">
+        <form method="get" asp-action="Departures" class="row" style="gap:6px">
+            <select name="stationId" onchange="this.form.submit()">
+                <option value="">كل المحطات</option>
+                @foreach (var st in Model.Stations)
+                {
+                    <option value="@st.Id" selected="@(Model.StationId == st.Id)">@st.Name</option>
+                }
+            </select>
+            <noscript><button class="btn btn-sm btn-primary" type="submit">عرض</button></noscript>
+        </form>
+        <a class="btn btn-ghost" asp-action="Index">حركة اليوم</a>
+    </div>
+</div>
+
+@if (Model.Rows.Count == 0)
+{
+    <div class="card" style="text-align:center;padding:34px 12px">
+        <div style="font-size:30px">🕒</div>
+        <div style="font-weight:800;margin-top:6px">لا رحلات قادمة خلال ٢٤ ساعة</div>
+        <div class="sub">تظهر هنا الرحلات المجدولة القادمة تلقائيًا.</div>
+    </div>
+}
+else
+{
+    <div style="display:grid;gap:10px">
+        @foreach (var r in Model.Rows)
+        {
+            <div class="card" style="display:flex;gap:14px;align-items:center;padding:14px 16px">
+                <div style="min-width:96px;text-align:center">
+                    <div style="font-size:22px;font-weight:900;color:#0f2a4a">@r.Time</div>
+                    <div class="small muted">الانطلاق</div>
+                </div>
+                <div style="flex:1;min-width:0">
+                    <div style="font-weight:800">@r.LineName</div>
+                    <div class="sub">بوابة الصعود: <b>@r.BoardStation</b>@(r.BoardTime is null ? "" : " · " + r.BoardTime)</div>
+                </div>
+                <div style="text-align:center;min-width:78px">
+                    <div style="font-weight:800">@r.BusNumber</div>
+                    <div class="small muted">الحافلة</div>
+                </div>
+                <div style="text-align:center;min-width:78px">
+                    <div style="font-weight:900;color:@(r.Free > 0 ? "#16a34a" : "#b91c1c")">@r.Free</div>
+                    <div class="small muted">مقعد متاح</div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<script>
+    setTimeout(function () { location.replace(location.pathname + location.search); }, 60000);
+</script>

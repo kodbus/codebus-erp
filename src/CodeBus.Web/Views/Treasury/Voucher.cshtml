@@ -1,0 +1,59 @@
+@model CodeBus.Core.Domain.TreasuryTransaction
+@{
+    Layout = null;
+    var isReceipt = Model.ReferenceNumber.StartsWith("RCV-");
+    var company = ViewData["Company"] as string ?? "كود باص";
+    var phone = ViewData["CompanyPhone"] as string ?? "";
+    var box = ViewData["BoxName"] as string;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>@(isReceipt ? "سند قبض" : "سند صرف") @Model.ReferenceNumber</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: "Segoe UI", Tahoma, sans-serif; margin: 0; padding: 16px; color: #0f2a4a; overflow-x: hidden; }
+        .sheet { width: 100%; max-width: 640px; margin: 0 auto; border: 2px solid #0f2a4a; border-radius: 10px; padding: 18px; }
+        .head { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: flex-start; border-bottom: 2px dashed #9fb3c8; padding-bottom: 10px; margin-bottom: 14px; }
+        td { word-break: break-word; }
+        .brand { font-size: 22px; font-weight: 800; }
+        .kind { font-size: 20px; font-weight: 800; padding: 6px 14px; border-radius: 8px; color: #fff; background: @(isReceipt ? "#0f7a3d" : "#b42318"); }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 8px 6px; border-bottom: 1px solid #e3e9f1; font-size: 15px; }
+        td.k { color: #52627a; width: 38%; }
+        .amount { font-size: 22px; font-weight: 800; }
+        .foot { margin-top: 26px; display: flex; justify-content: space-between; font-size: 13px; color: #52627a; }
+        .sign { margin-top: 40px; display: flex; justify-content: space-between; }
+        .sign div { width: 45%; border-top: 1px solid #9fb3c8; padding-top: 6px; text-align: center; font-size: 13px; }
+        .print { text-align: center; margin: 18px 0; }
+        @@media print { .print { display: none; } body { padding: 0; } .sheet { border-width: 1px; } }
+    </style>
+</head>
+<body>
+    <div class="print"><button onclick="window.print()">🖨️ طباعة</button></div>
+    <div class="sheet">
+        <div class="head">
+            <div>
+                <div class="brand">@company</div>
+                <div style="font-size:13px;color:#52627a">@phone</div>
+                <div style="font-size:13px;color:#52627a">خزنة: @(box ?? "—")</div>
+            </div>
+            <div class="kind">@(isReceipt ? "سند قبض" : "سند صرف")</div>
+        </div>
+        <table>
+            <tr><td class="k">رقم السند</td><td dir="ltr">@Model.ReferenceNumber</td></tr>
+            <tr><td class="k">التاريخ والوقت</td><td>@Fmt.DateTime12(Model.OccurredAtUtc)</td></tr>
+            <tr><td class="k">@(isReceipt ? "المبلغ المستلَم" : "المبلغ المصروف")</td><td class="amount">@Fmt.Money(Model.Amount)</td></tr>
+            <tr><td class="k">@(isReceipt ? "من السيد" : "إلى السيد")</td><td>@Model.Description</td></tr>
+            <tr><td class="k">التصنيف</td><td>@Model.Category</td></tr>
+            <tr><td class="k">طريقة @(isReceipt ? "القبض" : "الصرف")</td><td>@(Model.Method == "wallet" ? "محفظة إلكترونية" : Model.Method == "insta" ? "إنستاباي" : "نقدي")</td></tr>
+        </table>
+        <div class="sign">
+            <div>توقيع @(isReceipt ? "المستلِم" : "المستفيد")</div>
+            <div>توقيع أمين الخزينة</div>
+        </div>
+        <div class="foot"><span>@company</span><span>قيد اليومية: <span>JE-T@(Model.Id)</span></span></div>
+    </div>
+</body>
+</html>

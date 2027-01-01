@@ -1,0 +1,203 @@
+@model CodeBus.Core.Services.MaintenanceReportService.Report
+@{
+    ViewData["Title"] = "تقرير الصيانة";
+    var from = (string)ViewData["From"]!;
+    var to = (string)ViewData["To"]!;
+    var month = ViewData["Month"] as string ?? "";
+}
+@{ ViewData["MaintTab"] = "report"; }
+<partial name="_MaintTabs" />
+
+<div class="ptop">
+    <div>
+        <h1>🔧 تقرير الصيانة</h1>
+        <div class="sub">لكل حافلة ولكل نوع عطل — من تذاكر الصيانة نفسها: العدد والحالة وتكلفة القطع وأجرة العمل والإجمالي.</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Fleet" asp-action="Index">الأسطول والصيانة</a>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-controller="Fleet" asp-action="MaintenanceReport" class="row" style="gap:10px;align-items:end;flex-wrap:wrap">
+        <div class="field"><label>من تاريخ</label><input type="date" lang="en-GB" name="from" value="@from" /></div>
+        <div class="field"><label>إلى تاريخ</label><input type="date" lang="en-GB" name="to" value="@to" /></div>
+        <div class="field"><label>أو شهر كامل</label><input type="month" name="month" value="@month" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-primary">عرض</button></div>
+        <div class="field"><label>&nbsp;</label>
+            <a class="btn btn-ghost" asp-controller="Fleet" asp-action="MaintenanceReportCsv" asp-route-from="@from" asp-route-to="@to" asp-route-month="@month">تصدير CSV</a>
+        </div>
+    </form>
+    <div class="row" style="gap:12px;flex-wrap:wrap;margin-top:10px">
+        <div class="kpi"><span>تذاكر الصيانة</span><b>@Fmt.Int(Model.Tickets)</b></div>
+        <div class="kpi"><span>مفتوحة</span><b>@Fmt.Int(Model.Open)</b></div>
+        <div class="kpi"><span>قيد العمل</span><b>@Fmt.Int(Model.InProgress)</b></div>
+        <div class="kpi"><span>منجزة</span><b>@Fmt.Int(Model.Closed)</b></div>
+        <div class="kpi"><span>تكلفة القطع</span><b>@Fmt.Money(Model.PartsCost)</b></div>
+        <div class="kpi"><span>أجرة العمل</span><b>@Fmt.Money(Model.LaborCost)</b></div>
+        <div class="kpi"><span>مستندات وأخرى</span><b>@Fmt.Money(Model.DocsCost)</b></div>
+        <div class="kpi"><span>الإجمالي</span><b>@Fmt.Money(Model.Total)</b></div>
+        <div class="kpi"><span>الكيلومترات المقطوعة</span><b>@Fmt.Int(Model.Km)</b></div>
+        <div class="kpi"><span>تكلفة الصيانة لكل ١٠٠ كم</span><b>@(Model.Per100.HasValue ? Fmt.Money(Model.Per100.Value) : "—")</b></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2 style="margin-top:0">لكل حافلة</h2>
+    @if (Model.ByBus.Count == 0)
+    {
+        <div class="empty">لا تذاكر صيانة في هذه الفترة.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>التذاكر</th><th>مفتوحة</th><th>قيد العمل</th><th>منجزة</th><th>تكلفة القطع</th><th>أجرة العمل</th><th>مستندات وأخرى</th><th>الإجمالي</th><th>كم مقطوعة</th><th>لكل ١٠٠ كم</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.ByBus)
+                {
+                    <tr>
+                        <td>@r.Name</td>
+                        <td class="num">@Fmt.Int(r.Tickets)</td>
+                        <td class="num">@Fmt.Int(r.Open)</td>
+                        <td class="num">@Fmt.Int(r.InProgress)</td>
+                        <td class="num">@Fmt.Int(r.Closed)</td>
+                        <td class="num">@Fmt.Money(r.PartsCost)</td>
+                        <td class="num">@Fmt.Money(r.LaborCost)</td>
+                        <td class="num">@Fmt.Money(r.DocsCost)</td>
+                        <td class="num"><b>@Fmt.Money(r.Total)</b></td>
+                        <td class="num">@(r.Km > 0 ? Fmt.Int(r.Km) : "—")</td>
+                        <td class="num">@(r.Per100.HasValue ? Fmt.Money(r.Per100.Value) : "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="empty" style="margin-top:8px">الكيلومترات تُحسب من عدّاد التعبئات داخل الفترة (أعلى قراءة ناقص أدنى قراءة). حافلة بلا قراءتين تعرض «—» بدل رقم مخمَّن.</div>
+    }
+</div>
+
+<div class="card">
+    <h2 style="margin-top:0">مقارنة الورش</h2>
+    @if (Model.ByWorkshop.Count == 0)
+    {
+        <div class="empty">لا تذاكر صيانة في هذه الفترة.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الورشة</th><th>التذاكر</th><th>منجزة</th><th>تكلفة القطع</th><th>أجرة العمل</th><th>الإجمالي</th><th>متوسط التذكرة</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.ByWorkshop)
+                {
+                    <tr>
+                        <td>@r.Name</td>
+                        <td class="num">@Fmt.Int(r.Tickets)</td>
+                        <td class="num">@Fmt.Int(r.Closed)</td>
+                        <td class="num">@Fmt.Money(r.PartsCost)</td>
+                        <td class="num">@Fmt.Money(r.LaborCost)</td>
+                        <td class="num"><b>@Fmt.Money(r.Total)</b></td>
+                        <td class="num">@Fmt.Money(r.Average)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="empty" style="margin-top:8px">التذاكر بلا اسم ورشة تظهر «غير محددة» — يُكتب اسم الورشة عند فتح التذكرة.</div>
+    }
+</div>
+
+<div class="card">
+    <h2 style="margin-top:0">أي ورشة أرخص وأسرع لنفس نوع العمل؟</h2>
+    @if (Model.WorkshopByType.Count == 0)
+    {
+        <div class="empty">لا تذاكر في هذه الفترة.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>نوع العطل</th><th>الورشة</th><th>التذاكر</th><th>الإجمالي</th><th>متوسط التذكرة</th><th>متوسط أيام الإغلاق</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.WorkshopByType)
+                {
+                    <tr>
+                        <td>@r.FaultType</td>
+                        <td><b>@r.Workshop</b></td>
+                        <td class="num">@Fmt.Int(r.Tickets)</td>
+                        <td class="num">@Fmt.Money(r.Total)</td>
+                        <td class="num">@Fmt.Money(r.Average)</td>
+                        <td class="num">@(r.AvgDays > 0 ? r.AvgDays.ToString("0.0") + " يوم" : "—")</td>
+                        <td>
+                            @if (r.Cheapest) { <span class="tag" style="background:#dcfce7;color:#166534">الأرخص</span> }
+                            @if (r.Fastest) { <span class="tag" style="background:#dbeafe;color:#1e40af">الأسرع</span> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="empty" style="margin-top:8px">المقارنة داخل نفس نوع العطل فقط — لا تُقارن ورشة في الفرامل بورشة في الزيت. المتوسط وأيام الإغلاق يُحسبان للتذاكر المنجزة، والتذاكر بلا اسم ورشة تظهر «غير محددة» ولا تُوسم. عند التعادل تُوسم كل الورش المتعادلة.</div>
+    }
+</div>
+
+<div class="card">
+    <h2 style="margin-top:0">آخر ١٢ شهرًا</h2>
+    @if (Model.Monthly.Count == 0)
+    {
+        <div class="empty">لا بيانات شهرية.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الشهر</th><th>التذاكر</th><th>تكلفة القطع</th><th>أجرة العمل</th><th>الإجمالي</th></tr></thead>
+                <tbody>
+                @foreach (var m in Model.Monthly)
+                {
+                    <tr>
+                        <td>@m.Label</td>
+                        <td class="num">@Fmt.Int(m.Tickets)</td>
+                        <td class="num">@Fmt.Money(m.PartsCost)</td>
+                        <td class="num">@Fmt.Money(m.LaborCost)</td>
+                        <td class="num"><b>@Fmt.Money(m.Total)</b></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h2 style="margin-top:0">لكل نوع عطل</h2>
+    @if (Model.ByFaultType.Count == 0)
+    {
+        <div class="empty">لا تذاكر صيانة في هذه الفترة.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>نوع العطل</th><th>التذاكر</th><th>مفتوحة</th><th>قيد العمل</th><th>منجزة</th><th>تكلفة القطع</th><th>أجرة العمل</th><th>مستندات وأخرى</th><th>الإجمالي</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.ByFaultType)
+                {
+                    <tr>
+                        <td>@r.Name</td>
+                        <td class="num">@Fmt.Int(r.Tickets)</td>
+                        <td class="num">@Fmt.Int(r.Open)</td>
+                        <td class="num">@Fmt.Int(r.InProgress)</td>
+                        <td class="num">@Fmt.Int(r.Closed)</td>
+                        <td class="num">@Fmt.Money(r.PartsCost)</td>
+                        <td class="num">@Fmt.Money(r.LaborCost)</td>
+                        <td class="num">@Fmt.Money(r.DocsCost)</td>
+                        <td class="num"><b>@Fmt.Money(r.Total)</b></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

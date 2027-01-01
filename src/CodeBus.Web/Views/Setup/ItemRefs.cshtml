@@ -1,0 +1,89 @@
+@model IReadOnlyList<CodeBus.Core.Domain.ItemRef>
+@{
+    ViewData["Title"] = "قوائم الأصناف";
+    var kind = ViewData["Kind"] as string ?? "category";
+    var canEdit = ViewData["CanEdit"] as bool? ?? false;
+    string Active(string k) => k == kind ? "btn" : "btn btn-ghost";
+    var shown = Model.Where(r => r.Kind == kind).ToList();
+}
+<div class="page-head">
+    <div>
+        <h1>قوائم الأصناف</h1>
+        <div class="sub">تصنيفات وماركات ووحدات قياس وأنواع مخازن — قوائم مرجعية تُبنى عليها شاشة الأصناف والجرد. التعطيل بدل الحذف، ولا اسم مكرر داخل نفس القائمة.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok))
+{
+    <div class="alert alert-ok">@ok</div>
+}
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err))
+{
+    <div class="alert alert-err">@err</div>
+}
+
+<div class="card" style="margin-bottom:12px">
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+        @foreach (var k in CodeBus.Core.Domain.ItemRef.Kinds)
+        {
+            <a class="@Active(k)" asp-action="ItemRefs" asp-route-kind="@k">@CodeBus.Core.Domain.ItemRef.KindName(k) (@Model.Count(r => r.Kind == k))</a>
+        }
+    </div>
+</div>
+
+@if (canEdit)
+{
+    <div class="card" style="margin-bottom:12px">
+        <form method="post" asp-action="SaveItemRef">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <input type="hidden" name="kind" value="@kind" />
+            <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+                <label>الاسم
+                    <input name="name" required style="max-width:240px" placeholder="اسم @CodeBus.Core.Domain.ItemRef.KindName(kind)" />
+                </label>
+                <label>ملاحظة
+                    <input name="note" style="max-width:240px" />
+                </label>
+                <button class="btn" type="submit">إضافة</button>
+            </div>
+        </form>
+    </div>
+}
+
+@if (shown.Count == 0)
+{
+    <div class="card"><div class="sub">لا عناصر في «@CodeBus.Core.Domain.ItemRef.KindName(kind)» بعد.</div></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الاسم</th><th>ملاحظة</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in shown)
+            {
+                <tr>
+                    <td data-l="الاسم" class="small">@r.Name</td>
+                    <td data-l="ملاحظة" class="small">@(string.IsNullOrWhiteSpace(r.Note) ? "—" : r.Note)</td>
+                    <td data-l="الحالة" class="small">@(r.IsActive ? "مفعّل" : "معطّل")</td>
+                    <td>
+                        @if (canEdit)
+                        {
+                            <form method="post" asp-action="SaveItemRef" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@r.Id" />
+                                <input type="hidden" name="kind" value="@r.Kind" />
+                                <input type="hidden" name="name" value="@r.Name" />
+                                <input type="hidden" name="note" value="@r.Note" />
+                                <input type="hidden" name="isActive" value="@(r.IsActive ? "0" : "1")" />
+                                <button class="btn btn-sm btn-ghost" type="submit">@(r.IsActive ? "تعطيل" : "تفعيل")</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

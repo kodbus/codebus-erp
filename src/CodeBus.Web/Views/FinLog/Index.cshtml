@@ -1,0 +1,131 @@
+@model IReadOnlyList<CodeBus.Web.Controllers.FinLogController.FinLogRow>
+@{
+    var from = (string?)ViewData["From"] ?? "";
+    var to = (string?)ViewData["To"] ?? "";
+    var kind = (string?)ViewData["Kind"] ?? "all";
+    var user = (string?)ViewData["User"] ?? "";
+    var users = ViewData["Users"] as IReadOnlyList<string> ?? new List<string>();
+    var today = (string?)ViewData["Today"] ?? "";
+    var inSum = Model.Where(r => r.Dir == "وارد").Sum(r => r.Amount);
+    var outSum = Model.Where(r => r.Dir == "منصرف").Sum(r => r.Amount);
+    var net = inSum - outSum;
+    var qs = $"f={from}&t={to}&k={kind}&u={System.Uri.EscapeDataString(user)}";
+    ViewData["Title"] = "السجل المالي";
+}
+<div class="ptop">
+    <div>
+        <h1>السجل المالي</h1>
+        <div class="sub">كل حركة خزينة أو مصروف: من أنشأها، ومتى، ونوعها، ومبلغها</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="FinLog" asp-action="Csv" asp-route-f="@from" asp-route-t="@to" asp-route-k="@kind" asp-route-u="@user">⬇️ تصدير CSV</a>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-controller="FinLog" asp-action="Index" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
+        <label>من تاريخ
+            <input type="date" lang="en-GB" name="f" value="@from" onchange="this.form.submit()" />
+        </label>
+        <label>إلى تاريخ
+            <input type="date" lang="en-GB" name="t" value="@to" onchange="this.form.submit()" />
+        </label>
+        <label>النوع
+            <select name="k" onchange="this.form.submit()">
+                <option value="all" selected="@(kind == "all")">الكل</option>
+                <option value="cash" selected="@(kind == "cash")">حركات الخزينة</option>
+                <option value="exp" selected="@(kind == "exp")">المصروفات</option>
+            </select>
+        </label>
+        <label>المستخدم
+            <select name="u" onchange="this.form.submit()">
+                <option value="">كل المستخدمين</option>
+                @foreach (var u in users)
+                {
+                    <option value="@u" selected="@(user == u)">@u</option>
+                }
+            </select>
+        </label>
+    </form>
+    <div class="row" style="margin-top:8px;gap:8px">
+        <a class="btn btn-sm" asp-controller="FinLog" asp-action="Index">إظهار الكل</a>
+        <a class="btn btn-sm btn-ghost" asp-controller="FinLog" asp-action="Index" asp-route-f="@today" asp-route-t="@today">اليوم فقط</a>
+    </div>
+</div>
+
+<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:120px;text-align:center;margin:0">
+        <div style="font-size:20px;font-weight:800;color:#16a34a">@Fmt.Money(inSum)</div>
+        <div class="sub">الوارد</div>
+    </div>
+    <div class="card" style="flex:1;min-width:120px;text-align:center;margin:0">
+        <div style="font-size:20px;font-weight:800;color:#dc2626">@Fmt.Money(outSum)</div>
+        <div class="sub">المنصرف</div>
+    </div>
+    <div class="card" style="flex:1;min-width:120px;text-align:center;margin:0">
+        <div style="font-size:20px;font-weight:800;color:#0f2a4a">@Fmt.Money(net)</div>
+        <div class="sub">الصافي</div>
+    </div>
+    <div class="card" style="flex:1;min-width:120px;text-align:center;margin:0">
+        <div style="font-size:20px;font-weight:800;color:#64748b">@Fmt.Int(Model.Count)</div>
+        <div class="sub">عدد الحركات</div>
+    </div>
+</div>
+
+<div class="card">
+    <b>الحركات (@Model.Count)</b>
+    <div class="table-wrap" data-live-refresh="finlog">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>التاريخ والوقت</th>
+                    <th>النوع</th>
+                    <th>الاتجاه</th>
+                    <th>المبلغ</th>
+                    <th>أنشأها</th>
+                    <th>البيان</th>
+                </tr>
+            </thead>
+            <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="6" class="sub">لا حركة في هذه الفترة.</td></tr>
+            }
+            else
+            {
+                foreach (var r in Model)
+                {
+                    <tr>
+                        <td>
+                            @Fmt.Date(r.OccurredAtUtc)
+                            <div class="sub" dir="ltr">@Fmt.Time12(r.OccurredAtUtc)</div>
+                        </td>
+                        <td>
+                            @r.Kind
+                            <div class="sub">@r.Cat</div>
+                        </td>
+                        <td>
+                            @if (r.Dir == "وارد")
+                            {
+                                <span class="badge badge-green">وارد</span>
+                            }
+                            else if (r.Dir == "منصرف")
+                            {
+                                <span class="badge badge-red">منصرف</span>
+                            }
+                            else
+                            {
+                                <span class="badge">تحويل</span>
+                            }
+                        </td>
+                        <td class="num"><b>@Fmt.Money(r.Amount)</b></td>
+                        <td>@r.Who</td>
+                        <td class="sub">@r.Note</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+    <p class="sub" style="margin-top:8px">«تحويل داخلي» = تصفية رحلة أو استلام من موظف/سائق: لا يُحسب واردًا جديدًا لأنه محسوب من التذاكر.</p>
+</div>

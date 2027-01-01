@@ -1,0 +1,76 @@
+@model object
+@{
+    ViewData["Title"] = "عمولات الوكلاء";
+    var rows = ViewData["Rows"] as IReadOnlyList<CodeBus.Core.Services.AgentService.CommissionRow> ?? new List<CodeBus.Core.Services.AgentService.CommissionRow>();
+    var unattributed = (int)(ViewData["Unattributed"] ?? 0);
+    var tickets = rows.Sum(r => r.Tickets);
+    var earned = rows.Sum(r => r.Earned);
+    var settled = rows.Sum(r => r.Settled);
+    var outstanding = rows.Sum(r => r.Outstanding);
+}
+<div class="page-head">
+    <div>
+        <h2>عمولات الوكلاء</h2>
+        <div class="sub">@ViewData["PeriodLabel"] · التذاكر المنسوبة لكل وكيل في المدة · المستحق = التذاكر × العمولة الثابتة · المسوّى = التسويات المعتمدة المتقاطعة مع المدة · المتبقي = المستحق − المسوّى.</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Export" asp-route-kind="agents" asp-route-mode="@ViewData["Mode"]" asp-route-month="@ViewData["Month"]" asp-route-year="@ViewData["Year"]" asp-route-from="@ViewData["From"]" asp-route-to="@ViewData["To"]">⬇️ تصدير CSV</a>
+        <a class="btn btn-ghost" asp-controller="Agents" asp-action="Index">شاشة الوكلاء</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="AgentCommissions" class="filters" style="margin:0">
+        <div class="field"><label>الفترة</label>
+            <select name="mode">
+                <option value="month" selected="@((string?)ViewData["Mode"] == "month")">شهر</option>
+                <option value="year" selected="@((string?)ViewData["Mode"] == "year")">سنة مالية</option>
+                <option value="range" selected="@((string?)ViewData["Mode"] == "range")">من تاريخ إلى تاريخ</option>
+            </select>
+        </div>
+        <div class="field"><label>الشهر</label><input name="month" type="month" value="@ViewData["Month"]" dir="ltr" /></div>
+        <div class="field"><label>السنة</label><input name="year" type="number" min="2000" max="2100" value="@ViewData["Year"]" dir="ltr" style="max-width:110px" /></div>
+        <div class="field"><label>من</label><input name="from" type="date" lang="en-GB" value="@ViewData["From"]" dir="ltr" /></div>
+        <div class="field"><label>إلى</label><input name="to" type="date" lang="en-GB" value="@ViewData["To"]" dir="ltr" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">عرض</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">@ViewData["PeriodLabel"]</h3>
+        <div class="card-sub">@rows.Count وكيلًا · @tickets تذكرة منسوبة · مستحق @CodeBus.Core.Services.Fmt.Money(earned) · مسوّى @CodeBus.Core.Services.Fmt.Money(settled) · متبقٍ @CodeBus.Core.Services.Fmt.Money(outstanding) · تذاكر بلا وكيل @unattributed</div></div></div>
+    @if (rows.Count == 0)
+    {
+        <div class="sub">لا وكلاء مسجَّلون بعد — أضفهم من شاشة «وكلاء الحجز».</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th>الوكيل</th><th>تذاكر</th><th>عمولة التذكرة</th><th>المستحق</th><th>المسوّى</th><th>المتبقي</th><th>تسويات مفتوحة</th></tr></thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr>
+                    <td>@r.Name</td>
+                    <td>@r.Tickets</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.PerTicket)</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.Earned)</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(r.Settled)</td>
+                    <td style="font-weight:800;color:@(r.Outstanding > 0 ? "#b45309" : "#15803d")">@CodeBus.Core.Services.Fmt.Money(r.Outstanding)</td>
+                    <td>@r.OpenSettlements</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr style="font-weight:800">
+                    <td>الإجمالي</td><td>@tickets</td><td></td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(earned)</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(settled)</td>
+                    <td>@CodeBus.Core.Services.Fmt.Money(outstanding)</td>
+                    <td>@rows.Sum(r => r.OpenSettlements)</td>
+                </tr>
+            </tfoot>
+        </table>
+    }
+</div>

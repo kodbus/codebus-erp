@@ -1,0 +1,55 @@
+@model AccountingViewModel
+@{
+    ViewData["Title"] = "ميزان المراجعة";
+}
+<div class="ptop">
+    <div>
+        <h1>⚖️ ميزان المراجعة</h1>
+        <div class="sub">مدين ودائن كل حساب؛ مجموعهما متساويان دائمًا في القيد المزدوج</div>
+    </div>
+    <div class="row"><a class="btn btn-ghost" asp-controller="Accounting" asp-action="Index">المحاسبة</a></div>
+</div>
+<div class="card">
+    <form method="get" asp-action="Trial" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <div class="field"><label for="tbFrom">من</label><input id="tbFrom" name="from" type="date" lang="en-GB" value="@(Model.TrialFrom?.ToString("yyyy-MM-dd"))" /></div>
+        <div class="field"><label for="tbTo">إلى</label><input id="tbTo" name="to" type="date" lang="en-GB" value="@(Model.TrialTo?.ToString("yyyy-MM-dd"))" /></div>
+        <button class="btn btn-primary" type="submit">عرض الفترة</button>
+    </form>
+    <p class="card-sub" style="margin:6px 0 0">إجمالي مدين @Fmt.Money(Model.TrialBalance.TotalDebit) · إجمالي دائن @Fmt.Money(Model.TrialBalance.TotalCredit) · @(Model.TrialBalance.TotalDebit == 0 && Model.TrialBalance.TotalCredit == 0 ? "لا حركة" : Model.TrialBalance.Balanced ? "متوازن" : "غير متوازن")</p>
+</div>
+<div class="card">
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الكود</th><th>الحساب</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model.TrialBalance.Rows)
+            {
+                <tr>
+                    <td class="mono small">@r.Code</td>
+                    <td><strong>@r.Name</strong></td>
+                    <td class="num">@Fmt.Money(r.Debit)</td>
+                    <td class="num">@Fmt.Money(r.Credit)</td>
+                    <td class="num">
+                        @if (r.Balance >= 0)
+                        {
+                            <strong>@Fmt.Money(r.Balance) مدين</strong>
+                        }
+                        else
+                        {
+                            <strong>@Fmt.Money(-r.Balance) دائن</strong>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th colspan="2">الإجمالي</th>
+                    <th class="num">@Fmt.Money(Model.TrialBalance.TotalDebit)</th>
+                    <th class="num">@Fmt.Money(Model.TrialBalance.TotalCredit)</th>
+                    <th colspan="2">@(Model.TrialBalance.Balanced ? "متوازن" : "غير متوازن")</th>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>

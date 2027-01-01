@@ -1,0 +1,70 @@
+@using CodeBus.Core.Services
+@model CodeBus.Core.Services.AgentWalletService.WalletView
+@{
+    ViewData["Title"] = "محفظة الوكيل";
+}
+<div class="page-head">
+    <div>
+        <h2>👛 محفظة الوكيل — @Model.AgentName</h2>
+        <div class="sub">الإيداع يدخل الخزينة كحركة قبض باسم «إيداع وكيل» ويُقيَّد رصيدًا للوكيل عندنا · السحب/التسوية تخرج من الخزينة برصيد متبقٍّ ولا رصيد سالب · السجل تراكمي لا يُعدَّل ولا يُحذف.</div>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-ghost" asp-action="Statement" asp-route-id="@Model.AgentId">📄 كشف الحساب</a>
+        <a class="btn btn-ghost" asp-action="Index">↩️ الوكلاء</a>
+    </div>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>رصيد الوكيل الآن</span><b>@Fmt.Money(Model.Balance)</b></div>
+    <div class="kpi"><span>إجمالي الإيداعات</span><b style="color:#16a34a">@Fmt.Money(Model.TotalIn)</b></div>
+    <div class="kpi"><span>إجمالي المسحوب</span><b style="color:#dc2626">@Fmt.Money(Model.TotalOut)</b></div>
+    <div class="kpi"><span>عدد الحركات</span><b>@Model.Lines.Count</b></div>
+</div>
+
+<div class="card">
+    <form method="post" asp-action="WalletDeposit" asp-route-id="@Model.AgentId" class="filters" style="margin:0;flex-wrap:wrap;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <div class="field"><label>إيداع (ج.م)</label><input name="amount" type="number" step="0.01" min="0.01" required dir="ltr" style="max-width:130px" /></div>
+        <div class="field" style="flex:1"><label>ملاحظة</label><input name="note" maxlength="200" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn">إيداع وكيل</button></div>
+    </form>
+    <form method="post" asp-action="WalletWithdraw" asp-route-id="@Model.AgentId" class="filters" style="margin-top:8px;flex-wrap:wrap;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <div class="field"><label>مبلغ (ج.م)</label><input name="amount" type="number" step="0.01" min="0.01" required dir="ltr" style="max-width:130px" /></div>
+        <div class="field"><label>النوع</label>
+            <select name="kind"><option value="withdraw">سحب</option><option value="settle">تسوية</option></select>
+        </div>
+        <div class="field" style="flex:1"><label>ملاحظة</label><input name="note" maxlength="200" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn or">صرف من الرصيد</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">حركات المحفظة</h3></div></div>
+    @if (Model.Lines.Count == 0)
+    {
+        <div class="sub">لا حركات بعد — أول إيداع يظهر هنا.</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th style="width:50px">#</th><th>الوقت</th><th>النوع</th><th>المبلغ</th><th>المرجع</th><th>ملاحظة</th><th>بواسطة</th></tr></thead>
+            <tbody>
+            @{ var i = 0; }
+            @foreach (var l in Model.Lines)
+            {
+                i++;
+                <tr>
+                    <td>@i</td>
+                    <td dir="ltr">@Fmt.DateTime12(l.AtUtc)</td>
+                    <td>@l.KindName</td>
+                    <td style="color:@(l.Direction == 1 ? "#16a34a" : "#dc2626")">@(l.Direction == 1 ? "+" : "−")@Fmt.Money(l.Amount)</td>
+                    <td dir="ltr" class="small">@(l.Reference ?? "—")</td>
+                    <td>@(l.Note ?? "—")</td>
+                    <td>@l.ByUser</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

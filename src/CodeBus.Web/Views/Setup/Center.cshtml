@@ -1,0 +1,67 @@
+@model object
+@{
+    ViewData["Title"] = "مركز الإعدادات";
+    var sections = ViewData["Sections"] as List<(string Group, string Title, string Desc, string Url, int Count)> ?? new();
+    var groups = sections.GroupBy(s => s.Group).ToList();
+}
+<div class="ptop">
+    <div>
+        <h1>مركز الإعدادات</h1>
+        <div class="sub">كل إعدادات البرنامج في صفحة واحدة — لكل قسم عدّاده ورابطه</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Settings" asp-action="Index">⚙️ الإعدادات العامة</a>
+    </div>
+</div>
+
+<div class="card">
+    <input id="cfgSearch" placeholder="ابحث في الأقسام… مثال: خزائن، عطلات، موردون" style="width:100%;padding:10px 12px;font-size:15px" oninput="cfgFilter(this.value)" />
+</div>
+
+@foreach (var g in groups)
+{
+    <div class="card cfg-group">
+        <h3 style="margin-top:0">@g.Key</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:10px">
+            @foreach (var s in g)
+            {
+                <a class="card cfg-item" href="@s.Url" data-text="@(g.Key + " " + s.Title + " " + s.Desc)"
+                   style="flex:1;min-width:230px;max-width:340px;margin:0;text-decoration:none;color:inherit;border:1px solid #e5e7eb">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                        <div style="font-weight:800;color:#0f2a4a">@s.Title</div>
+                        @if (s.Count > 0)
+                        {
+                            <span style="background:#0f2a4a;color:#fff;border-radius:12px;padding:2px 10px;font-size:13px;font-weight:700">@s.Count</span>
+                        }
+                        else
+                        {
+                            <span style="background:#e5e7eb;color:#374151;border-radius:12px;padding:2px 10px;font-size:12px">إعداد</span>
+                        }
+                    </div>
+                    <div class="sub" style="margin-top:6px">@s.Desc</div>
+                </a>
+            }
+        </div>
+    </div>
+}
+
+<div class="card" id="cfgEmpty" style="display:none">
+    <div class="sub">لا قسم يطابق بحثك.</div>
+</div>
+
+<script>
+    function cfgFilter(q) {
+        var term = (q || '').trim();
+        var shown = 0;
+        document.querySelectorAll('.cfg-item').forEach(function (el) {
+            var hit = term.length === 0 || (el.getAttribute('data-text') || '').indexOf(term) >= 0;
+            el.style.display = hit ? '' : 'none';
+            if (hit) shown++;
+        });
+        document.querySelectorAll('.cfg-group').forEach(function (g) {
+            var any = Array.prototype.some.call(g.querySelectorAll('.cfg-item'), function (el) { return el.style.display !== 'none'; });
+            g.style.display = any ? '' : 'none';
+        });
+        document.getElementById('cfgEmpty').style.display = shown === 0 ? '' : 'none';
+    }
+</script>

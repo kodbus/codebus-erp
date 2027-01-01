@@ -1,0 +1,129 @@
+@model object
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "المكافآت";
+    var rows = ViewData["Rows"] as IReadOnlyList<EmployeeBonus> ?? new List<EmployeeBonus>();
+    var employees = ViewData["Employees"] as IReadOnlyList<Employee> ?? new List<Employee>();
+    var kinds = ViewData["Kinds"] as string[] ?? Array.Empty<string>();
+    var month = ViewData["Month"] as string ?? "";
+    var drafts = rows.Count(b => b.Status != "معتمد");
+    var approved = rows.Count(b => b.Status == "معتمد");
+    var total = rows.Where(b => b.Status == "معتمد").Sum(b => b.Amount);
+}
+<div class="ptop">
+    <div>
+        <h1>المكافآت</h1>
+        <div class="sub">حافز أو مكافأة لموظف — تُعتمد ثم تُصرف نقدًا أو مع مرتب الشهر</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Payroll" asp-action="Index">💵 المرتبات</a>
+        <a class="btn btn-ghost" asp-controller="Employees" asp-action="Index">👔 الموظفون</a>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('bonNew').classList.add('show')">＋ مكافأة</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-warn">@err</div> }
+
+<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#b45309">@drafts</div>
+        <div class="sub">مسودة تنتظر الاعتماد</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#15803d">@approved</div>
+        <div class="sub">معتمدة</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#0f2a4a">@Fmt.Money(total)</div>
+        <div class="sub">إجمالي المعتمد</div>
+    </div>
+</div>
+
+<div class="card">
+    @if (rows.Count == 0)
+    {
+        <div class="sub">لا توجد مكافآت — أضف واحدة من زر «＋ مكافأة».</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>الموظف</th><th>النوع</th><th>المبلغ</th><th>شهر الصرف</th><th>الطريقة</th><th>السبب</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var b in rows)
+            {
+                <tr>
+                    <td style="font-weight:700">@b.EmployeeName</td>
+                    <td>@b.Kind</td>
+                    <td class="num">@Fmt.Money(b.Amount)</td>
+                    <td>@b.ForMonth</td>
+                    <td>@(b.WithPayroll ? "مع المرتب" : "نقدًا من الخزينة")</td>
+                    <td>@(string.IsNullOrWhiteSpace(b.Reason) ? "—" : b.Reason)</td>
+                    <td style="color:@(b.Status == "معتمد" ? "#15803d" : "#b45309");font-weight:700">
+                        @b.Status@(b.PaidAtUtc is not null ? " · مصروفة" : "")
+                    </td>
+                    <td>
+                        @if (b.Status != "معتمد")
+                        {
+                            <form method="post" asp-action="Approve" style="margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@b.Id" />
+                                <button type="submit" class="btn btn-sm btn-primary">اعتماد</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">كيف تُصرف المكافأة</h3>
+    <div class="sub">
+        «مع المرتب»: تُضاف إلى صافي الموظف في جدول مرتبات شهر الصرف، وتُعلَّم مصروفة عند اعتماد تشغيل المرتبات — عمود «مكافآت» في جدول المرتبات.
+        «نقدًا من الخزينة»: تُصرف لحظة الاعتماد من خزينة مكتب الموظف بحركة تصنيف «أجور ومكافآت» وقيد تلقائي على حساب الأجور ٥٠٥٠.
+        لا تُصرف المكافأة مرتين، والمعتمدة لا تُعدَّل.
+    </div>
+</div>
+
+<div class="modal" id="bonNew">
+    <div class="modal-box">
+        <h3 style="margin-top:0">مكافأة جديدة</h3>
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <label>الموظف</label>
+            <select name="employeeId" required>
+                @foreach (var e in employees)
+                {
+                    <option value="@e.Id">@e.FullName — @Fmt.Money(e.Salary)</option>
+                }
+            </select>
+            <div class="row">
+                <div style="flex:1"><label>النوع</label>
+                    <select name="kind">
+                        @foreach (var k in kinds) { <option value="@k">@k</option> }
+                    </select>
+                </div>
+                <div style="flex:1"><label>المبلغ</label><input type="number" name="amount" min="1" step="0.01" required /></div>
+            </div>
+            <div class="row">
+                <div style="flex:1"><label>شهر الصرف</label><input name="forMonth" value="@month" placeholder="2026-12" /></div>
+                <div style="flex:1"><label>طريقة الصرف</label>
+                    <select name="withPayroll">
+                        <option value="true">مع المرتب</option>
+                        <option value="false">نقدًا من الخزينة</option>
+                    </select>
+                </div>
+            </div>
+            <label>السبب (اختياري)</label>
+            <input name="reason" />
+            <div class="row" style="margin-top:12px">
+                <button type="submit" class="btn btn-primary">حفظ مسودة</button>
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('bonNew').classList.remove('show')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -1,0 +1,121 @@
+@model CodeBus.Web.Models.AccountsViewModel
+@using CodeBus.Core.Services
+@{
+    ViewData["Title"] = "دليل الحسابات";
+    var list = Model.Accounts;
+    var edit = Model.Edit;
+}
+<div class="ptop">
+    <div>
+        <h1>دليل الحسابات (@Fmt.Int(list.Count))</h1>
+        <div class="sub">كل حساب له كود واسم ونوع وطبيعة. القيود تُبنى على هذه الأكواد.</div>
+    </div>
+</div>
+
+<div class="card">
+    <form method="post" asp-action="AccountSave">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@(edit?.Id ?? 0)" />
+        <div class="form-grid">
+            <div class="field">
+                <label for="code">الكود</label>
+                <input id="code" name="code" value="@(edit?.Code ?? "")" placeholder="1010" required />
+            </div>
+            <div class="field">
+                <label for="name">الاسم</label>
+                <input id="name" name="name" value="@(edit?.Name ?? "")" placeholder="خزينة المكتب الرئيسي" required />
+            </div>
+            <div class="field">
+                <label for="type">النوع</label>
+                <select id="type" name="type">
+                    @foreach (var t in new[] { "asset", "liab", "equity", "rev", "exp" })
+                    {
+                        <option value="@t" selected="@(edit?.Type == t)">@AccountService.TypeName(t)</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="nature">الطبيعة</label>
+                <select id="nature" name="nature">
+                    <option value="dr" selected="@(edit is null || edit.Nature == "dr")">مدين</option>
+                    <option value="cr" selected="@(edit?.Nature == "cr")">دائن</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">@(edit is null ? "+ حساب جديد" : "حفظ التعديل")</button>
+            @if (edit is not null)
+            {
+                <a class="btn btn-ghost" asp-action="Accounts">إلغاء</a>
+            }
+        </div>
+    </form>
+
+    <form method="post" asp-action="AccountSeed" style="margin-top:12px">
+        @Html.AntiForgeryToken()
+        <p class="sub">@(list.Count == 0 ? "لا توجد حسابات بعد. أضف «الدليل الجاهز» (٢٩ حسابًا) ثم عدّل عليه." : "الدليل الجاهز: يضيف الحسابات الناقصة فقط ولا يمسّ أي حساب موجود عدّلته.")</p>
+        <button type="submit" class="btn btn-ghost">إضافة الدليل الجاهز</button>
+    </form>
+    }
+</div>
+
+@{
+    var officeCash = ViewData["OfficeCash"] as IReadOnlyList<(string Code, string Name)>;
+}
+@if (officeCash is not null && officeCash.Count > 0)
+{
+    <div class="card" style="margin-bottom:12px">
+        <div class="card-head"><h3 class="card-title">خزائن المكاتب (تُولَّد تلقائيًا)</h3>
+            <div class="card-sub">لكل مكتب حساب خزينة بكوده — لا يُحذف ولا يُعدّل من هنا، ويُستخدم في كل قيد على خزينة المكتب.</div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الكود</th><th>الاسم</th><th>النوع</th></tr></thead>
+                <tbody>
+                @foreach (var (code, name) in officeCash)
+                {
+                    <tr>
+                        <td class="num" dir="ltr"><b>@code</b></td>
+                        <td>@name</td>
+                        <td>أصل · مدين</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+<div class="card">
+    @if (list.Count == 0)
+    {
+        <p class="sub">لا توجد حسابات بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr><th>الكود</th><th>الاسم</th><th>النوع</th><th>الطبيعة</th><th></th></tr>
+                </thead>
+                <tbody>
+                @foreach (var a in list)
+                {
+                    <tr>
+                        <td class="num" dir="ltr"><b>@a.Code</b></td>
+                        <td>@a.Name</td>
+                        <td>@AccountService.TypeName(a.Type)</td>
+                        <td>@AccountService.NatureName(a.Nature)</td>
+                        <td>
+                            <a class="btn btn-sm btn-ghost" asp-action="Accounts" asp-route-edit="@a.Id">تعديل</a>
+                            <form method="post" asp-action="AccountDelete" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@a.Id" />
+                                <button type="submit" class="btn btn-sm btn-danger">حذف</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

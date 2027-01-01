@@ -1,0 +1,80 @@
+@model CodeBus.Web.Models.FiscalYearsViewModel
+@{
+    ViewData["Title"] = "السنوات المالية";
+    var money = (decimal d) => d.ToString("N2");
+}
+<div class="ptop">
+    <div>
+        <h1>🗓️ السنوات المالية</h1>
+        <div class="sub">السنة المالية تبدأ ١ يناير وتنتهي ٣١ ديسمبر (قرار المالك ٢٩ ديسمبر). هذه الشاشة تقرأ فقط: نتيجة كل سنة من القيود المرحّلة، وحالتها، ومرجع قيد إقفالها.</div>
+    </div>
+    <div class="row" style="gap:6px">
+        <a class="btn btn-ghost" asp-action="Settings">الإعدادات المحاسبية</a>
+        <a class="btn btn-ghost" asp-action="Index">المحاسبة</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="row" style="gap:10px;flex-wrap:wrap">
+        <div class="kpi"><span>أول سنة فيها قيود</span><b>@Model.FirstYear</b></div>
+        <div class="kpi"><span>السنة الحالية</span><b>@Model.CurrentYear</b></div>
+        <div class="kpi"><span>الدفتر مقفول حتى</span><b>@(string.IsNullOrWhiteSpace(Model.LockDate) ? "غير مقفول" : Model.LockDate)</b></div>
+    </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>السنة</th><th>من</th><th>إلى</th><th>عدد القيود</th>
+                    <th>الإيرادات</th><th>المصروفات</th><th>الصافي</th>
+                    <th>الحالة</th><th>قيد الإقفال</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var y in Model.Years)
+            {
+                <tr>
+                    <td style="font-weight:700">@y.Year</td>
+                    <td dir="ltr">@y.FromDate</td>
+                    <td dir="ltr">@y.ToDate</td>
+                    <td>@Fmt.Int(y.Entries)</td>
+                    <td class="mono">@money(y.TotalRevenue)</td>
+                    <td class="mono">@money(y.TotalExpenses)</td>
+                    <td class="mono" style="font-weight:700;color:@(y.Net >= 0 ? "#15803d" : "#b91c1c")">@money(y.Net)</td>
+                    <td>
+                        @if (y.Closed)
+                        {
+                            <span class="badge badge-ok">مقفلة</span>
+                        }
+                        else if (y.Entries == 0)
+                        {
+                            <span class="badge badge-muted">بلا قيود</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-warn">مفتوحة</span>
+                        }
+                    </td>
+                    <td dir="ltr" style="font-size:12px">@(y.ClosedReference ?? "—")</td>
+                    <td>
+                        @if (Model.CanManage && !y.Closed && y.Entries > 0 && (Math.Abs(y.TotalRevenue) >= 0.005m || Math.Abs(y.TotalExpenses) >= 0.005m))
+                        {
+                            <form method="post" asp-action="CloseYear" style="display:inline"
+                                  onsubmit="return confirm('إغلاق سنة @y.Year؟ سيُنشأ قيد إقفال واحد بتاريخ ٣١/١٢ وينتقل الصافي إلى الأرباح المرحّلة 3020، ويُقفل الدفتر حتى ٣١/١٢. لا يُعدَّل أي قيد قديم.');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="year" value="@y.Year" />
+                                <button type="submit" class="btn sm">إقفال @y.Year</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="sub small" style="margin-top:8px">
+        الإقفال لا يغيّر رصيد أي حساب حقيقي: يصفّر الإيرادات والمصروفات فقط، والصافي ينتقل إلى «أرباح مرحّلة 3020». الأرصدة الافتتاحية لا تُنشأ ولا تُمسّ — أرصدة الأصول والالتزامات تنتقل بطبيعتها.
+    </div>
+</div>

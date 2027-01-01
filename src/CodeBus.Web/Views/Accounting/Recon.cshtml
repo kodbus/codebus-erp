@@ -1,0 +1,301 @@
+@model AccountingViewModel
+@{
+    ViewData["Title"] = "تقرير المطابقة";
+}
+<div class="ptop">
+    <div>
+        <h1>🔗 تقرير المطابقة</h1>
+        <div class="sub">رصيد الخزينة الفعلي مقابل رصيد حساب النقدية في الدفتر</div>
+    </div>
+    <div class="row"><a class="btn btn-ghost" asp-controller="Accounting" asp-action="Index">المحاسبة</a></div>
+</div>
+<div class="kpis">
+    <div class="kpi"><b class="blue num">@Fmt.Money(Model.Reconciliation.Treasury)</b><span>رصيد الخزينة</span></div>
+    <div class="kpi"><b class="blue num">@Fmt.Money(Model.Reconciliation.Book)</b><span>رصيد حساب النقدية</span></div>
+    <div class="kpi"><b class="@(Model.Reconciliation.Difference == 0 ? "green" : "red") num">@Fmt.Money(Model.Reconciliation.Difference)</b><span>الفرق</span></div>
+    <div class="kpi"><b class="blue">@Fmt.Int(Model.Reconciliation.TreasuryMovements)</b><span>حركات الخزينة</span></div>
+</div>
+@{
+    var coverage = ViewData["Coverage"] as CodeBus.Core.Services.PostingCoverageService.Coverage;
+}
+@if (coverage is not null)
+{
+    <div class="card" style="margin-top:10px;border-right:4px solid @(coverage.Clean ? "#0f7a3d" : "#f2a71b")">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">تغطية الترحيل: هل لكل مستند قيده؟</h3>
+                <div class="card-sub">
+                    فُحصت @Fmt.Int(coverage.TreasuryChecked) حركة خزينة، و @Fmt.Int(coverage.MaintenanceChecked) تذكرة صيانة عليها تكلفة.
+                    @if (coverage.Clean)
+                    {
+                        <span>كل مستند له قيد — لا ناقص.</span>
+                    }
+                    else
+                    {
+                        <span style="color:#b42318">مستندات بلا قيد: @Fmt.Int(coverage.TotalMissing).</span>
+                    }
+                    @if (coverage.TotalSkipped > 0)
+                    {
+                        <span style="color:#166534"> · @Fmt.Int(coverage.TotalSkipped) حركة مطابقة لقيد مستورد — لا تُرحَّل (مسجَّلة في جدول التجاوزات).</span>
+                    }
+                </div>
+            </div>
+            @if (!coverage.Clean)
+            {
+                <form method="post" asp-controller="Accounting" asp-action="PostMissing" style="margin:0"
+                      onsubmit="return confirm('ترحيل حركات الخزينة الناقصة الآن؟ لن يُرحَّل شيء مرتين.');">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-primary">ترحيل حركات الخزينة الناقصة</button>
+                </form>
+            }
+        </div>
+        @if (!coverage.Clean)
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>نوع المستند</th><th>بلا قيد</th><th>كيف يُرحَّل</th></tr></thead>
+                    <tbody>
+                    @foreach (var g in coverage.Gaps)
+                    {
+                        <tr>
+                            <td>@g.Kind</td>
+                            <td class="num"><b style="color:#b42318">@Fmt.Int(g.Count)</b></td>
+                            <td class="small">@g.Note</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+@if (Model.Reconciliation.Difference != 0)
+{
+    <div class="card" style="margin-top:10px;border-right:4px solid #f2a71b">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">فرق من النسخة القديمة قبل تركيب النظام</h3>
+                <div class="card-sub">
+                    @Fmt.Money(Model.Reconciliation.Difference) — مردودات قديمة سُجّلت في النسخة القديمة بلا خزينة مقابلة،
+                    قبل تركيب هذا النظام. يُعرض ولا يُصفَّر بقيد تسوية.
+                </div>
+            </div>
+        </div>
+    </div>
+}
+<div class="card">
+    <div class="card-sub">
+        الفرق = الخزينة − الدفتر. مطابقة تامة تعني صفرًا.
+        سطور الدفتر المرتبطة بالنقدية: @Fmt.Int(Model.Reconciliation.BookLines).
+    </div>
+</div>
+
+@{
+    var rows = Model.ReconByOffice ?? Array.Empty<CodeBus.Core.Services.AccountingService.OfficeReconRow>();
+    var diffs = rows.Where(r => Math.Abs(r.Difference) > 0.009m).ToList();
+}
+<div class="card" style="margin-top:14px" data-live-refresh="recon">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">مطابقة كل خزينة</h3>
+            <div class="card-sub">حركة الخزائن مقابل حساب النقدية في القيود · حتى @Fmt.Date(DateTime.UtcNow)</div>
+        </div>
+    </div>
+    <p class="card-sub">
+        @if (diffs.Count > 0)
+        {
+            <b class="neg">@Fmt.Int(diffs.Count) خزينة غير مطابقة</b>
+            <span> — الفرق غالبًا حركة خزينة بلا حساب مقابل أو رصيد افتتاحي غير مُرحّل.</span>
+        }
+        else
+        {
+            <b class="pos">كل الخزائن مطابقة</b><span> (فرق صفر)</span>
+        }
+    </p>
+    @if (rows.Count == 0)
+    {
+        <p class="muted">لا توجد حركة خزائن بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الخزائن</th><th>حساب الخزينة</th><th>حركة الخزينة في البرنامج</th><th>حركة الحساب في القيود</th><th>الفرق</th><th>تسوية</th></tr></thead>
+                <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr>
+                        <td>@r.OfficeName</td>
+                        <td dir="ltr">@r.AccountCode</td>
+                        <td class="num">@Fmt.Money(r.BoxMovement)</td>
+                        <td class="num">@(r.LedgerMovement == 0m ? "—" : Fmt.Money(r.LedgerMovement))</td>
+                        <td class="num">
+                            @if (Math.Abs(r.Difference) < 0.01m)
+                            {
+                                <b class="pos">0</b>
+                            }
+                            else
+                            {
+                                <b class="neg">@Fmt.Money(r.Difference)</b>
+                            }
+                        </td>
+                        <td>
+                            @if (Math.Abs(r.Difference) >= 0.01m)
+                            {
+                                <button type="button" class="btn btn-sm btn-primary"
+                                        onclick="rsOpen(@r.OfficeId, '@r.OfficeName', @Math.Abs(r.Difference).ToString("0.##"), '@r.AccountCode')">تسوية معتمدة</button>
+                            }
+                            else
+                            {
+                                <span class="small muted">—</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                    <tr style="font-weight:800;background:#f4f6fb">
+                        <td>الإجمالي</td>
+                        <td dir="ltr">1010 + خزائن المكاتب</td>
+                        <td class="num">@Fmt.Money(Model.ReconBoxTotal)</td>
+                        <td class="num">@Fmt.Money(Model.ReconLedgerTotal)</td>
+                        <td class="num">
+                            @if (Math.Abs(Model.ReconBoxTotal - Model.ReconLedgerTotal) < 0.01m)
+                            {
+                                <b class="pos">0</b>
+                            }
+                            else
+                            {
+                                <b class="neg">@Fmt.Money(Model.ReconBoxTotal - Model.ReconLedgerTotal)</b>
+                            }
+                        </td>
+                        <td>
+                            @if (Math.Abs(Model.ReconBoxTotal - Model.ReconLedgerTotal) >= 0.01m)
+                            {
+                                <button type="button" class="btn btn-sm btn-primary"
+                                        onclick="rsOpen(0, 'إجمالي الخزائن مقابل الدفتر', @Math.Abs(Model.ReconBoxTotal - Model.ReconLedgerTotal).ToString("0.##"), '1010')">تسوية معتمدة</button>
+                            }
+                            else
+                            {
+                                <span class="small muted">—</span>
+                            }
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    }
+    <p class="card-sub" style="margin-top:8px">حركة الحساب لا تُوزّع على الخزائن بعد لأن قيود الدفتر الحالية لا تحمل رقم الخزينة؛ لذلك يظهر عمود الخزينة الواحدة «—» ويظهر سطر «الإجمالي» بالمقارنة الصحيحة بين مجموع الخزائن ومجموع حساب النقدية.</p>
+    <p class="card-sub" style="margin-top:8px">ملاحظة: رصيد أول المدة المضبوط في شاشة الخزينة غير داخل في هذه المقارنة؛ يُدخل كرصيد افتتاحي في القيود.</p>
+</div>
+
+@{
+    var settlements = ViewData["Settlements"] as IReadOnlyList<CodeBus.Core.Domain.ReconSettlement> ?? new List<CodeBus.Core.Domain.ReconSettlement>();
+    var accounts = ViewData["Accounts"] as IReadOnlyList<(string Code, string Name)> ?? new List<(string Code, string Name)>();
+    var isOwner = ViewData["IsOwner"] as bool? ?? false;
+}
+<div class="card" style="margin-top:14px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">تسويات فروق المطابقة</h3>
+            <div class="card-sub">كل فرق يحتاج طلبًا مكتوب السبب والحسابين، ولا يُرحَّل قيده إلا بموافقة المالك. الفرق يبقى ظاهرًا أعلاه حتى الاعتماد. لا تصحيح تلقائي.</div>
+        </div>
+    </div>
+    @if (settlements.Count == 0)
+    {
+        <p class="muted">لا طلبات تسوية بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>المرجع</th><th>المكتب</th><th>المبلغ</th><th>مدين</th><th>دائن</th><th>السبب</th><th>طالبها</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var st in settlements)
+                {
+                    <tr>
+                        <td class="mono small">@st.Reference</td>
+                        <td class="small">@st.OfficeName</td>
+                        <td class="num">@Fmt.Money(st.Amount)</td>
+                        <td class="mono small" dir="ltr">@st.DebitAccount</td>
+                        <td class="mono small" dir="ltr">@st.CreditAccount</td>
+                        <td class="small">@st.Reason</td>
+                        <td class="small">@st.RequestedByName</td>
+                        <td><span class="badge @(st.Status == "approved" ? "badge-ok" : st.Status == "rejected" ? "badge-danger" : "")">@CodeBus.Core.Services.ReconSettlementService.StatusName(st.Status)</span></td>
+                        <td>
+                            @if (st.Status == "pending" && isOwner)
+                            {
+                                <form method="post" asp-action="SettleDecide" class="row" style="gap:4px">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@st.Id" />
+                                    <input name="note" placeholder="ملاحظة" style="max-width:110px" />
+                                    <button type="submit" name="decision" value="approve" class="btn btn-sm btn-primary" onclick="return confirm('اعتماد التسوية وترحيل قيدها؟');">اعتماد</button>
+                                    <button type="submit" name="decision" value="reject" class="btn btn-sm btn-danger" onclick="return confirm('رفض التسوية؟ الفرق يبقى كما هو.');">رفض</button>
+                                </form>
+                            }
+                            else if (st.JournalEntryId is int je)
+                            {
+                                <span class="small muted">قيد #@je</span>
+                            }
+                            else
+                            {
+                                <span class="small muted">بانتظار المالك</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div id="rsBox" style="display:none;position:fixed;inset:0;background:rgba(15,42,74,.45);z-index:9999;align-items:center;justify-content:center">
+    <div style="background:#fff;border-radius:14px;padding:18px;max-width:560px;width:94%;box-shadow:0 20px 60px rgba(0,0,0,.25)">
+        <h3 style="margin:0 0 6px">طلب تسوية معتمدة</h3>
+        <div class="sub" id="rsSub" style="margin-bottom:10px"></div>
+        <form method="post" asp-action="Settle">
+            @Html.AntiForgeryToken()
+            <div class="field"><label>المكتب الذي تخصّه التسوية</label>
+                <select name="officeId" id="rsOffice">
+                    @foreach (var o in Model.Offices)
+                    {
+                        <option value="@o.Id">@o.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label>المبلغ</label><input name="amount" id="rsAmount" type="number" step="0.01" min="0.01" required /></div>
+            <div class="field"><label>الحساب المدين</label>
+                <select name="debitAccount" id="rsDr">
+                    @foreach (var a in accounts)
+                    {
+                        <option value="@a.Code">@a.Code — @a.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label>الحساب الدائن</label>
+                <select name="creditAccount" id="rsCr">
+                    @foreach (var a in accounts)
+                    {
+                        <option value="@a.Code" selected="@(a.Code == "3020")">@a.Code — @a.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label>سبب التسوية (إلزامي)</label><input name="reason" required minlength="3" placeholder="مثال: حركة قديمة بلا قيد" /></div>
+            <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">
+                <button type="button" class="btn btn-ghost" onclick="rsClose()">إلغاء</button>
+                <button type="submit" class="btn btn-primary">إرسال للمالك</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    function rsClose() { document.getElementById('rsBox').style.display = 'none'; }
+    function rsOpen(officeId, officeName, amount, cashAccount) {
+        var officeSel = document.getElementById('rsOffice');
+        if (officeId > 0) { officeSel.value = officeId; }
+        document.getElementById('rsAmount').value = amount;
+        document.getElementById('rsSub').textContent = officeName + ' — الفرق ' + amount.toLocaleString('en-US', { minimumFractionDigits: 2 }) + ' ج.م · الحساب المدين المقترح ' + cashAccount;
+        var dr = document.getElementById('rsDr');
+        for (var i = 0; i < dr.options.length; i++) { if (dr.options[i].value === cashAccount) { dr.selectedIndex = i; break; } }
+        document.getElementById('rsBox').style.display = 'flex';
+    }
+</script>

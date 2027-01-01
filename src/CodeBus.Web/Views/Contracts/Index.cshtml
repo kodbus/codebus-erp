@@ -1,0 +1,76 @@
+@model IReadOnlyList<CodeBus.Core.Domain.CompanyContract>
+@{
+    ViewData["Title"] = "عقود نقل الشركات";
+    var lines = ViewData["Lines"] as IReadOnlyList<string> ?? Array.Empty<string>();
+}
+<div class="page-head">
+    <div>
+        <h1>🏢 عقود نقل الشركات</h1>
+        <div class="sub">عقد بسعر مقعد متفق لكل شركة (على خط محدد أو كل الخطوط)، وتُحمَّل تذاكر الشركة على حسابها بدل النقد. لا حذف — تعطيل فقط.</div>
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">عقد جديد</h3>
+    <form method="post" asp-action="Create" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <div class="field"><label>اسم الشركة</label><input name="companyName" required style="min-width:180px" /></div>
+        <div class="field"><label>الرقم الضريبي (اختياري)</label><input name="taxNumber" dir="ltr" /></div>
+        <div class="field"><label>مسؤول التواصل</label><input name="contactName" /></div>
+        <div class="field"><label>هاتف التواصل</label><input name="contactPhone" dir="ltr" /></div>
+        <div class="field"><label>الخط (فارغ = كل الخطوط)</label>
+            <input name="lineName" list="lineList" style="min-width:180px" />
+            <datalist id="lineList">
+                @foreach (var l in lines) { <option value="@l"></option> }
+            </datalist>
+        </div>
+        <div class="field"><label>سعر المقعد</label><input name="seatPrice" type="number" step="0.5" min="0.5" required style="max-width:110px" /></div>
+        <div class="field"><label>حد الائتمان الشهري</label><input name="monthlyCreditLimit" type="number" step="1" min="0" value="0" style="max-width:120px" /></div>
+        <div class="field"><label>من تاريخ</label><input name="startDate" type="date" lang="en-GB" /></div>
+        <div class="field"><label>إلى تاريخ</label><input name="endDate" type="date" lang="en-GB" /></div>
+        <div class="field"><label>ملاحظة</label><input name="note" /></div>
+        <button type="submit" class="btn or">أضف العقد</button>
+    </form>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">العقود</h3>
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا عقود بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr>
+                    <th>الكود</th><th>الشركة</th><th>الخط</th><th>سعر المقعد</th><th>حد الائتمان</th>
+                    <th>الفترة</th><th>الحالة</th><th></th>
+                </tr></thead>
+                <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td class="mono small">@c.Code</td>
+                        <td class="small">@c.CompanyName</td>
+                        <td class="small">@(string.IsNullOrWhiteSpace(c.LineName) ? "كل الخطوط" : c.LineName)</td>
+                        <td class="num">@Fmt.Money(c.SeatPrice)</td>
+                        <td class="num">@(c.MonthlyCreditLimit <= 0 ? "بلا حد" : Fmt.Money(c.MonthlyCreditLimit))</td>
+                        <td class="small">@Fmt.Date(c.StartDateUtc) — @(c.EndDateUtc is null ? "مفتوح" : Fmt.Date(c.EndDateUtc.Value))</td>
+                        <td><span class="badge @(c.IsActive ? "badge-ok" : "badge-muted")">@(c.IsActive ? "نشط" : "معطّل")</span></td>
+                        <td class="row" style="gap:6px">
+                            <a class="btn btn-ghost btn-sm" asp-action="Statement" asp-route-id="@c.Id">كشف الحساب</a>
+                            <form method="post" asp-action="SetActive">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@c.Id" />
+                                <input type="hidden" name="active" value="@(c.IsActive ? "false" : "true")" />
+                                <button type="submit" class="btn btn-ghost btn-sm">@(c.IsActive ? "تعطيل" : "تنشيط")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

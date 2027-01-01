@@ -1,0 +1,59 @@
+@model CodeBus.Core.Services.AgentService.Statement
+@{
+    ViewData["Title"] = "كشف حساب الوكيل";
+}
+<div class="ptop">
+    <div>
+        <h1>📄 كشف حساب الوكيل — @Model.AgentName</h1>
+        <div class="sub">المبيعات والمحصَّل والمستحق والعمولة وحدّ الائتمان · قراءة فقط</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-action="Index">رجوع إلى الأوكلاء</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+<div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+    <div><div class="k">عدد التذاكر</div><div class="v num">@Fmt.Int(Model.Tickets)</div></div>
+    <div><div class="k">المبيعات</div><div class="v num money">@Fmt.Money(Model.Sales)</div></div>
+    <div><div class="k">المحصَّل</div><div class="v num money">@Fmt.Money(Model.Collected)</div></div>
+    <div><div class="k">المستحق عليه</div><div class="v num @(Model.Due > 0 ? "money-out" : "money")">@Fmt.Money(Model.Due)</div></div>
+    <div><div class="k">عمولة التذكرة</div><div class="v num">@Fmt.Money(Model.CommissionPerTicket)</div></div>
+    <div><div class="k">عمولته المستحقة</div><div class="v num">@Fmt.Money(Model.CommissionAccrued)</div></div>
+    <div><div class="k">عمولة سُوِّيت</div><div class="v num">@Fmt.Money(Model.CommissionSettled)</div></div>
+    <div>
+        <div class="k">حدّ الائتمان</div>
+        <div class="v num">@(Model.CreditLimit is decimal lim && lim > 0 ? Fmt.Money(lim) : "— غير محدَّد")</div>
+        @if (Model.OverLimit)
+        {
+            <span class="badge badge-danger">تجاوز الحد</span>
+        }
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">تذاكره في المدة</h3>
+        <div class="card-sub">آخر ٥٠ تذكرة سارية منسوبة إليه</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>التذكرة</th><th>التاريخ</th><th>الراكب</th><th>السعر</th><th>المدفوع</th><th>المتبقي</th></tr></thead>
+            <tbody>
+            @if (Model.Recent.Count == 0)
+            {
+                <tr><td colspan="6" class="muted" style="text-align:center;padding:18px">لا تذاكر منسوبة له في هذه المدة.</td></tr>
+            }
+            @foreach (var t in Model.Recent)
+            {
+                <tr>
+                    <td class="mono small"><a asp-controller="Tickets" asp-action="View" asp-route-id="@t.TicketId">@t.Number</a></td>
+                    <td class="small">@t.Date</td>
+                    <td>@t.Passenger</td>
+                    <td class="num">@Fmt.Money(t.Price)</td>
+                    <td class="num">@Fmt.Money(t.Paid)</td>
+                    <td class="num">@Fmt.Money(t.Due)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

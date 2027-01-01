@@ -1,0 +1,65 @@
+@model IReadOnlyList<CodeBus.Core.Domain.CustomerCategory>
+@{
+    ViewData["Title"] = "فئات العملاء";
+    var canManage = ViewData["CanManage"] is true;
+}
+<div class="ptop">
+    <div>
+        <h1>👥 فئات العملاء</h1>
+        <div class="sub">تصنيف العملاء (جملة · تجزئة …) ونسبة خصم افتراضية لكل فئة. النسبة محفوظة هنا ولا تُطبَّق على البيع تلقائيًا.</div>
+    </div>
+</div>
+@if (canManage)
+{
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">فئة جديدة</h3></div></div>
+        <form method="post" asp-controller="Setup" asp-action="SaveCategory" class="form-grid">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <div class="field"><label for="name">اسم الفئة</label><input id="name" name="name" required placeholder="جملة" /></div>
+            <div class="field"><label for="discountPercent">نسبة الخصم %</label><input id="discountPercent" name="discountPercent" type="number" step="0.5" min="0" max="100" value="0" /></div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">حفظ الفئة</button></div>
+        </form>
+    </div>
+}
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">الفئات (@Fmt.Int(Model.Count))</h3><div class="card-sub">لا حذف — تعطيل فقط.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الفئة</th><th>نسبة الخصم</th><th>الحالة</th><th>إدارة</th></tr></thead>
+            <tbody>
+            @foreach (var c in Model)
+            {
+                <tr>
+                    <td><strong>@c.Name</strong></td>
+                    <td class="num">@c.DiscountPercent.ToString("0.##")%</td>
+                    <td><span class="@(c.IsActive ? "badge badge-ok" : "badge badge-muted")">@(c.IsActive ? "نشطة" : "معطّلة")</span></td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <div class="row">
+                                <form method="post" asp-controller="Setup" asp-action="SaveCategory" class="row">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@c.Id" />
+                                    <input name="name" value="@c.Name" style="max-width:150px" />
+                                    <input name="discountPercent" type="number" step="0.5" min="0" max="100" value="@c.DiscountPercent.ToString("0.##")" style="max-width:90px" />
+                                    <button type="submit" class="btn btn-ghost btn-sm">حفظ</button>
+                                </form>
+                                <form method="post" asp-controller="Setup" asp-action="ToggleCategory">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@c.Id" />
+                                    <button type="submit" class="btn btn-sm @(c.IsActive ? "btn-danger" : "btn-ghost")">@(c.IsActive ? "تعطيل" : "تنشيط")</button>
+                                </form>
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="4" class="small">لا فئات بعد.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

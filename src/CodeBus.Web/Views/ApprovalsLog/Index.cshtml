@@ -1,0 +1,66 @@
+@model List<CodeBus.Web.Controllers.ApprovalsLogController.Entry>
+@{
+    ViewData["Title"] = "سجل الموافقات";
+    var kinds = ViewData["Kinds"] as string[] ?? Array.Empty<string>();
+    var k = ViewData["Kind"] as string ?? "";
+    var st = ViewData["Status"] as string ?? "";
+}
+<div class="page-head">
+    <div>
+        <h1>📋 سجل الموافقات</h1>
+        <div class="sub">كل موافقة في النظام في جدول واحد: طلبات الصرف · تسويات العهد · موافقات الخصم — مع العملية التي فُتحت بسببها ومَن طلب ومَن قرّر.</div>
+    </div>
+</div>
+
+<form method="get" class="card" style="margin-bottom:12px">
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:end">
+        <div class="field"><label>النوع</label>
+            <select name="kind">
+                <option value="">الكل</option>
+                @foreach (var x in kinds) { <option value="@x" selected="@(k == x)">@x</option> }
+            </select>
+        </div>
+        <div class="field"><label>الحالة</label>
+            <select name="status">
+                <option value="">الكل</option>
+                @foreach (var s in new[] { "pending", "approved", "rejected", "used", "withdrawn", "cancelled" })
+                {
+                    <option value="@s" selected="@(st == s)">@s</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="btn or">عرض</button>
+    </div>
+</form>
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <div class="sub">لا موافقات مطابقة.</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>التاريخ</th><th>النوع</th><th>العملية</th><th>المبلغ</th><th>الطالب</th><th>الحالة</th><th>القرار</th><th>المرجع</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td class="small">@Fmt.DateTime12(r.AtUtc)</td>
+                    <td>@r.Kind</td>
+                    <td>@r.Title</td>
+                    <td class="num">@Fmt.Money(r.Amount)</td>
+                    <td class="small">@r.Requester</td>
+                    <td>@r.StatusLabel</td>
+                    <td class="small">
+                        @if (!string.IsNullOrWhiteSpace(r.Decider)) { <div>@r.Decider @(r.DecidedAtUtc is DateTime d ? "— " + Fmt.DateTime12(d) : "")</div> }
+                        @if (!string.IsNullOrWhiteSpace(r.Note)) { <div class="muted">@r.Note</div> }
+                    </td>
+                    <td class="small">@(r.Reference ?? "—")</td>
+                    <td><a class="btn btn-sm btn-ghost" href="@r.Link">فتح</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>

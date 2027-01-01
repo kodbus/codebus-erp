@@ -1,0 +1,209 @@
+@model CodeBus.Web.Models.MonthlyReportViewModel
+@{
+    ViewData["Title"] = "التقرير الشهري";
+    var t = Model.Totals;
+}
+<div class="ptop">
+    <div>
+        <h1>التقرير الشهري</h1>
+        <div class="sub">إيراد ومصروف كل مكتب، وعمولة كل سائق، لشهر كامل</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="MonthlyReport" asp-action="Index" asp-route-month="@Model.Month">🔄 تحديث</a>
+        <button type="button" class="btn btn-ghost" onclick="window.print()">🖨️ طباعة</button>
+        <a class="btn btn-ghost" asp-controller="MonthlyReport" asp-action="Excel" asp-route-month="@Model.Month">⬇️ إكسل</a>
+        <a class="btn btn-ghost" asp-controller="MonthlyReport" asp-action="Csv" asp-route-month="@Model.Month">CSV</a>
+    </div>
+</div>
+
+<div class="card" style="border:1px solid #f2d08a;background:#fffdf6">
+    <div class="card-head"><h3 class="card-title">مطابقة مع دفتر اليومية</h3>
+        <div class="card-sub">هذا التقرير تشغيلي (لكل مكتب وسائق). اليومية هي المصدر المحاسبي — وهذه أرقامها لنفس الشهر.</div></div>
+    <div class="row" style="gap:18px;flex-wrap:wrap;padding:6px 2px">
+        <div><div class="small muted">إيراد اليومية (4010+4020)</div><div style="font-size:18px;font-weight:800">@Fmt.Money(Model.JournalRevenue)</div></div>
+        <div><div class="small muted">مصروف اليومية (5xxx)</div><div style="font-size:18px;font-weight:800">@Fmt.Money(Model.JournalExpense)</div></div>
+        <div><div class="small muted">قيود الشهر</div><div style="font-size:18px;font-weight:800">@Fmt.Int(Model.JournalEntries)</div></div>
+        <div><div class="small muted">إيراد هذا التقرير</div><div style="font-size:18px;font-weight:800">@Fmt.Money(Model.Totals.CashRevenue + Model.Totals.NonCashRevenue)</div></div>
+        <div><div class="small muted">مصروف هذا التقرير</div><div style="font-size:18px;font-weight:800">@Fmt.Money(Model.Totals.CashExpense + Model.Totals.NonCashExpense + Model.Totals.Wages)</div></div>
+    </div>
+    @{
+        var revGap = Model.JournalRevenue - (Model.Totals.CashRevenue + Model.Totals.NonCashRevenue);
+        var expGap = Model.JournalExpense - (Model.Totals.CashExpense + Model.Totals.NonCashExpense + Model.Totals.Wages);
+    }
+    <p class="sub" style="margin-top:6px">
+        الفرق: إيراد @Fmt.Money(revGap) · مصروف @Fmt.Money(expGap).
+        الفرق طبيعي أن يظهر لأن اليومية تحمل قيودًا لا تخص رحلة أو مكتبًا (شحن · مردودات · إسقاطات · قيود يدوية)،
+        ولأن التقرير لا يحتسب التذاكر الملغاة ولا الرحلات الملغاة. أي قيد جديد يظهر هنا فورًا لأن المصدر واحد.
+    </p>
+</div>
+<div class="card">
+    <form method="get" asp-controller="MonthlyReport" asp-action="Index" class="row" style="gap:10px;align-items:end;flex-wrap:wrap">
+        <label style="max-width:200px">الشهر
+            <input type="month" name="month" value="@Model.Month" onchange="this.form.submit()" />
+        </label>
+        <span class="sub">من @Model.FromLocal.ToString("dd/MM/yyyy") إلى @Model.ToLocal.ToString("dd/MM/yyyy") · @Model.TripsCount رحلة · @Model.TicketsCount تذكرة</span>
+    </form>
+</div>
+
+<div class="card">
+    <b>الإيراد والمصروف حسب طريقة الدفع</b>
+    <p class="sub">النقدي وحده هو ما يدخل الخزينة؛ المحفظة وإنستاباي لا تدخلها.</p>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr><th>طريقة الدفع</th><th>وارد</th><th>منصرف</th><th>الصافي</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><span class="badge badge-green">نقدي</span></td>
+                    <td class="num">@(Model.CashIn > 0 ? Fmt.Money(Model.CashIn) : "—")</td>
+                    <td class="num">@(Model.CashOut > 0 ? Fmt.Money(Model.CashOut) : "—")</td>
+                    <td class="num"><b>@Fmt.Money(Model.CashIn - Model.CashOut)</b></td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge-warn">محفظة إلكترونية</span></td>
+                    <td class="num">@(Model.WalletIn > 0 ? Fmt.Money(Model.WalletIn) : "—")</td>
+                    <td class="num">@(Model.WalletOut > 0 ? Fmt.Money(Model.WalletOut) : "—")</td>
+                    <td class="num"><b>@Fmt.Money(Model.WalletIn - Model.WalletOut)</b></td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge-warn">إنستاباي</span></td>
+                    <td class="num">@(Model.InstaIn > 0 ? Fmt.Money(Model.InstaIn) : "—")</td>
+                    <td class="num">@(Model.InstaOut > 0 ? Fmt.Money(Model.InstaOut) : "—")</td>
+                    <td class="num"><b>@Fmt.Money(Model.InstaIn - Model.InstaOut)</b></td>
+                </tr>
+                <tr>
+                    <td><b>الإجمالي</b></td>
+                    <td class="num">@Fmt.Money(Model.TotalIn)</td>
+                    <td class="num">@Fmt.Money(Model.TotalOut)</td>
+                    <td class="num"><b>@Fmt.Money(Model.TotalIn - Model.TotalOut)</b></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <b>حسب المكتب</b>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>المكتب</th><th>رحلات</th><th>ركاب</th><th>إيراد نقدي</th><th>إيراد محفظة/إنستاباي</th>
+                    <th>مصروف نقدي</th><th>مصروف غير نقدي</th><th>أجور السائقين</th><th>الصافي</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var r in Model.Offices)
+            {
+                <tr>
+                    <td><b>@r.Name</b></td>
+                    <td>@r.Trips</td>
+                    <td>@r.Pax</td>
+                    <td class="num">@Fmt.Money(r.CashRevenue)</td>
+                    <td class="num">@(r.NonCashRevenue > 0 ? Fmt.Money(r.NonCashRevenue) : "—")</td>
+                    <td class="num">@Fmt.Money(r.CashExpense)</td>
+                    <td class="num">@(r.NonCashExpense > 0 ? Fmt.Money(r.NonCashExpense) : "—")</td>
+                    <td class="num">@Fmt.Money(r.Wages)</td>
+                    <td class="num"><b>@Fmt.Money(r.Net)</b></td>
+                </tr>
+            }
+                <tr>
+                    <td><b>الإجمالي</b></td>
+                    <td>@t.Trips</td>
+                    <td>@t.Pax</td>
+                    <td class="num">@Fmt.Money(t.CashRevenue)</td>
+                    <td class="num">@Fmt.Money(t.NonCashRevenue)</td>
+                    <td class="num">@Fmt.Money(t.CashExpense)</td>
+                    <td class="num">@Fmt.Money(t.NonCashExpense)</td>
+                    <td class="num">@Fmt.Money(t.Wages)</td>
+                    <td class="num"><b>@Fmt.Money(t.Net)</b></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <b>عمولة كل سائق</b>
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr><th>السائق</th><th>رحلات</th><th>ركاب</th><th>إيراد رحلاته</th><th>أجرته</th><th>نسبتها من الإيراد</th></tr>
+            </thead>
+            <tbody>
+            @if (Model.Drivers.Count == 0)
+            {
+                <tr><td colspan="6" class="sub">لا رحلات في هذا الشهر.</td></tr>
+            }
+            else
+            {
+                foreach (var d in Model.Drivers)
+                {
+                    <tr>
+                        <td><b>@d.Name</b></td>
+                        <td>@d.Trips</td>
+                        <td>@d.Pax</td>
+                        <td class="num">@Fmt.Money(d.Revenue)</td>
+                        <td class="num">@Fmt.Money(d.Wage)</td>
+                        <td>@d.Commission.ToString("0.0")%</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <b>الصيانة في الشهر</b>
+    @{ var mt = Model.Maintenance; }
+    <div class="row" style="gap:12px;flex-wrap:wrap;margin:8px 0">
+        <div class="kpi"><span>تذاكر فُتحت</span><b>@Fmt.Int(mt.Tickets)</b></div>
+        <div class="kpi"><span>مفتوحة الآن</span><b style="color:@(mt.Open > 0 ? "#b91c1c" : "#15803d")">@Fmt.Int(mt.Open)</b></div>
+        <div class="kpi"><span>مغلقة</span><b>@Fmt.Int(mt.Closed)</b></div>
+        <div class="kpi"><span>أجرة</span><b>@Fmt.Money(mt.Labor)</b></div>
+        <div class="kpi"><span>قطع</span><b>@Fmt.Money(mt.Parts)</b></div>
+        <div class="kpi"><span>مصاريف</span><b>@Fmt.Money(mt.Docs)</b></div>
+        <div class="kpi"><span>إجمالي الصيانة</span><b>@Fmt.Money(mt.Total)</b></div>
+        <div class="kpi"><span>حافلات عملت عليها</span><b>@Fmt.Int(mt.Buses)</b></div>
+        <div class="kpi"><span>أكثر عطل</span><b>@mt.TopFault</b></div>
+    </div>
+    <div class="sub">الأرقام من تذاكر الصيانة التي فُتحت في هذا الشهر (المخفية لا تُحتسب). إجمالي الصيانة يدخل في «مصروف» المكتب بتذاكرها المسددة، وهذا القسم تفصيله.</div>
+</div>
+
+<div class="card">
+    <b>حركات المحفظة وإنستاباي (لا تدخل الخزينة)</b>
+    @if (Model.NonCash.Count == 0)
+    {
+        <p class="sub">لا حركة محفظة أو إنستاباي في الشهر.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr><th>التاريخ</th><th>البند</th><th>البيان</th><th>الدفع</th><th>وارد</th><th>منصرف</th></tr>
+                </thead>
+                <tbody>
+                @foreach (var r in Model.NonCash.Take(200))
+                {
+                    <tr>
+                        <td>@Fmt.Date(r.OccurredAtUtc)</td>
+                        <td>@r.Kind</td>
+                        <td>@r.Note</td>
+                        <td><span class="badge badge-warn">@r.Method</span></td>
+                        <td class="num">@(r.In > 0 ? Fmt.Money(r.In) : "—")</td>
+                        <td class="num">@(r.Out > 0 ? Fmt.Money(r.Out) : "—")</td>
+                    </tr>
+                }
+                    <tr>
+                        <td colspan="4"><b>الإجمالي</b></td>
+                        <td class="num">@Fmt.Money(Model.NonCashIn)</td>
+                        <td class="num">@Fmt.Money(Model.NonCashOut)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

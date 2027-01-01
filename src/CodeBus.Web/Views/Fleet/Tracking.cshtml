@@ -1,0 +1,163 @@
+@model IReadOnlyList<CodeBus.Core.Domain.Bus>
+@{
+    ViewData["Title"] = "ربط التتبع GPS";
+    var offices = ViewData["OfficeNames"] as Dictionary<int, string> ?? new Dictionary<int, string>();
+    var provider = (string?)ViewData["Provider"] ?? "eTrack";
+    var hasKey = ViewData["HasKey"] as bool? ?? false;
+    var fromSettings = ViewData["ProviderFromSettings"] as bool? ?? false;
+    var devicesByBus = ViewData["DevicesByBus"] as Dictionary<string, CodeBus.Core.Domain.TrackingDevice> ?? new Dictionary<string, CodeBus.Core.Domain.TrackingDevice>();
+    // العدّاد يُقرأ من جدول الأجهزة المربوطة (لا من الحقل القديم Buses.TrackingProviderId)
+    var withId = Model.Count(b => devicesByBus.TryGetValue(b.Number, out var d0) && d0.IsActive);
+    var withOdo = Model.Count(b => devicesByBus.TryGetValue(b.Number, out var d1) && d1.MileageKm is > 0);
+    var canManage = ViewData["CanManage"] as bool? == true;
+}
+@{ ViewData["MaintTab"] = "stops"; }
+@* أمر المالك ٢٩ ديسمبر (298458613): شريط تبويبات الصيانة مكانه شاشة الصيانة فقط — أُزيل من صفحة ربط التتبع GPS ولا شيء آخر تغيّر. *@
+
+<div class="page-head">
+    <div>
+        <h2>🛰️ ربط التتبع GPS — eTrack</h2>
+        <div class="sub">
+            مزوّد التتبع: <b>@provider</b>@(fromSettings ? "" : " (بحسب ما أكّده المالك — يُضبط من الإعدادات)") ·
+            حالة الربط:
+            @{ var linkStatus = ViewData["LinkStatus"] as string; var linkOk = ViewData["LinkStatusOk"] as bool? ?? false; }
+            @if (!string.IsNullOrWhiteSpace(linkStatus))
+            {
+                <span class="tag @(linkOk ? "ok" : "warn")">@linkStatus</span>
+            }
+            · ما لا نعرفه يظهر «غير مُدخل» ولا يُخترع.
+        </div>
+    </div>
+    <div class="page-actions">
+        <form method="post" asp-action="SyncTracking" style="display:inline">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn">🔄 مزامنة الآن</button>
+        </form>
+        <a class="btn btn-ghost" asp-action="Index">🚌 السيارات</a>
+        <button class="btn" onclick="window.print()">🖨️ طباعة</button>
+    </div>
+</div>
+
+@if (ViewData["CanManage"] as bool? == true)
+{
+    var apiUrlMasked = (string?)ViewData["ApiUrlMasked"] ?? "";
+    var hasUrl = ViewData["HasUrl"] as bool? ?? false;
+    <div class="card" style="margin-bottom:12px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">🔑 رابط القراءة ومفتاح القراءة</h3>
+                <div class="card-sub">يُدخلان مرة واحدة هنا ويبقيان محفوظين. القيمة المحفوظة تُعرض مقنَّعة ولا تُقرأ كاملة بعد الحفظ — والحقل الفارغ يعني «اتركه كما هو». يراهما المالك والمدير فقط.</div>
+            </div>
+        </div>
+        <form method="post" asp-action="SaveTracking" class="form-grid">
+            <label>مزوّد التتبع<input name="provider" value="@ViewData["Provider"]" dir="ltr" style="text-align:left" /></label>
+            <label>رابط القراءة
+                <input name="apiUrl" dir="ltr" style="text-align:left" placeholder="@(hasUrl ? "محفوظ: " + apiUrlMasked : "https://… (من وثيقة المزوّد)")" />
+            </label>
+            <label>مفتاح القراءة
+                <input name="apiKey" type="password" dir="ltr" style="text-align:left" autocomplete="new-password" placeholder="@(hasKey ? "محفوظ — اكتب مفتاحًا جديدًا لتغييره" : "المفتاح من وثيقة المزوّد")" />
+            </label>
+            <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">💾 حفظ الربط</button>
+                <span class="small muted">الربط للقراءة فقط — لا يُرسل البرنامج أي أمر إلى المزوّد.</span></div>
+        </form>
+    </div>
+}
+
+<div class="card">
+    <h3 class="card-title" style="margin-top:0">⏱️ توقفات اليوم</h3>
+    <div class="card-sub">من عيّنات موقع جهاز التتبّع المحفوظة اليوم: كل توقف مدته ٥ دقائق أو أكثر داخل ١٥٠ مترًا. المسافة من الـGPS لا من عدّاد السيارة، ومقارنتها بالمحطات المعلنة تحتاج إحداثيات المحطة وهي غير مسجّلة بعد.</div>
+    @{
+        var stopsRows = ViewData["Stops"] as System.Collections.IEnumerable;
+    }
+    @if (stopsRows is null)
+    {
+        <div class="empty">لا عيّنات موقع اليوم بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الجهاز</th><th>عدد التوقفات</th><th>العيّنات</th><th>آخر التوقفات (من ← إلى · المدة)</th></tr></thead>
+                <tbody>
+                @foreach (dynamic r in stopsRows)
+                {
+                    <tr>
+                        <td>@r.Label</td>
+                        <td class="num">@r.Count</td>
+                        <td class="num">@r.Samples</td>
+                        <td class="small">
+                            @foreach (var st in r.Stops)
+                            {
+                                <div>@Fmt.DateTime12(st.FromUtc) ← @Fmt.DateTime12(st.ToUtc) · <b>@st.Minutes دقيقة</b> · <span class="mono">@st.Lat.ToString("0.00000"), @st.Lon.ToString("0.00000")</span></div>
+                            }
+                            @if (r.Count == 0) { <span class="muted">لا توقف مستحق</span> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <div class="tripnums">
+        <div><div class="k">عدد الحافلات</div><div class="v num">@CodeBus.Core.Services.Fmt.Int(Model.Count)</div></div>
+        <div><div class="k">لها رقم تتبع</div><div class="v num" style="color:#16a34a">@CodeBus.Core.Services.Fmt.Int(withId)</div></div>
+        <div><div class="k">بلا رقم تتبع</div><div class="v num" style="color:#dc2626">@CodeBus.Core.Services.Fmt.Int(Model.Count - withId)</div></div>
+        <div><div class="k">لها قراءة عداد</div><div class="v num">@CodeBus.Core.Services.Fmt.Int(withOdo)</div></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr>
+                <th>الحافلة</th><th>رقم اللوحة</th><th>المكتب</th><th>المزوّد</th><th>رقم التتبع</th>
+                <th>آخر قراءة (GPS)</th><th>تاريخ القراءة</th><th>حالة الربط</th><th>الربط</th>
+            </tr></thead>
+            <tbody>
+            @foreach (var b in Model)
+            {
+                var busProvider = string.IsNullOrWhiteSpace(b.TrackingProvider) ? provider : b.TrackingProvider;
+                var dev = devicesByBus.TryGetValue(b.Number, out var dv) ? dv : null;
+                <tr>
+                    <td><b>@b.Number</b></td>
+                    <td>@(string.IsNullOrWhiteSpace(b.PlateNumber) ? "غير مُدخل" : b.PlateNumber)</td>
+                    <td>@(offices.TryGetValue(b.OfficeId, out var on) ? on : "—")</td>
+                    <td>@busProvider</td>
+                    <td dir="ltr" style="text-align:right">@(dev?.PortalDeviceId ?? (string.IsNullOrWhiteSpace(b.TrackingProviderId) ? "غير مُدخل" : b.TrackingProviderId))</td>
+                    <td>@(dev?.MileageKm is not null ? dev!.MileageKm!.Value.ToString("0.#") + " كم" : (b.OdometerKm is > 0 ? CodeBus.Core.Services.Fmt.Int(b.OdometerKm!.Value) + " كم" : "غير مُدخل"))</td>
+                    <td>@(dev?.GpsTimeUtc is not null ? CodeBus.Core.Services.Fmt.DateTime12(dev!.GpsTimeUtc!.Value) : (b.TrackingLinkedAtUtc is null ? "غير مُدخل" : CodeBus.Core.Services.Fmt.DateTime12(b.TrackingLinkedAtUtc.Value)))</td>
+                    <td>
+                        @if (dev is not null && dev.IsActive)
+                        {
+                            <span class="tag ok">مربوط@(string.IsNullOrWhiteSpace(dev.LiveStatus) ? "" : " — " + dev.LiveStatus)</span>
+                        }
+                        else
+                        {
+                            <span class="tag warn">لا يوجد جهاز مسجّل عند المزوّد</span>
+                        }
+                    </td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <form method="post" asp-action="LinkTracking" class="row" style="gap:4px;flex-wrap:wrap;align-items:flex-end">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="busId" value="@b.Id" />
+                                <input name="imei" placeholder="IMEI" dir="ltr" style="max-width:140px" value="@(dev?.Imei)" />
+                                <input name="portalDeviceId" placeholder="deviceid" dir="ltr" style="max-width:100px" value="@(dev?.PortalDeviceId)" />
+                                <input name="startOdometerKm" type="number" step="0.1" min="0" placeholder="عدّاد البداية" dir="ltr" style="max-width:110px" />
+                                <button type="submit" class="btn btn-sm btn-ghost">ربط</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="sub small" style="margin-top:8px">
+        هذه الشاشة للتتبع وحده: مزوّد التتبع ورقم التتبع ورقم اللوحة وحالة الربط وآخر قراءة عداد. الربط للقراءة فقط — لا يُرسل النظام أي أمر إلى مزوّد التتبع، وحتى يصل المفتاح تعرض الشاشة ما سجّله المالك فقط.
+    </div>
+</div>

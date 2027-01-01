@@ -1,0 +1,71 @@
+@model CodeBus.Core.Services.EmployeeStatement
+@{
+    ViewData["Title"] = "كشف حساب الموظف";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">@Model.FullName</h3>
+            <div class="card-sub">@Model.Job · من @Model.FromDate إلى @Model.ToDate</div>
+        </div>
+        <a class="btn btn-ghost btn-sm" asp-controller="Attendance" asp-action="Index">رجوع</a>
+    </div>
+</div>
+
+<div class="grid grid-4" style="margin-top:16px">
+    <div class="card stat"><div class="label">أيام الحضور</div><div class="value num">@Fmt.Int(Model.DaysPresent)</div><div class="hint">سجلات غير ملغاة</div></div>
+    <div class="card stat"><div class="label">التأخير</div><div class="value num">@Fmt.Int(Model.LateMinutes) دقيقة</div><div class="hint">مبكر: @Fmt.Int(Model.EarlyMinutes) دقيقة</div></div>
+    <div class="card stat"><div class="label">الخصومات</div><div class="value num">@Fmt.Money(Model.Deductions)</div><div class="hint">من الحضور</div></div>
+    <div class="card stat money"><div class="label">الصافي</div><div class="value num">@Fmt.Money(Model.Net)</div><div class="hint">الراتب @Fmt.Money(Model.Salary) ناقص الخصم</div></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">التحصيلات</h3><div class="card-sub">@Fmt.Int(Model.CollectionsCount) تحصيلًا بإجمالي @Fmt.Money(Model.CollectionsTotal)</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>التاريخ</th><th>المبلغ</th><th>الطريقة</th><th>البيان</th><th>المرجع</th></tr></thead>
+            <tbody>
+            @if (Model.Collections.Count == 0)
+            {
+                <tr><td colspan="5" class="muted">لا تحصيلات في هذه الفترة.</td></tr>
+            }
+            @foreach (var c in Model.Collections)
+            {
+                <tr>
+                    <td class="small">@Fmt.DateTime12(c.OccurredAtUtc)</td>
+                    <td class="num money-in">@Fmt.Money(c.Amount)</td>
+                    <td class="small">@c.Method</td>
+                    <td class="small">@(string.IsNullOrWhiteSpace(c.Note) ? "—" : c.Note)</td>
+                    <td class="mono small">@c.ReferenceNumber</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">الحضور</h3><div class="card-sub">يوم بيوم.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>اليوم</th><th>حضور</th><th>انصراف</th><th>تأخير</th><th>مبكر</th><th>خصم</th></tr></thead>
+            <tbody>
+            @if (Model.Attendance.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">لا سجلات حضور في هذه الفترة.</td></tr>
+            }
+            @foreach (var a in Model.Attendance)
+            {
+                <tr>
+                    <td class="mono small">@a.Date</td>
+                    <td class="small">@(a.CheckInAtUtc is null ? "—" : Fmt.Time12(a.CheckInAtUtc.Value))</td>
+                    <td class="small">@(a.CheckOutAtUtc is null ? "—" : Fmt.Time12(a.CheckOutAtUtc.Value))</td>
+                    <td class="num">@a.LateMinutes</td>
+                    <td class="num">@a.EarlyMinutes</td>
+                    <td class="num">@Fmt.Money(a.Deduction)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

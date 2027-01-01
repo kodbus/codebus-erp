@@ -1,0 +1,47 @@
+@model IReadOnlyList<CodeBus.Core.Services.DriveBackupService.DriveFile>
+@{
+    ViewData["Title"] = "نسخ Google Drive";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">نسخ Google Drive</h3>
+            <div class="card-sub">زر «تحقّق» ينزّل الملف من Drive ويقرأ سطور المستخدمين فيه: هل تحمل كلمة مرور أم لا.</div>
+        </div>
+        <a class="btn btn-sm btn-ghost" asp-action="Index">شاشة النسخ</a>
+    </div>
+    @if (ViewData["DriveError"] is string err)
+    {
+        <div class="alert alert-warn">@err</div>
+    }
+    else if (Model.Count == 0)
+    {
+        <div class="empty">لا نسخ في مجلد Drive بعد.</div>
+    }
+    else
+    {
+        <div style="overflow:auto">
+            <table class="table">
+                <thead><tr><th>الملف</th><th>الحجم</th><th>التاريخ</th><th>تحقق</th></tr></thead>
+                <tbody>
+                @foreach (var f in Model)
+                {
+                    <tr>
+                        <td dir="ltr">@f.Name</td>
+                        <td>@((f.Bytes / 1024)) ك.ب</td>
+                        <td dir="ltr">@(f.CreatedUtc?.ToString("yyyy-MM-dd HH:mm") ?? "-")</td>
+                        <td>
+                            <form method="post" asp-action="DriveVerify" style="display:inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="fileId" value="@f.Id" />
+                                <input type="hidden" name="name" value="@f.Name" />
+                                <button type="submit" class="btn btn-sm btn-primary">🔍 تحقّق</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

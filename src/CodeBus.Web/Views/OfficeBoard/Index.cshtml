@@ -1,0 +1,68 @@
+@{
+    ViewData["Title"] = "مقارنة المكاتب";
+    var board = ViewData["Board"] as CodeBus.Core.Services.OfficeBoardService.Board;
+    var rows = board?.Rows ?? (IReadOnlyList<CodeBus.Core.Services.OfficeBoardService.Row>)new List<CodeBus.Core.Services.OfficeBoardService.Row>();
+    var from = ViewData["From"] as string ?? "";
+    var to = ViewData["To"] as string ?? "";
+    var group = ViewData["Group"] as string ?? "";
+    var seesAll = ViewData["SeesAll"] as bool? ?? false;
+}
+<div class="ptop">
+    <div>
+        <h1>📊 مقارنة المكاتب</h1>
+        <div class="sub">إيراد الفترة، ونسبة الإشغال، والمتبقي على الركاب لكل مكتب — مرتّبة بالإيراد. الأرقام من التذاكر والرحلات المسجّلة فقط.</div>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <form method="get" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <span style="flex:1;min-width:140px"><label class="sub small">من تاريخ</label>
+            <input type="date" name="from" value="@from" style="width:100%" /></span>
+        <span style="flex:1;min-width:140px"><label class="sub small">إلى تاريخ</label>
+            <input type="date" name="to" value="@to" style="width:100%" /></span>
+        <span style="flex:1;min-width:150px"><label class="sub small">المجموعة</label>
+            <select name="group" style="width:100%">
+                <option value="">— كل المجموعات —</option>
+                <option value="said" selected="@(group == "said")">مجموعة الصعيد</option>
+                <option value="cairo" selected="@(group == "cairo")">مجموعة القاهرة</option>
+            </select></span>
+        <span><button type="submit" class="btn btn-primary">عرض</button></span>
+    </form>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <div class="tripnums">
+        <div><div class="k">إيراد الفترة</div><div class="v num">@CodeBus.Core.Services.Fmt.Money(board?.TotalRevenue ?? 0m)</div></div>
+        <div><div class="k">عدد التذاكر</div><div class="v num">@CodeBus.Core.Services.Fmt.Int(board?.TotalTickets ?? 0)</div></div>
+        <div><div class="k">الإشغال</div><div class="v num">@((board?.TotalOccupancy ?? 0).ToString("0.0"))٪</div></div>
+        <div><div class="k">المتبقي على الركاب</div><div class="v num" style="color:#b45309">@CodeBus.Core.Services.Fmt.Money(board?.TotalDue ?? 0m)</div></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-wrap"><table class="table">
+        <thead><tr><th>#</th><th>المكتب</th><th>المجموعة</th><th>تذاكر</th><th>إيراد</th><th>مقاعد مباعة</th><th>سعة</th><th>الإشغال</th><th>متبقٍ على الركاب</th></tr></thead>
+        <tbody>
+        @{ var i = 0; }
+        @foreach (var r in rows)
+        {
+            i++;
+            <tr>
+                <td class="small">@i</td>
+                <td><b>@r.OfficeName</b></td>
+                <td class="small">@(r.Group == "said" ? "الصعيد" : r.Group == "cairo" ? "القاهرة" : "—")</td>
+                <td>@CodeBus.Core.Services.Fmt.Int(r.Tickets)</td>
+                <td>@CodeBus.Core.Services.Fmt.Money(r.Revenue)</td>
+                <td>@CodeBus.Core.Services.Fmt.Int(r.SoldSeats)</td>
+                <td>@CodeBus.Core.Services.Fmt.Int(r.Capacity)</td>
+                <td>@r.OccupancyPercent.ToString("0.0")٪</td>
+                <td style="color:@(r.Due > 0 ? "#b45309" : "#166534")">@CodeBus.Core.Services.Fmt.Money(r.Due)</td>
+            </tr>
+        }
+        @if (rows.Count == 0)
+        {
+            <tr><td colspan="9" class="sub">لا مكاتب مطابقة لهذه التصفية.</td></tr>
+        }
+        </tbody>
+    </table></div>
+</div>

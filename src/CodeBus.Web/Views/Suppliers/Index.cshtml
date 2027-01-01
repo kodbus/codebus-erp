@@ -1,0 +1,157 @@
+@model IReadOnlyList<SupplierRow>
+@{
+    ViewData["Title"] = "الموردون";
+    var total = Model.Sum(r => r.Balance);
+    var withDue = Model.Count(r => r.Balance > 0);
+}
+<div class="ptop">
+    <div>
+        <h1>الموردون</h1>
+        <div class="sub">سجل الموردين وأرصدتهم وكشف حساب كل مورد</div>
+    </div>
+    <button class="btn or" type="button" onclick="openBox('supBox')">＋ مورد جديد</button>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="kpis">
+    <div class="kpi"><span>مورد</span><b>@Fmt.Int(Model.Count)</b></div>
+    <div class="kpi"><span>إجمالي المستحق للموردين</span><b class="neg">@Fmt.Money(total)</b></div>
+    <div class="kpi"><span>عليهم مستحق</span><b>@Fmt.Int(withDue)</b></div>
+</div>
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا موردين بعد. أضف أول مورد ثم سجّل فواتير الشراء.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>المورد</th><th>النوع</th><th>الهاتف</th><th>فواتير</th><th>المشتريات</th><th>المدفوع</th><th>الرصيد</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var s in Model)
+                {
+                    <tr>
+                        <td><b>@s.Name</b></td>
+                        <td>@s.Kind</td>
+                        <td dir="ltr">@s.Phone</td>
+                        <td class="num">@Fmt.Int(s.Invoices)</td>
+                        <td class="num">@Fmt.Money(s.Buys)</td>
+                        <td class="num">@Fmt.Money(s.Pays)</td>
+                        <td class="num @(s.Balance > 0 ? "neg" : "")"><b>@Fmt.Money(s.Balance)</b></td>
+                        <td>
+                            <a class="btn btn-sm btn-ghost" asp-action="Statement" asp-route-id="@s.Id">كشف حساب</a>
+                            <form method="post" asp-action="Pay" style="display:inline-flex;gap:4px;align-items:center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="supplierId" value="@s.Id" />
+                                <input name="amount" type="number" step="0.5" min="0.5" placeholder="دفعة" style="max-width:90px" />
+                                <input name="note" placeholder="ملاحظة" style="max-width:110px" />
+                                <button type="submit" class="btn btn-sm or">💰 دفعة</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+
+@{
+    var notes = ViewData["Notes"] as IReadOnlyList<CodeBus.Core.Services.SupplierService.NoteRow> ?? new List<CodeBus.Core.Services.SupplierService.NoteRow>();
+}
+<div class="card" style="margin-top:12px">
+    <h3 class="card-title">إشعارات الموردين (مرتجع أو خصم أو زيادة)</h3>
+    <div class="sub" style="margin-bottom:8px">الإشعار الدائن يُنقص المستحق للمورد (مرتجع أو خصم)، والمدين يزيده. لا يمسّ الخزينة ولا يُرحّل قيدًا، والإلغاء بقيد عكسي بلا حذف.</div>
+    <form method="post" asp-action="Note">
+        @Html.AntiForgeryToken()
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+            <label>المورد
+                <select name="supplierId" required style="max-width:220px">
+                    <option value="">— اختر المورد —</option>
+                    @foreach (var s in Model)
+                    {
+                        <option value="@s.Id">@s.Name</option>
+                    }
+                </select>
+            </label>
+            <label>النوع
+                <select name="kind" style="max-width:190px">
+                    <option value="credit">دائن (مرتجع/خصم)</option>
+                    <option value="debit">مدين (زيادة)</option>
+                </select>
+            </label>
+            <label>المبلغ (ج.م)
+                <input name="amount" type="number" step="0.01" min="0.01" required dir="ltr" style="max-width:140px" />
+            </label>
+            <label>التاريخ
+                <input name="date" type="date" lang="en-GB" style="max-width:160px" />
+            </label>
+            <label>السبب
+                <input name="reason" required style="max-width:240px" placeholder="مرتجع قطع / خصم اتفاق…" />
+            </label>
+            <button class="btn" type="submit">تسجيل الإشعار</button>
+        </div>
+    </form>
+    @if (notes.Count > 0)
+    {
+        <div class="table-wrap" style="margin-top:10px">
+            <table>
+                <thead><tr><th>المورد</th><th>النوع</th><th>المبلغ</th><th>التاريخ</th><th>السبب</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var n in notes)
+                {
+                    <tr>
+                        <td data-l="المورد" class="small">@n.Supplier</td>
+                        <td data-l="النوع" class="small">@CodeBus.Core.Domain.SupplierNote.KindName(n.Kind)</td>
+                        <td data-l="المبلغ" class="num">@Fmt.Money(n.Amount)</td>
+                        <td data-l="التاريخ" class="small">@n.Date</td>
+                        <td data-l="السبب" class="small">@n.Reason</td>
+                        <td data-l="الحالة" class="small">@(n.Cancelled ? "ملغى" : "ساري")</td>
+                        <td>
+                            @if (!n.Cancelled)
+                            {
+                                <form method="post" asp-action="CancelNote" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@n.Id" />
+                                    <button class="btn btn-sm btn-ghost" type="submit">إلغاء</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="box" id="supBox" hidden>
+    <div class="card">
+        <h3 class="card-title">مورد جديد</h3>
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <div class="form-grid">
+                <div class="field"><label>اسم المورد</label><input name="name" required /></div>
+                <div class="field"><label>النوع</label><input name="kind" placeholder="قطع غيار / وقود / عام" /></div>
+                <div class="field"><label>الهاتف</label><input name="phone" dir="ltr" /></div>
+                <div class="field"><label>ملاحظة</label><input name="note" /></div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn gray" onclick="closeBox('supBox')">إغلاق</button>
+                <button type="submit" class="btn or">حفظ</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -1,0 +1,187 @@
+@model CodeBus.Web.Controllers.WalletPageModel
+@{
+    ViewData["Title"] = "محفظة الراكب";
+    var canApprove = (bool)(ViewData["CanApprove"] ?? false);
+    var phone = (string)(ViewData["Phone"] ?? "");
+    var company = (string)(ViewData["CompanyPhone"] ?? "");
+}
+<div class="page-head">
+    <div>
+        <h1 class="page-title">محفظة الراكب</h1>
+        <div class="sub">رصيد يُشحن ويُخصم منه عند الحجز. الشحن النقدي يُعتمد فورًا، وشحن التحويل يبقى معلّقًا حتى يعتمده المحاسب.</div>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <form method="get" class="filters" style="margin:0">
+        <div class="field" style="flex:1;min-width:220px">
+            <label>رقم هاتف الراكب</label>
+            <input name="phone" value="@phone" placeholder="01xxxxxxxxx" dir="ltr" />
+        </div>
+        <div class="field"><label>&nbsp;</label><button class="btn btn-primary" type="submit">بحث</button></div>
+    </form>
+</div>
+
+@if (Model.Wallet is null)
+{
+    <div class="card"><p class="sub">اكتب رقم الهاتف لعرض الرصيد، أو ابحث عن رقم جديد لشحنه أول مرة.</p></div>
+}
+else
+{
+    <div class="kpis" style="margin-bottom:12px">
+        <div class="kpi"><span>الرصيد المتاح</span><b>@Fmt.Money(Model.Balance)</b></div>
+        <div class="kpi"><span>الراكب</span><b style="font-size:18px">@Model.Wallet.PassengerName</b></div>
+        <div class="kpi"><span>الجوال</span><b style="font-size:18px" dir="ltr">@Model.Wallet.Phone</b></div>
+    </div>
+}
+
+<div class="card" style="margin-bottom:12px">
+    <div class="card-head"><h3 class="card-title">شحن رصيد</h3></div>
+    <form method="post" asp-action="TopUp" class="filters" style="margin:0">
+        @Html.AntiForgeryToken()
+        <div class="field"><label>رقم الهاتف</label><input name="phone" value="@phone" dir="ltr" required /></div>
+        <div class="field"><label>اسم الراكب</label><input name="name" value="@Model.Wallet?.PassengerName" /></div>
+        <div class="field"><label>المبلغ (ج.م)</label><input name="amount" type="number" step="0.5" min="0.5" required style="max-width:130px" /></div>
+        <div class="field">
+            <label>طريقة الشحن</label>
+            <select name="method">
+                <option value="1">نقدًا في المكتب</option>
+                <option value="2">تحويل إنستاباي</option>
+                <option value="3">محفظة إلكترونية</option>
+            </select>
+        </div>
+        <div class="field"><label>رقم العملية (للتحويل)</label><input name="reference" placeholder="إلزامي في التحويل" dir="ltr" /></div>
+        <div class="field"><label>ملاحظة</label><input name="note" /></div>
+        <div class="field"><label>&nbsp;</label><button class="btn btn-primary" type="submit">شحن</button></div>
+    </form>
+    <div class="row" style="gap:14px;align-items:center;margin-top:10px;flex-wrap:wrap">
+        <div style="text-align:center;min-width:190px">
+            @{
+                var canPick = ViewData["CanPickOffice"] is true;
+                var picks = ViewData["Offices"] as List<CodeBus.Web.Controllers.OfficePick> ?? new List<CodeBus.Web.Controllers.OfficePick>();
+                var myOffice = ViewData["MyOfficeName"] as string;
+            }
+            @if (canPick && picks.Count > 0)
+            {
+                <select id="payOfficeSel" style="margin-bottom:6px;max-width:190px">
+                    @foreach (var o in picks)
+                    {
+                        <option value="@o.Id" data-token="@(o.Token ?? "")">@o.Name</option>
+                    }
+                </select>
+            }
+            else if (!string.IsNullOrWhiteSpace(myOffice))
+            {
+                <div class="small" style="margin-bottom:6px;font-weight:700">@myOffice</div>
+            }
+            <img id="payQr" src="/Wallet/QrOffice" alt="رمز دفع المكتب" style="width:140px;height:140px;border:1px solid #e2e8f0;border-radius:10px;padding:6px;background:#fff" />
+            <div class="small" id="payUrl" dir="ltr" style="margin-top:4px;color:#0b1f3a;font-size:11px;word-break:break-all"></div>
+            <div class="small" dir="ltr" style="margin-top:2px;font-weight:700;color:#0b1f3a">@company</div>
+        </div>
+        <div class="sub" style="max-width:420px">
+            امسح الرمز من هاتف الراكب لفتح صفحة الدفع الإلكتروني لهذا المكتب (محفظة إلكترونية أو إنستاباي)، ثم يكتب رقم العملية هنا.
+            ومن يريد التحويل اليدوي: رقم الشركة <b dir="ltr">@company</b> مكتوب تحت الرمز.
+            الشحن التحويل يبقى معلّقًا حتى يعتمده المحاسب.
+        </div>
+    </div>
+    </div>
+</div>
+
+@if (canApprove && Model.Pending.Count > 0)
+{
+    <div class="card" style="margin-bottom:12px">
+        <div class="card-head"><h3 class="card-title">شحنات بانتظار اعتماد المحاسب (@Model.Pending.Count)</h3></div>
+        <table>
+            <thead><tr><th>#</th><th>المبلغ</th><th>الطريقة</th><th>رقم العملية</th><th>الوقت</th><th>القرار</th></tr></thead>
+            <tbody>
+            @foreach (var p in Model.Pending)
+            {
+                <tr>
+                    <td>@p.Id</td>
+                    <td class="num">@Fmt.Money(p.Amount)</td>
+                    <td>@CodeBus.Core.Services.WalletService.MethodName(p.Method)</td>
+                    <td dir="ltr">@(p.Reference ?? "—")</td>
+                    <td>@Fmt.DateTime12(p.CreatedAtUtc)</td>
+                    <td>
+                        <form method="post" asp-action="Decide" class="row" style="gap:6px;margin:0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@p.Id" />
+                            <input type="hidden" name="phone" value="@phone" />
+                            <input name="note" placeholder="ملاحظة/سبب" style="max-width:150px" />
+                            <button class="btn btn-primary btn-sm" type="submit" name="approve" value="true">اعتماد</button>
+                            <button class="btn btn-ghost btn-sm" type="submit" name="approve" value="false">رفض</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (Model.Wallet is not null)
+{
+    <div class="card">
+        <div class="card-head"><h3 class="card-title">حركات المحفظة</h3></div>
+        @if (Model.History.Count == 0)
+        {
+            <p class="sub">لا حركات بعد.</p>
+        }
+        else
+        {
+            <table>
+                <thead><tr><th>#</th><th>النوع</th><th>الطريقة</th><th>المبلغ</th><th>الحالة</th><th>رقم العملية</th><th>الوقت</th><th>إيصال</th></tr></thead>
+                <tbody>
+                @foreach (var t in Model.History)
+                {
+                    var credit = t.Direction == CodeBus.Core.Domain.WalletDirection.Credit;
+                    <tr>
+                        <td>@t.Id</td>
+                        <td>@(credit ? "شحن" : "خصم")</td>
+                        <td>@CodeBus.Core.Services.WalletService.MethodName(t.Method)</td>
+                        <td class="num" style="color:@(credit ? "#16a34a" : "#dc2626")">@(credit ? "+" : "−")@Fmt.Money(t.Amount)</td>
+                        <td>
+                            @switch (t.Status)
+                            {
+                                case CodeBus.Core.Domain.WalletStatus.Approved: <span class="badge">معتمد</span> break;
+                                case CodeBus.Core.Domain.WalletStatus.Pending: <span class="badge" style="background:#b45309">معلّق</span> break;
+                                default: <span class="badge" style="background:#b42318">مرفوض</span> break;
+                            }
+                        </td>
+                        <td dir="ltr">@(t.Reference ?? "—")</td>
+                        <td>@Fmt.DateTime12(t.CreatedAtUtc)</td>
+                        <td><a class="btn btn-ghost btn-sm" asp-action="Receipt" asp-route-id="@t.Id">إيصال</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+<script>
+    (function () {
+        var sel = document.getElementById('payOfficeSel');
+        var img = document.getElementById('payQr');
+        var url = document.getElementById('payUrl');
+        function refresh(id, token) {
+            if (img) img.src = '/Wallet/QrOffice?officeId=' + encodeURIComponent(id) + '&t=' + Date.now();
+            if (url) url.textContent = token ? (location.origin + '/pay/' + token) : '— لم يُفعّل الدفع الإلكتروني لهذا المكتب بعد —';
+        }
+        if (sel) {
+            var saved = (document.cookie.match(/walletOffice=(\d+)/) || [])[1];
+            if (saved) { var opt = sel.querySelector('option[value="' + saved + '"]'); if (opt) sel.value = saved; }
+            var apply = function () {
+                var o = sel.options[sel.selectedIndex];
+                document.cookie = 'walletOffice=' + sel.value + ';path=/;max-age=2592000';
+                refresh(sel.value, o.getAttribute('data-token'));
+            };
+            sel.addEventListener('change', apply);
+            apply();
+        } else {
+            var first = document.querySelector('#payQr');
+            if (first) { var u = first.getAttribute('src') || ''; }
+            var t = (window.__payToken || '');
+            if (url && t) url.textContent = location.origin + '/pay/' + t;
+        }
+    })();
+</script>

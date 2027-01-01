@@ -1,0 +1,128 @@
+@model object
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "مستندات الموظفين";
+    var docs = ViewData["Docs"] as IReadOnlyList<EmployeeDocService.Row> ?? new List<EmployeeDocService.Row>();
+    var employees = ViewData["Employees"] as IReadOnlyList<Employee> ?? new List<Employee>();
+    var kinds = ViewData["Kinds"] as string[] ?? Array.Empty<string>();
+    var empFilter = (int)(ViewData["EmployeeId"] ?? 0);
+    var inactive = (bool)(ViewData["Inactive"] ?? false);
+    var expiring = docs.Count(d => d.Expiring);
+    var expired = docs.Count(d => d.Expired);
+}
+<div class="ptop">
+    <div>
+        <h1>مستندات الموظفين</h1>
+        <div class="sub">العقود والبطاقات والشهادات وتواريخ انتهائها — لا يُحذف مستند، يُوقف فقط</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Employees" asp-action="Index">👔 الموظفون</a>
+        <a class="btn btn-ghost" asp-controller="Teams" asp-action="Index">👥 الفرق</a>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('docNew').classList.add('show')">＋ مستند</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-warn">@err</div> }
+
+<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#0f2a4a">@docs.Count</div>
+        <div class="sub">مستند مسجَّل</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#b45309">@expiring</div>
+        <div class="sub">ينتهي خلال ٣٠ يومًا</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#dc2626">@expired</div>
+        <div class="sub">منتهٍ</div>
+    </div>
+</div>
+
+<form method="get" class="card" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    <div>
+        <label>الموظف</label>
+        <select name="employeeId" style="min-width:180px">
+            <option value="0">كل الموظفين</option>
+            @foreach (var e in employees)
+            {
+                <option value="@e.Id" selected="@(empFilter == e.Id)">@e.FullName</option>
+            }
+        </select>
+    </div>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="inactive" value="true" checked="@inactive" /> إظهار الموقوف</label>
+    <button type="submit" class="btn btn-ghost">عرض</button>
+</form>
+
+<div class="card">
+    @if (docs.Count == 0)
+    {
+        <div class="sub">لا توجد مستندات مسجَّلة بعد — أضف عقد الموظف من زر «＋ مستند».</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>الموظف</th><th>النوع</th><th>المستند</th><th>الرقم</th><th>من</th><th>إلى</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var d in docs)
+            {
+                var badge = d.Expired ? "منتهٍ" : d.Expiring ? "ينتهي قريبًا" : d.IsActive ? "ساري" : "موقوف";
+                var color = d.Expired ? "#dc2626" : d.Expiring ? "#b45309" : d.IsActive ? "#15803d" : "#6b7280";
+                <tr>
+                    <td>@d.Employee</td>
+                    <td>@d.Kind</td>
+                    <td style="font-weight:700">@d.Title</td>
+                    <td>@(d.Number ?? "—")</td>
+                    <td>@(d.IssuedOn is DateTime i ? Fmt.Date(i) : "—")</td>
+                    <td>@(d.ExpiresOn is DateTime x ? Fmt.Date(x) : "—")</td>
+                    <td style="color:@color;font-weight:700">@badge</td>
+                    <td>
+                        <form method="post" asp-action="Toggle" style="margin:0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@d.Id" />
+                            <input type="hidden" name="employeeId" value="@empFilter" />
+                            <button type="submit" class="btn btn-sm btn-ghost">@(d.IsActive ? "إيقاف" : "تفعيل")</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="modal" id="docNew">
+    <div class="modal-box">
+        <h3 style="margin-top:0">مستند جديد</h3>
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <label>الموظف</label>
+            <select name="employeeId" required>
+                @foreach (var e in employees)
+                {
+                    <option value="@e.Id" selected="@(empFilter == e.Id)">@e.FullName</option>
+                }
+            </select>
+            <label>نوع المستند</label>
+            <select name="kind">
+                @foreach (var k in kinds) { <option value="@k">@k</option> }
+            </select>
+            <label>اسم المستند</label>
+            <input name="title" required minlength="2" placeholder="مثال: عقد عمل ٢٠٢٦" />
+            <label>الرقم (اختياري)</label>
+            <input name="number" />
+            <div class="row">
+                <div style="flex:1"><label>من تاريخ</label><input type="date" lang="en-GB" name="issuedOn" /></div>
+                <div style="flex:1"><label>إلى تاريخ</label><input type="date" lang="en-GB" name="expiresOn" /></div>
+            </div>
+            <label>ملاحظة (اختياري)</label>
+            <input name="note" />
+            <div class="row" style="margin-top:12px">
+                <button type="submit" class="btn btn-primary">حفظ</button>
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('docNew').classList.remove('show')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>

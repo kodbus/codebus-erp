@@ -1,0 +1,145 @@
+@model List<CodeBus.Core.Services.FollowUpService.Row>
+@{
+    ViewData["Title"] = "متابعة العملاء";
+    var stage = ViewData["Stage"] as string ?? "all";
+    var canEdit = ViewData["CanEdit"] as bool? ?? false;
+    var users = ViewData["Users"] as List<CodeBus.Core.Services.FollowUpService.Assignee> ?? new();
+    var overdue = Model.Count(r => r.Overdue);
+    var today = Model.Count(r => r.DueToday);
+    string Active(string s) => (stage == s ? "btn" : "btn btn-ghost");
+}
+<div class="page-head">
+    <div>
+        <h1>متابعة العملاء</h1>
+        <div class="sub">قائمة متابعة بمراحل: عميل محتمل ← تم التواصل ← أُرسل عرض ← تم / خسِر. المتأخر بالأحمر والمستحق اليوم بالبرتقالي. لا تُحرّك مالًا ولا تُرحّل قيدًا.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok))
+{
+    <div class="alert alert-ok">@ok</div>
+}
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err))
+{
+    <div class="alert alert-err">@err</div>
+}
+
+<div class="card" style="margin-bottom:12px">
+    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+        <a class="@Active("all")" asp-action="Index" asp-route-stage="all">الكل (@Model.Count)</a>
+        @foreach (var s in CodeBus.Core.Domain.CustomerFollowUp.Stages)
+        {
+            <a class="@Active(s)" asp-action="Index" asp-route-stage="@s">@CodeBus.Core.Domain.CustomerFollowUp.StageName(s)</a>
+        }
+        <span class="sub" style="margin-inline-start:auto">متأخر: <b style="color:#b42318">@overdue</b> · مستحق اليوم: <b style="color:#b54708">@today</b></span>
+    </div>
+</div>
+
+@if (canEdit)
+{
+    <div class="card" style="margin-bottom:12px">
+        <form method="post" asp-action="Create">
+            @Html.AntiForgeryToken()
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+                <input name="name" placeholder="اسم العميل" required style="max-width:220px" />
+                <input name="phone" placeholder="الهاتف (اختياري)" dir="ltr" style="max-width:170px" />
+                <select name="stage" style="max-width:170px">
+                    @foreach (var s in CodeBus.Core.Domain.CustomerFollowUp.Stages)
+                    {
+                        <option value="@s">@CodeBus.Core.Domain.CustomerFollowUp.StageName(s)</option>
+                    }
+                </select>
+                <input name="nextActionAt" type="date" lang="en-GB" style="max-width:170px" title="موعد الإجراء التالي" />
+                <input name="nextAction" placeholder="الإجراء التالي (اتصال، زيارة…)" style="max-width:240px" />
+                <input name="note" placeholder="ملاحظة" style="max-width:220px" />
+                <select name="assignedUserId" style="max-width:170px" title="المندوب المسؤول">
+                    <option value="">— بلا مندوب —</option>
+                    @foreach (var u in users)
+                    {
+                        <option value="@u.Id">@u.Name</option>
+                    }
+                </select>
+                <button class="btn" type="submit">إضافة متابعة</button>
+            </div>
+        </form>
+    </div>
+}
+
+@if (Model.Count == 0)
+{
+    <div class="card"><div class="sub">لا توجد متابعات في هذه المرحلة بعد. أضف أول متابعة من النموذج أعلاه.</div></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>العميل</th><th>الهاتف</th><th>المرحلة</th><th>الإجراء التالي</th><th>الموعد</th><th>الحالة</th><th>المندوب</th><th>ملاحظة</th><th></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                var f = r.Item;
+                var closed = f.Stage == "won" || f.Stage == "lost";
+                <tr>
+                    <td data-l="العميل" class="small">@f.Name</td>
+                    <td data-l="الهاتف" class="small" dir="ltr">@(string.IsNullOrWhiteSpace(f.Phone) ? "—" : f.Phone)</td>
+                    <td data-l="المرحلة" class="small">
+                        <select name="stage" form="f-@f.Id" @(canEdit ? "" : "disabled") style="max-width:150px">
+                            @foreach (var s in CodeBus.Core.Domain.CustomerFollowUp.Stages)
+                            {
+                                <option value="@s" selected="@(f.Stage == s)">@CodeBus.Core.Domain.CustomerFollowUp.StageName(s)</option>
+                            }
+                        </select>
+                    </td>
+                    <td data-l="الإجراء التالي" class="small"><input name="nextAction" form="f-@f.Id" value="@f.NextAction" @(canEdit ? "" : "disabled") style="max-width:200px" /></td>
+                    <td data-l="الموعد" class="small"><input name="nextActionAt" type="date" lang="en-GB" form="f-@f.Id" value="@(f.NextActionAtUtc?.ToString("yyyy-MM-dd"))" @(canEdit ? "" : "disabled") style="max-width:150px" /></td>
+                    <td data-l="الحالة" class="small">
+                        @if (closed)
+                        {
+                            <span class="pill">@CodeBus.Core.Domain.CustomerFollowUp.StageName(f.Stage)</span>
+                        }
+                        else if (r.Overdue)
+                        {
+                            <span class="pill" style="background:#fee4e2;color:#b42318">متأخر</span>
+                        }
+                        else if (r.DueToday)
+                        {
+                            <span class="pill" style="background:#fef0c7;color:#b54708">مستحق اليوم</span>
+                        }
+                        else
+                        {
+                            <span class="sub">—</span>
+                        }
+                    </td>
+                    <td data-l="المندوب" class="small">
+                        <select name="assignedUserId" form="f-@f.Id" @(canEdit ? "" : "disabled") style="max-width:150px">
+                            <option value="">— بلا مندوب —</option>
+                            @foreach (var u in users)
+                            {
+                                <option value="@u.Id" selected="@(f.AssignedUserId == u.Id)">@u.Name</option>
+                            }
+                        </select>
+                    </td>
+                    <td data-l="ملاحظة" class="small"><input name="note" form="f-@f.Id" value="@f.Note" @(canEdit ? "" : "disabled") style="max-width:180px" /></td>
+                    <td>
+                        @if (canEdit)
+                        {
+                            <button class="btn btn-sm" type="submit" form="f-@f.Id">حفظ</button>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @foreach (var r in Model)
+    {
+        <form id="f-@r.Item.Id" method="post" asp-action="Update" style="display:none">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@r.Item.Id" />
+        </form>
+    }
+}

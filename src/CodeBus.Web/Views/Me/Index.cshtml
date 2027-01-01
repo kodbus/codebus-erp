@@ -1,0 +1,266 @@
+@model EmployeePortalViewModel
+@{
+    ViewData["Title"] = "بوابتي";
+    var d = Model.Data;
+    var tabs = new (string Key, string Label)[] { ("today", "اليوم"), ("requests", "طلباتي"), ("salary", "مرتبي"), ("attendance", "حضوري") };
+}
+<div class="ptop">
+    <div>
+        <h1>🧑‍💼 بوابتي</h1>
+        <div class="sub">@(d.Employee is null ? "حسابك غير مرتبط بموظف بعد — راجع الإدارة." : $"{d.Employee.FullName} — {d.Employee.Job}")</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+        @foreach (var t in tabs)
+        {
+            <a class="btn @(Model.Tab == t.Key ? "btn-primary" : "btn-ghost")" asp-action="Index" asp-route-tab="@t.Key">@t.Label</a>
+        }
+    </div>
+</div>
+
+@if (d.Employee is null)
+{
+    <div class="card" style="margin-top:16px"><p class="muted">لا يوجد سجل موظف مرتبط بحسابك. اطلب من الإدارة ربط حسابك.</p></div>
+    <div class="card" style="margin-top:12px"><b>حقوقي</b>
+        <p class="muted" style="margin:6px 0 0">تظهر هنا الإجازات والحضور والراتب المستحق والخصم والمكافآت فور ربط سجلك بحسابك — لا نعرض أرقامًا بلا سجل.</p></div>
+}
+else if (true)
+{
+    var leaveDays = ViewData["LeaveApprovedDays"] as int? ?? 0;
+    var leavePending = ViewData["LeavePendingCount"] as int? ?? 0;
+    var bonuses = ViewData["MyBonuses"] as List<CodeBus.Core.Domain.EmployeeBonus> ?? new List<CodeBus.Core.Domain.EmployeeBonus>();
+    <div class="card" style="margin-top:12px;border:2px solid #f5a623;background:#fffaf0">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <b>⏰ مناوبتي القادمة</b>
+            @if (d.Next is not null)
+            {
+                <span class="sub small">@(d.Next.DaysAway == 0 ? "اليوم" : d.Next.DaysAway == 1 ? "غدًا" : $"بعد {d.Next.DaysAway} يومًا")</span>
+            }
+        </div>
+        @if (d.Next is null)
+        {
+            <div class="sub" style="margin-top:8px">لا مناوبة مجدولة لك في الأسبوعين القادمين — راجع الإدارة إن كان هذا غير متوقع.</div>
+        }
+        else
+        {
+            <div class="tripnums" style="margin-top:8px">
+                <div><div class="k">اليوم</div><div class="v"><b>@d.Next.Weekday</b> <span class="small mono" dir="ltr">@d.Next.Date</span></div></div>
+                <div><div class="k">الوردية</div><div class="v"><b>@d.Next.TypeName</b></div></div>
+                <div><div class="k">الموعد</div><div class="v">@d.Next.Start — @d.Next.End</div></div>
+            </div>
+        }
+    </div>
+
+    <div class="card" style="margin-top:12px;border:1px solid #bfdbfe;background:#f8fbff">
+        <b>🧾 حقوقي الآن</b>
+        <div class="tripnums" style="margin-top:8px">
+            <div><div class="k">راتبي المستحق هذا الشهر</div><div class="v num"><b>@Fmt.Money(d.Net)</b></div></div>
+            <div><div class="k">خصم الشهر</div><div class="v num">@Fmt.Money(d.Deductions)</div></div>
+            <div><div class="k">حضوري هذا الشهر</div><div class="v num">@d.MonthDays <span class="small">يومًا</span></div></div>
+            <div><div class="k">تأخيري هذا الشهر</div><div class="v num">@d.MonthLateMinutes <span class="small">دقيقة</span></div></div>
+            <div><div class="k">إجازات معتمدة هذا العام</div><div class="v num">@leaveDays <span class="small">يومًا</span></div></div>
+            <div><div class="k">طلبات إجازة معلّقة</div><div class="v num">@leavePending</div></div>
+        </div>
+        <div class="sub small" style="margin-top:6px">الأرقام كلها من سجلك أنت. «رصيد الإجازات المتبقي» يحتاج تحديد استحقاق سنوي لكل موظف في الإعدادات — لا نخترعه، ولهذا نعرض المعتمد فعليًا.</div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+        <b>خصمي ومكافآتي</b>
+        @if (bonuses.Count == 0)
+        {
+            <p class="muted" style="margin:6px 0 0">لا مكافآت ولا خصومات مسجَّلة باسمك بعد. خصم الحضور يظهر أعلاه محسوبًا من سجلك.</p>
+        }
+        else
+        {
+            <div class="table-wrap" style="margin-top:8px">
+                <table>
+                    <thead><tr><th>النوع</th><th>المبلغ</th><th>السبب</th><th>لشهر</th><th>الحالة</th></tr></thead>
+                    <tbody>
+                    @foreach (var b in bonuses)
+                    {
+                        <tr>
+                            <td>@b.Kind</td>
+                            <td class="num">@Fmt.Money(b.Amount)</td>
+                            <td>@(string.IsNullOrWhiteSpace(b.Reason) ? "—" : b.Reason)</td>
+                            <td>@b.ForMonth</td>
+                            <td>@b.Status</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
+else if (Model.Tab == "today")
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">يومي — @d.Today</h3>
+            <div class="card-sub">ورديتك اليوم @d.Upcoming[0].Start حتى @d.Upcoming[0].End</div></div></div>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+            @if (d.TodayRecord is null)
+            {
+                <form method="post" asp-action="CheckIn">@Html.AntiForgeryToken()<button class="btn btn-primary" type="submit">تسجيل حضور</button></form>
+            }
+            else
+            {
+                <span class="badge badge-ok">حضور @(d.TodayRecord.CheckInAtUtc is DateTime ci0 ? Fmt.DateTime12(ci0) : "—")</span>
+                @if (d.TodayRecord.LateMinutes > 0)
+                {
+                    <span class="badge badge-danger">تأخير @d.TodayRecord.LateMinutes دقيقة</span>
+                }
+                @if (d.TodayRecord.CheckOutAtUtc is null)
+                {
+                    <form method="post" asp-action="CheckOut">@Html.AntiForgeryToken()<button class="btn btn-navy" type="submit">تسجيل انصراف</button></form>
+                }
+                else
+                {
+                    <span class="badge">انصراف @Fmt.DateTime12(d.TodayRecord.CheckOutAtUtc.Value)</span>
+                }
+            }
+        </div>
+        <p class="card-sub" style="margin-top:8px">حضور هذا الشهر: @d.MonthDays يومًا · تأخير @d.MonthLateMinutes دقيقة · خصم @Fmt.Money(d.Deductions)</p>
+    </div>
+
+    @if (ViewData["MyDay"] is CodeBus.Core.Services.MyDayService.MyDay myDay)
+    {
+        <div class="card" style="margin-top:16px">
+            <div class="card-head"><div><h3 class="card-title">عليّ اليوم</h3>
+                <div class="card-sub">رحلاتي كسائق أو مشرف · تذاكري التي أصدرتها · طلباتي المعلّقة</div></div></div>
+            <div class="row" style="gap:10px;flex-wrap:wrap">
+                <div class="card" style="flex:1;min-width:130px;margin:0;text-align:center"><div class="card-sub">رحلاتي</div><div style="font-size:22px;font-weight:800">@myDay.Trips.Count</div></div>
+                <div class="card" style="flex:1;min-width:130px;margin:0;text-align:center"><div class="card-sub">تذاكري اليوم</div><div style="font-size:22px;font-weight:800">@myDay.TicketsIssued</div><div class="small">@Fmt.Money(myDay.TicketsTotal)</div></div>
+                <div class="card" style="flex:1;min-width:130px;margin:0;text-align:center"><div class="card-sub">طلبات معلّقة</div><div style="font-size:22px;font-weight:800">@myDay.PendingRequests</div></div>
+            </div>
+            @if (myDay.Trips.Count > 0)
+            {
+                <table class="tbl" style="margin-top:10px">
+                    <thead><tr><th>الرحلة</th><th>الخط</th><th>الحافلة</th><th>دوري</th><th>التحرك</th><th>مبيع</th><th>الحالة</th></tr></thead>
+                    <tbody>
+                    @foreach (var t in myDay.Trips)
+                    {
+                        <tr>
+                            <td class="mono small">@t.Code</td>
+                            <td>@t.LineName</td>
+                            <td>@t.BusNumber</td>
+                            <td>@t.Role</td>
+                            <td class="num">@Fmt.DateTime12(t.DepartureAtUtc)</td>
+                            <td class="num">@t.Sold / @t.Capacity</td>
+                            <td>@t.Status</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">ورديات الأسبوعين القادمين</h3>
+            <div class="card-sub">من جدول ورديتك اليومية، مع ما سُجّل فعلًا من حضور وانصراف</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>اليوم</th><th>الوردية</th><th>من</th><th>إلى</th><th>حضور</th><th>انصراف</th><th>تأخير (د)</th></tr></thead>
+                <tbody>
+                    @foreach (var s in d.Upcoming)
+                    {
+                        <tr>
+                            <td class="small">@s.Date</td>
+                            <td class="small">@s.Weekday</td>
+                            <td class="small">@(string.IsNullOrWhiteSpace(s.Planned) ? "—" : s.Planned)</td>
+                            <td class="small">@s.Start</td>
+                            <td class="small">@s.End</td>
+                            <td class="small">@(s.InTime ?? "—")</td>
+                            <td class="small">@(s.OutTime ?? "—")</td>
+                            <td class="num">@s.LateMinutes</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (Model.Tab == "requests")
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">طلباتي</h3><div class="card-sub">طلبات الصرف وتسوية العهدة التي قدّمتها وحالتها</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>المرجع</th><th>النوع</th><th>البيان</th><th>المبلغ</th><th>الحالة</th><th>الموافقات</th></tr></thead>
+                <tbody>
+                @if (Model.MyRequests.Count == 0)
+                {
+                    <tr><td colspan="6" class="muted">لا طلبات لك بعد.</td></tr>
+                }
+                @foreach (var r in Model.MyRequests)
+                {
+                    <tr>
+                        <td class="mono small">@r.Request.Reference</td>
+                        <td class="small">@ApprovalService.KindName(r.Request.Kind)</td>
+                        <td class="small">@r.Request.Title</td>
+                        <td class="num">@Fmt.Money(r.Request.Amount)</td>
+                        <td class="small">@ApprovalService.StatusName(r.Request.Status)</td>
+                        <td class="small">@r.Request.ApprovalsCount / @r.Request.RequiredLevels</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (Model.Tab == "salary")
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">مرتبي</h3><div class="card-sub">الشهر الحالي حتى @d.Today</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>البند</th><th>المبلغ</th></tr></thead>
+                <tbody>
+                    <tr><td>المرتب الأساسي</td><td class="num">@Fmt.Money(d.Salary)</td></tr>
+                    <tr><td>خصم التأخير والانصراف المبكر (@d.MonthLateMinutes دقيقة تأخير)</td><td class="num money-out">@Fmt.Money(d.Deductions)</td></tr>
+                    <tr><td><strong>الصافي المتوقع</strong></td><td class="num"><strong>@Fmt.Money(d.Net)</strong></td></tr>
+                    @if (d.LastPayrollItem is not null)
+                    {
+                        <tr><td>آخر مرتب مُعتمد (@d.LastPayrollPeriod)</td><td class="num">@Fmt.Money(d.LastPayrollItem.Net)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (d.Advances.Count > 0)
+        {
+            <p class="card-sub" style="margin-top:8px">سلف مفتوحة: @string.Join("، ", d.Advances.Select(a => Fmt.Money(a.Amount)))</p>
+        }
+    </div>
+}
+else
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">حضوري</h3><div class="card-sub">سجل الشهر الحالي</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>حضور</th><th>انصراف</th><th>تأخير (د)</th><th>خصم</th></tr></thead>
+                <tbody>
+                @if (d.Statement is null || d.Statement.Attendance.Count == 0)
+                {
+                    <tr><td colspan="5" class="muted">لا حضور مسجَّل هذا الشهر.</td></tr>
+                }
+                @if (d.Statement is not null)
+                {
+                    foreach (var a in d.Statement.Attendance)
+                    {
+                        <tr>
+                            <td class="small">@a.Date</td>
+                            <td class="small">@(a.CheckInAtUtc is DateTime ci ? Fmt.DateTime12(ci) : "—")</td>
+                            <td class="small">@(a.CheckOutAtUtc is null ? "—" : Fmt.DateTime12(a.CheckOutAtUtc.Value))</td>
+                            <td class="num">@a.LateMinutes</td>
+                            <td class="num">@Fmt.Money(a.Deduction)</td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

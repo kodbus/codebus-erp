@@ -1,0 +1,241 @@
+@model TripsIndexViewModel
+@{
+    ViewData["Title"] = "الرحلات";
+    var todayCairo = Fmt.ToCairo(DateTime.UtcNow).Date;
+    string DayName(DateTime d) => d.DayOfWeek switch
+    {
+        DayOfWeek.Saturday => "السبت", DayOfWeek.Sunday => "الأحد", DayOfWeek.Monday => "الاثنين",
+        DayOfWeek.Tuesday => "الثلاثاء", DayOfWeek.Wednesday => "الأربعاء", DayOfWeek.Thursday => "الخميس",
+        _ => "الجمعة"
+    };
+    string DayLabel(DateTime d) => d == todayCairo ? "اليوم · " + DayName(d) + " " + d.ToString("dd/MM/yyyy")
+        : d == todayCairo.AddDays(1) ? "غدًا · " + DayName(d) + " " + d.ToString("dd/MM/yyyy")
+        : DayName(d) + " " + d.ToString("dd/MM/yyyy");
+    var dayToday = todayCairo.ToString("yyyy-MM-dd");
+    var dayTomorrow = todayCairo.AddDays(1).ToString("yyyy-MM-dd");
+    var isToday = string.Equals(Model.Date, dayToday, StringComparison.Ordinal);
+    var isTomorrow = string.Equals(Model.Date, dayTomorrow, StringComparison.Ordinal);
+    var isCustomDate = !string.IsNullOrEmpty(Model.Date) && !isToday && !isTomorrow;
+    var noFilter = string.IsNullOrEmpty(Model.Date) && Model.Status is null;
+    string Cls(bool on) => on ? "btn btn-sm btn-navy qf-on" : "btn btn-sm btn-ghost";
+    string Aria(bool on) => on ? "aria-current=\"page\"" : "";
+    var grouped = Model.Trips
+        .GroupBy(t => Fmt.ToCairo(t.DepartureAtUtc).Date)
+        .OrderBy(g => g.Key)
+        .ToList();
+}
+
+@{
+    var headTitle = Model.ExternalOnly ? "الرحلات الخارجية"
+        : Model.Group == "said" ? "رحلات الصعيد"
+        : Model.Group == "cairo" ? "رحلات القاهرة"
+        : "كل الرحلات (الصعيد والقاهرة)";
+}
+<div class="ptop">
+    <div>
+        <h1>🚌 @headTitle</h1>
+        <div class="sub">كل رحلة لها حافلة وسائق ومشرف ومقاعد مرقمة</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Trips" asp-action="Merge">اقتراح دمج الرحلات الضعيفة</a>
+    </div>
+</div>
+
+<div class="bigtabs">
+    <a class="@(Model.Group == "said" ? "on" : "")" asp-controller="Trips" asp-action="Index" asp-route-group="said">رحلات الصعيد</a>
+    <a class="@(Model.Group == "cairo" ? "on" : "")" asp-controller="Trips" asp-action="Index" asp-route-group="cairo">رحلات القاهرة</a>
+    <a class="@(string.IsNullOrEmpty(Model.Group) && !Model.ExternalOnly ? "on" : "")" asp-controller="Trips" asp-action="Index">كل الرحلات</a>
+</div>
+
+<div class="row" style="justify-content:space-between;margin-bottom:12px">
+    <div class="row">
+        @if (Model.CanCreate)
+        {
+            <a class="btn btn-primary" asp-controller="Trips" asp-action="Create">＋ رحلة جديدة</a>
+        }
+        <a class="btn btn-ghost" href="/Export/Trips?officeId=@Model.OfficeId">تصدير CSV</a>
+        <a class="btn btn-ghost" href="/Export/Trips?officeId=@Model.OfficeId&format=xls">تصدير إكسل</a>
+        <a class="btn btn-ghost" asp-controller="ExternalTrips" asp-action="Index">الرحلات الخارجية (شاشة مستقلة)</a>
+        <a class="btn btn-ghost @(Model.CharterOnly ? "btn-navy" : "")" asp-controller="Trips" asp-action="Index" asp-route-charter="true">رحلات خاصة</a>
+    </div>
+    <div class="muted small">عدد النتائج: @Fmt.Int(Model.Trips.Count)</div>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><b class="blue">@Fmt.Int(Model.TodayTrips)</b><span>رحلات اليوم</span></div>
+    <div class="kpi"><b class="blue">@Fmt.Int(Model.UpcomingCount)</b><span>رحلات قادمة</span></div>
+    <div class="kpi"><b class="orange num" dir="ltr">@Fmt.Int(Model.TodaySeatsSold) / @Fmt.Int(Model.TodaySeatsTotal)</b><span>مقاعد اليوم</span></div>
+    <div class="kpi"><b class="green">@Fmt.Int(Model.TodayOccupancyPercent)%</b><span>إشغال اليوم</span></div>
+</div>
+
+<div class="card">
+    <form method="get" asp-controller="Trips" asp-action="Index" class="filters">
+        <div class="field" style="flex:1;min-width:220px">
+            <input name="q" value="@Model.Search" placeholder="🔍 خط السير أو الحافلة أو السائق" />
+        </div>
+        @if (Model.CanChooseOffice)
+        {
+            <div class="field">
+                <select name="officeId">
+                    <option value="">كل المكاتب</option>
+                    @foreach (var office in Model.Offices)
+                    {
+                        <option value="@office.Id" selected="@(Model.OfficeId == office.Id)">@office.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="field">
+            <label style="font-size:12px;font-weight:700;color:@(isCustomDate ? "#0f2a4a" : "#64748b")">بتاريخ</label>
+            <input name="date" type="date" lang="en-GB" value="@Model.Date"
+                   style="@(isCustomDate ? "border:2px solid #0f2a4a;background:#e8eefc;font-weight:700" : "")" />
+        </div>
+        <div class="field">
+            <select name="status">
+                <option value="">كل الحالات</option>
+                @foreach (var s in Enum.GetValues<TripStatus>())
+                {
+                    <option value="@((int)s)" selected="@(Model.Status == s)">@s.Ar()</option>
+                }
+            </select>
+        </div>
+        <input type="hidden" name="group" value="@Model.Group" />
+        <button type="submit" class="btn btn-navy">تصفية</button>
+        <a class="btn btn-ghost" asp-controller="Trips" asp-action="Index">مسح</a>
+    </form>
+
+    <div class="row" style="margin-bottom:10px">
+        <a class="@Cls(noFilter)" @Aria(noFilter) href="@Url.Action("Index", "Trips", new { group = Model.Group })">@(noFilter ? "✓ " : "")الكل</a>
+        <a class="@Cls(isToday)" @Aria(isToday) href="@Url.Action("Index", "Trips", new { group = Model.Group, date = dayToday })">@(isToday ? "✓ " : "")اليوم</a>
+        <a class="@Cls(isTomorrow)" @Aria(isTomorrow) href="@Url.Action("Index", "Trips", new { group = Model.Group, date = dayTomorrow })">@(isTomorrow ? "✓ " : "")الغد</a>
+        <a class="@Cls(Model.Status == TripStatus.Scheduled)" @Aria(Model.Status == TripStatus.Scheduled) href="@Url.Action("Index", "Trips", new { group = Model.Group, status = (int)TripStatus.Scheduled })">@(Model.Status == TripStatus.Scheduled ? "✓ " : "")القادمة</a>
+        <a class="@Cls(Model.Status == TripStatus.Completed)" @Aria(Model.Status == TripStatus.Completed) href="@Url.Action("Index", "Trips", new { group = Model.Group, status = (int)TripStatus.Completed })">@(Model.Status == TripStatus.Completed ? "✓ " : "")السابقة</a>
+        <a class="@Cls(Model.Status == TripStatus.Cancelled)" @Aria(Model.Status == TripStatus.Cancelled) href="@Url.Action("Index", "Trips", new { group = Model.Group, status = (int)TripStatus.Cancelled })">@(Model.Status == TripStatus.Cancelled ? "✓ " : "")الملغاة</a>
+    </div>
+
+    @if (Model.Status == TripStatus.Cancelled && (User.IsInRole("Owner") || User.IsInRole("Manager")))
+    {
+        <div class="card" id="purgeCard" style="border:1px solid #fecaca;background:#fff7f7;margin-bottom:10px">
+            <div class="row" style="justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+                <div>
+                    <b>🗑️ حذف الرحلات الملغاة</b>
+                    <div class="muted" style="margin-top:4px">
+                        الحذف مسموح <b>لرحلة بلا حركة مالية وبلا قيد وبلا تذكرة سارية فقط</b>.
+                        <b style="color:#b91c1c">رحلة عليها حركة مالية أو قيد في اليومية لا تُمحى</b> — تُلغى بقيد عكسي يظهر في اليومية ويُحفظ الأصل.
+                        من يحاول حذفها يُمنع ويُكتب سطر في سجل التدقيق باسمه وبالمبلغ. لا يمكن التراجع عن الحذف.
+                    </div>
+                </div>
+                <form method="post" asp-controller="Trips" asp-action="PurgeCancelled" style="margin:0"
+                      onsubmit="return purgeConfirm();">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="group" value="@Model.Group" />
+                    <button type="submit" class="btn btn-danger" id="purgeBtn">حذف الرحلات الملغاة</button>
+                </form>
+            </div>
+        </div>
+    }
+
+    @if (Model.Trips.Count == 0)
+    {
+        <div class="empty">لا توجد رحلات مطابقة.</div>
+    }
+    else
+    {
+        <div class="table-wrap" data-live-refresh="trips">
+            <table>
+                <thead>
+                <tr>
+                    <th>الوقت</th>
+                    <th>المجموعة</th>
+                    <th>الخط</th>
+                    <th>الحافلة</th>
+                    <th>السائق</th>
+                    <th>الإشغال</th>
+                    <th>الحجز العام</th>
+                    <th>الحالة</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var day in grouped)
+                {
+                    <tr class="dayrow"><td colspan="9">@DayLabel(day.Key)</td></tr>
+                    foreach (var trip in day)
+                    {
+                        var sold = Model.Sold.TryGetValue(trip.Id, out var c) ? c : 0;
+                        var pct = trip.SeatCapacity == 0 ? 0 : (int)Math.Round(sold * 100.0 / trip.SeatCapacity);
+                        var grpCode = trip.Group ?? trip.Office?.Group;
+                        var grp = grpCode == "said" ? "الصعيد" : grpCode == "cairo" ? "القاهرة" : "غير محددة";
+                        <tr>
+                            <td class="num">@{ var local = Fmt.ToCairo(trip.DepartureAtUtc); var h12 = local.Hour % 12 == 0 ? 12 : local.Hour % 12; }
+                            @($"{h12}:{local.Minute:00} {(local.Hour < 12 ? "ص" : "م")}")</td>
+                            <td>@{
+    var chip = grp == "الصعيد" ? "badge badge-said" : grp == "القاهرة" ? "badge badge-cairo" : "badge badge-muted";
+}<span class="@chip">@grp</span></td>
+                            <td>
+                                <strong>@trip.LineName</strong>
+                                @{
+                                    var blockers = ViewBag.PurgeBlockers as Dictionary<int, string>;
+                                    if (blockers != null && blockers.TryGetValue(trip.Id, out var blockReason))
+                                    {
+                                        <div class="muted" style="margin-top:2px;color:#b91c1c;font-size:12px">لا تُحذف: @blockReason</div>
+                                    }
+                                }
+                                @if (trip.IsCharter)
+                                {
+                                    <span class="badge badge-warn" style="margin-inline-start:6px">خاصة</span>
+                                }
+                                @if (trip.IsExternal)
+                                {
+                                    <span class="badge badge-warn" style="margin-inline-start:6px">خارجية</span>
+                                }
+                            </td>
+                            <td class="num">@trip.BusNumber</td>
+                            <td class="small">@(trip.Driver?.FullName ?? "—")</td>
+                            <td>
+                                <span class="seatbar"><i style="width:@(pct)%"></i></span>
+                                <span class="small num">@Fmt.Int(sold)/@Fmt.Int(trip.SeatCapacity)</span>
+                            </td>
+                            <td>
+                                @if (trip.Bookable)
+                                {
+                                    <span class="badge badge-ok">مفتوح</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-muted">مغلق</span>
+                                }
+                            </td>
+                            <td>
+                                @{
+                                    var cls = trip.Status switch
+                                    {
+                                        TripStatus.Scheduled => "badge badge-ok",
+                                        TripStatus.Cancelled => "badge badge-danger",
+                                        TripStatus.Departed => "badge badge-warn",
+                                        _ => "badge badge-muted"
+                                    };
+                                }
+                                <span class="@cls">@trip.Status.Ar()</span>
+                            </td>
+                            <td><a class="btn btn-ghost btn-sm" asp-controller="Trips" asp-action="Details" asp-route-id="@trip.Id">فتح</a> <a class="btn btn-ghost btn-sm" asp-controller="TripComments" asp-action="Index" asp-route-id="@trip.Id" title="ملاحظات هذه الرحلة">ملاحظات@(Model.CommentCounts.TryGetValue(trip.Id, out var cc) && cc > 0 ? " (" + cc + ")" : "")</a></td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (Model.CanCreate)
+{
+    <a class="fab" asp-controller="Trips" asp-action="Create">＋ سريع</a>
+}
+<script>
+    function purgeConfirm() {
+        var n = document.querySelectorAll('tbody tr:not(.dayrow)').length;
+        if (!confirm('سيُحذف ' + n + ' رحلة ملغاة — والرحلات التي عليها حركة مالية أو قيد ستُترك بلا حذف.\nهل تريد المتابعة؟')) return false;
+        return confirm('تأكيد نهائي: الحذف لا يمكن التراجع عنه، ويبقى سطر في سجل التدقيق فقط.\nاضغط «موافق» للحذف.');
+    }
+</script>

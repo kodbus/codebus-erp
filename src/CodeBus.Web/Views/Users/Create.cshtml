@@ -1,0 +1,66 @@
+@model CreateUserRequest
+@{
+    ViewData["Title"] = "مستخدم جديد";
+}
+<div class="card" style="max-width:760px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">إضافة مستخدم</h3>
+            <div class="card-sub">كلمة المرور تُحفظ مشفّرة، ولا تُعرض بعد الحفظ.</div>
+        </div>
+    </div>
+    @if (ViewData.ModelState.ErrorCount > 0)
+    {
+        <div class="alert alert-err" asp-validation-summary="All"></div>
+    }
+    <form method="post" asp-controller="Users" asp-action="Create">
+        @Html.AntiForgeryToken()
+        <div class="form-grid">
+            <div class="field">
+                <label asp-for="FullName">الاسم الكامل</label>
+                <input asp-for="FullName" placeholder="مثال: محمد علي - موظف حجز" />
+            </div>
+            <div class="field">
+                <label asp-for="UserName">اسم المستخدم</label>
+                <input asp-for="UserName" placeholder="mohamed" autocomplete="off" />
+            </div>
+            <div class="field">
+                <label asp-for="Email">البريد الإلكتروني (للدخول)</label>
+                <input asp-for="Email" type="email" dir="ltr" style="text-align:left" placeholder="name@gmail.com" autocomplete="off" />
+                <span class="hint">حروف لاتينية أو أرقام، بلا مسافات.</span>
+            </div>
+            <div class="field">
+                <label asp-for="Password">كلمة المرور (اتركها فارغة ليضعها المالك لاحقًا)</label>
+                <input asp-for="Password" type="password" autocomplete="new-password" />
+                <span class="hint">٨ أحرف على الأقل.</span>
+            </div>
+            <div class="field">
+                <label asp-for="Role">الدور</label>
+                <select asp-for="Role">
+                    @foreach (var role in Enum.GetValues<Role>().Where(r => r != Role.Owner))
+                    {
+                        <option value="@role">@role.Ar()</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label asp-for="OfficeId">المكتب</label>
+                <select asp-for="OfficeId">
+                    <option value="">— اختر المكتب —</option>
+                    @foreach (var office in (IReadOnlyList<Office>)(ViewData["Offices"] ?? new List<Office>()))
+                    {
+                        <option value="@office.Id">@office.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label asp-for="Phone">الهاتف (اختياري)</label>
+                <input asp-for="Phone" placeholder="01xxxxxxxxx" />
+            </div>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">حفظ المستخدم</button>
+            <a class="btn btn-ghost" asp-controller="Users" asp-action="Index">رجوع</a>
+        </div>
+    </form>
+</div>

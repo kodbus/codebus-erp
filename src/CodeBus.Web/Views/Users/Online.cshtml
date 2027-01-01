@@ -1,0 +1,78 @@
+@model IReadOnlyList<CodeBus.Core.Services.PresenceService.Online>
+@{
+    ViewData["Title"] = "المتصلون الآن";
+    var idle = ViewData["IdleMinutes"] is int i ? i : 15;
+    var active = ViewData["ActiveUsers"] is int a ? a : 0;
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">المتصلون الآن</h3>
+            <div class="card-sub">
+                من هو داخل البرنامج في هذه اللحظة، من تسجيل حقيقي لكل طلب — لا تقدير.
+                الجلسة تُعدّ منتهية إذا مرّت <b>@idle دقيقة</b> بلا أي حركة (قابلة للتغيير من الإعدادات).
+            </div>
+        </div>
+        <div class="row" style="gap:8px">
+            <span class="badge badge-ok" id="olCounter">متصل الآن @Model.Count من @active</span>
+            <button type="button" class="btn btn-sm btn-primary" onclick="refresh()">🔄 تحديث</button>
+            <a class="btn btn-sm btn-ghost" asp-action="Index">قائمة المستخدمين</a>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>الاسم</th><th>الحساب</th><th>المكتب</th><th>الدور</th><th>الجهاز</th><th>وقت الدخول</th><th>آخر حركة</th></tr>
+            </thead>
+            <tbody id="olBody">
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="7" class="muted">لا أحد داخل البرنامج الآن.</td></tr>
+            }
+            else
+            {
+                foreach (var p in Model)
+                {
+                    <tr>
+                        <td><b>@p.FullName</b></td>
+                        <td dir="ltr">@p.UserName</td>
+                        <td>@(p.OfficeName ?? "—")</td>
+                        <td>@p.Role.Ar()</td>
+                        <td title="@p.Device">@p.DeviceLabel</td>
+                        <td class="small" dir="ltr">@CodeBus.Core.Services.Fmt.DateTime12(p.LoginAtUtc)</td>
+                        <td class="small">@(p.MinutesAgo == 0 ? "الآن" : $"قبل {p.MinutesAgo} دقيقة")</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="muted small" style="margin-top:8px">
+        تُحدَّث تلقائيًا كل دقيقة بلا إعادة تحميل الصفحة. المصدر: جدول الحضور الذي يكتبه البرنامج من طلبات المستخدمين الفعلية.
+    </div>
+</div>
+
+<script>
+    (function () {
+        var url = '@Url.Action("OnlineJson", "Users")';
+        function refresh() {
+            fetch(url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    var c = document.getElementById('olCounter');
+                    if (c) c.textContent = 'متصل الآن ' + d.count + ' من ' + d.activeUsers;
+                    var body = document.getElementById('olBody');
+                    if (!body) return;
+                    if (!d.people.length) { body.innerHTML = '<tr><td colspan="7" class="muted">لا أحد داخل البرنامج الآن.</td></tr>'; return; }
+                    body.innerHTML = d.people.map(function (p) {
+                        return '<tr><td><b>' + p.name + '</b></td><td dir="ltr">' + p.user + '</td><td>' + p.office +
+                            '</td><td>' + p.role + '</td><td class="small">' + p.device + '</td><td class="small" dir="ltr">' + p.loginAt +
+                            '</td><td class="small">' + (p.minutesAgo === 0 ? 'الآن' : 'قبل ' + p.minutesAgo + ' دقيقة') + '</td></tr>';
+                    }).join('');
+                })
+                .catch(function () { });
+        }
+        setInterval(refresh, 60000);
+    })();
+</script>

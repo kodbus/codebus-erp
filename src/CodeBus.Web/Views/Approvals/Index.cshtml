@@ -1,0 +1,136 @@
+@model ApprovalsViewModel
+@{
+    ViewData["Title"] = "الموافقات";
+    var tabs = new (string Key, string Label, int Count)[]
+    {
+        ("all", "كل الطلبات", Model.Counters.All),
+        ("awaiting", "بانتظار موافقتي", Model.Counters.AwaitingMe),
+        ("mine", "طلباتي", Model.Counters.Mine),
+        ("pending", "المنتظرة", Model.Counters.Pending),
+        ("finished", "المنتهية", Model.Counters.Finished)
+    };
+}
+<div class="ptop">
+    <div>
+        <h1>✅ الموافقات</h1>
+        <div class="sub">طلبات الصرف وتسوية العهدة: الطلب المعلّق لا يُرحَّل إلى الخزينة ولا إلى اليومية حتى تكتمل موافقاته (١ أو ٣ أو ٥)</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+        @foreach (var t in tabs)
+        {
+            <a class="btn @(Model.Tab == t.Key ? "btn-primary" : "btn-ghost")" asp-action="Index" asp-route-tab="@t.Key">
+                @t.Label <span class="badge @(Model.Tab == t.Key ? "" : "badge-ok")">@t.Count</span>
+            </a>
+        }
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">طلب جديد</h3>
+        <div class="card-sub">يُسجَّل معلّقًا بلا أثر مالي، ويُرحَّل تلقائيًا عند اكتمال الموافقات</div></div></div>
+    <form method="post" asp-action="Create" onsubmit="return confirm('تسجيل الطلب معلّقًا بانتظار الموافقات؟');">
+        @Html.AntiForgeryToken()
+        <div class="form-grid">
+            <div class="field"><label for="kind">النوع</label>
+                <select id="kind" name="kind">
+                    <option value="disbursement">طلب صرف</option>
+                    <option value="custody">تسوية عهدة</option>
+                </select>
+            </div>
+            <div class="field"><label for="title">البيان</label><input id="title" name="title" required placeholder="مثال: سولار 40 لتر" /></div>
+            <div class="field"><label for="amount">المبلغ (ج.م)</label><input id="amount" name="amount" type="number" step="0.5" min="0.5" required /></div>
+            <div class="field"><label for="officeId">المكتب</label>
+                <select id="officeId" name="officeId" required>
+                    @foreach (var o in Model.Offices)
+                    {
+                        <option value="@o.Id" selected="@(Model.OfficeId == o.Id)">@o.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label for="levels">عدد الموافقات</label>
+                <select id="levels" name="levels">
+                    <option value="1">موافقة واحدة</option>
+                    <option value="3">ثلاث موافقات</option>
+                    <option value="5">خمس موافقات</option>
+                </select>
+            </div>
+            <div class="field"><label for="note">ملاحظة</label><input id="note" name="note" placeholder="اختياري" /></div>
+        </div>
+        <div class="form-actions"><button type="submit" class="btn btn-primary">تسجيل الطلب</button></div>
+    </form>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">الطلبات</h3><div class="card-sub">كل طلب بخطوات موافقاته وحالته</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>المرجع</th><th>النوع</th><th>البيان</th><th>المبلغ</th><th>مقدم الطلب</th><th>الحالة</th><th>الموافقات</th><th>الإجراءات</th></tr></thead>
+            <tbody>
+            @if (Model.Rows.Count == 0)
+            {
+                <tr><td colspan="8" class="muted">لا طلبات في هذا التبويب.</td></tr>
+            }
+            @foreach (var r in Model.Rows)
+            {
+                var q = r.Request;
+                <tr>
+                    <td class="mono small">@q.Reference</td>
+                    <td class="small">@ApprovalService.KindName(q.Kind)</td>
+                    <td class="small">@q.Title</td>
+                    <td class="num money-out">@Fmt.Money(q.Amount)</td>
+                    <td class="small">@q.RequestedByName</td>
+                    <td>
+                        @if (q.Status == "pending")
+                        {
+                            <span class="badge">بانتظار الموافقة</span>
+                        }
+                        else if (q.Status == "approved")
+                        {
+                            <span class="badge badge-ok">معتمد ومُرحَّل</span>
+                        }
+                        else
+                        {
+                            <span class="badge badge-danger">@ApprovalService.StatusName(q.Status)</span>
+                        }
+                    </td>
+                    <td class="small">
+                        @q.ApprovalsCount / @q.RequiredLevels
+                        @if (r.Steps.Count > 0)
+                        {
+                            <div class="muted small">@string.Join(" · ", r.Steps.Select(s => s.ApproverName + (s.Decision == "approved" ? " ✓" : " ✗")))</div>
+                        }
+                    </td>
+                    <td>
+                        @if (r.CanDecide)
+                        {
+                            <form method="post" asp-action="Decide" class="row" style="gap:4px;align-items:center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@q.Id" />
+                                <input type="hidden" name="tab" value="@Model.Tab" />
+                                <input name="note" placeholder="ملاحظة" style="max-width:110px" />
+                                <button type="submit" name="decision" value="approve" class="btn btn-sm btn-primary">موافقة</button>
+                                <button type="submit" name="decision" value="reject" class="btn btn-sm btn-danger" onclick="return confirm('رفض الطلب نهائيًا؟');">رفض</button>
+                            </form>
+                        }
+                        else if (r.AlreadyApproved)
+                        {
+                            <span class="muted small">اعتمدته</span>
+                        }
+                        else if (q.Status == "pending")
+                        {
+                            <span class="muted small">—</span>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(q.DecisionNote))
+                        {
+                            <span class="muted small">@q.DecisionNote</span>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

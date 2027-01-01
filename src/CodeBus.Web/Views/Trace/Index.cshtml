@@ -1,0 +1,30 @@
+@{
+    ViewData["Title"] = "أثر التجربة";
+    var rows = ViewData["Rows"] as List<(string Table, int Count, string Note)> ?? new();
+    var total = ViewData["Total"] as int? ?? 0;
+}
+<div class="ptop"><div><h1>أثر التجربة — «فحص-1» و«فحص-001»</h1>
+    <div class="sub">حصر بالعدد لكل جدول. هذه الشاشة للقراءة فقط ولا تحذف شيئًا.</div></div></div>
+<div class="card">
+    <div class="tripnums">
+        <div><div class="k">إجمالي الصفوف المرتبطة</div><div class="v num"><b>@total</b></div></div>
+        <div><div class="k">حافلات بهذا الاسم</div><div class="v num">@(ViewData["BusFound"] as int? ?? 0)</div></div>
+    </div>
+</div>
+<div class="card">
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الجدول</th><th>العدد</th><th>التفصيل</th></tr></thead>
+            <tbody>
+            @foreach (var r in rows)
+            {
+                <tr>
+                    <td>@r.Table</td>
+                    <td class="num"><b>@r.Count</b></td>
+                    <td class="sub small">@r.Note</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

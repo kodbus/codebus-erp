@@ -1,0 +1,297 @@
+@model TreasuryViewModel
+@{
+    ViewData["Title"] = "ورديتي";
+    var open = Model.CurrentShift;
+    var last = Model.ShiftHistory.Count > 0 ? Model.ShiftHistory[0] : default;
+    var hasLast = Model.ShiftHistory.Count > 0;
+}
+<div class="ptop">
+    <div>
+        <h1>🧾 ورديتي</h1>
+        <div class="sub">كشف إقفال الوردية وتسليم النقدية</div>
+    </div>
+    <div class="row">
+        @if (Model.CanChooseOffice)
+        {
+            <form method="get" asp-controller="Treasury" asp-action="Shift" style="display:flex;gap:6px;align-items:center">
+                <select name="officeId" onchange="this.form.submit()" style="max-width:170px">
+                    @foreach (var office in Model.Offices)
+                    {
+                        <option value="@office.Id" selected="@(Model.OfficeId == office.Id)">@office.Name</option>
+                    }
+                </select>
+            </form>
+        }
+        @if (open is null && Model.CanManageShift)
+        {
+            <details style="display:inline-block">
+                <summary class="btn btn-primary" style="display:inline-block">▶️ بدء الوردية</summary>
+                <form method="post" asp-controller="Treasury" asp-action="OpenShift" class="filters" style="margin-top:8px;background:#fff;padding:10px;border-radius:12px">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                    <div class="field"><label for="openingFloat">الفكة (نقد بداية الوردية)</label><input id="openingFloat" name="openingFloat" type="number" step="0.01" min="0" value="0" required /></div>
+                    <div class="field"><label>&nbsp;</label><button class="btn btn-primary" type="submit">فتح الوردية</button></div>
+                </form>
+            </details>
+        }
+        @if (open is not null)
+        {
+            <a class="btn btn-ghost" asp-controller="Treasury" asp-action="Shift" asp-route-officeId="@Model.OfficeId">🔄 تحديث الأرقام</a>
+        }
+    </div>
+</div>
+
+@{
+    // أمر المالك ٢٥ ديسمبر (251968789): مبلغ مسلَّم من الوردية السابقة ينتظر الاستلام بزر واحد.
+    var handover = ViewData["PendingHandover"] as CodeBus.Core.Services.ShiftService.Handover;
+}
+@if (handover is not null)
+{
+    <div class="card" style="border-right:4px solid #f2a71b">
+        <b>💰 مبلغ مستلم من الوردية السابقة</b>
+        <p class="sub" style="margin:6px 0">
+            تسليم رقم <b class="mono">@handover.Number</b> · من وردية @handover.FromUserName ·
+            <b class="num">@Fmt.Money(handover.Amount)</b> · @Fmt.DateTime12(handover.OfferedAtUtc)
+        </p>
+        @if (open is null)
+        {
+            <p class="sub">افتح وردية هذا المكتب أولًا، ثم اضغط «استلم المبلغ» ليصبح فكة افتتاحك.</p>
+        }
+        else
+        {
+            <form method="post" asp-controller="Treasury" asp-action="ReceiveHandover" id="rcvForm"
+                  onsubmit="return rcvCheck();">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="handoverId" value="@handover.Id" />
+                <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                <div class="field" style="margin-bottom:8px">
+                    <label for="rcvName">اسم المستلم بخط يده (توقيع مكتوب)</label>
+                    <input id="rcvName" name="signatureName" maxlength="120" autocomplete="off" placeholder="اكتب اسمك كما توقّع" />
+                    <div class="muted small" style="margin-top:4px">يُسجَّل الاسم مع الوقت والجهاز، ولا يُعدَّل بعد الاستلام — التصحيح بقيد عكسي مسجَّل.</div>
+                </div>
+                <div id="rcvMsg" class="hm-msg" role="status" aria-live="polite" hidden></div>
+                <button type="submit" class="btn or">استلم المبلغ (@Fmt.Money(handover.Amount))</button>
+            </form>
+            <script>
+                function rcvCheck() {
+                    var v = (document.getElementById('rcvName').value || '').trim();
+                    var m = document.getElementById('rcvMsg');
+                    if (v.length < 3) {
+                        m.hidden = false;
+                        m.className = 'hm-msg hm-msg-err';
+                        m.textContent = 'اكتب اسمك بخط يدك قبل الاستلام (٣ أحرف على الأقل).';
+                        document.getElementById('rcvName').focus();
+                        return false;
+                    }
+                    m.hidden = true;
+                    return true;
+                }
+            </script>
+        }
+    </div>
+}
+
+@if (open is null)
+{
+    <div class="card">
+        <b>لا توجد وردية مفتوحة</b>
+        <p class="sub">افتح وردية عند بداية العمل، ثم أقفلها في نهايته. لا يمكن فتح وردية جديدة قبل إقفال التي قبلها.</p>
+        @if (hasLast)
+        {
+            <div class="table-wrap" style="margin-top:8px">
+                <table class="table">
+                    <tbody>
+                        <tr><th>آخر وردية</th><td>@Fmt.DateTime12(last.Shift.OpenedAtUtc) ← @(last.Shift.ClosedAtUtc is null ? "—" : Fmt.DateTime12(last.Shift.ClosedAtUtc.Value))</td></tr>
+                        <tr><th>التذاكر</th><td class="num">@Fmt.Int(last.Tickets)</td></tr>
+                        <tr><th>المسلَّم</th><td class="num">@Fmt.Money(last.Shift.DeclaredCash ?? 0m)</td></tr>
+                        <tr><th>الفرق</th><td class="num">@(((last.Shift.Difference ?? 0m) == 0m) ? "مطابق" : Fmt.Money(last.Shift.Difference ?? 0m))</td></tr>
+                        <tr><th>التوقيع</th><td>@(string.IsNullOrWhiteSpace(last.Shift.UserName) ? "—" : last.Shift.UserName)</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <a class="btn btn-ghost" style="margin-top:8px" asp-controller="Treasury" asp-action="ShiftReceipt" asp-route-id="@last.Shift.Id" target="_blank">🖨️ طباعة كشف آخر وردية</a>
+        }
+        else
+        {
+            <p class="sub">لم تُقفل أي وردية بعد.</p>
+        }
+    </div>
+}
+else
+{
+    <div class="card" style="margin-bottom:12px;border:1px solid #bfdbfe;background:#f8fbff">
+        <b>⏱ ورديتي الآن</b>
+        <div class="tripnums" style="margin-top:8px">
+            <div><div class="k">كم باع</div><div class="v num">@Fmt.Int(Model.MyShiftTickets) <span class="small">تذكرة</span></div></div>
+            <div><div class="k">كم حصّل نقدًا</div><div class="v num">@Fmt.Money(Model.MyShiftCash)</div></div>
+            <div><div class="k">المتبقي في الدرج (المتوقع)</div><div class="v num"><b>@Fmt.Money(Model.ShiftNet)</b></div></div>
+            <div><div class="k">منذ فتح الوردية</div><div class="v num">@((ViewData["ShiftElapsedMinutes"] as int? ?? 0) / 60) س @((ViewData["ShiftElapsedMinutes"] as int? ?? 0) % 60) د</div></div>
+            <div><div class="k">باقي من وقت الوردية</div><div class="v num">
+                @if (ViewData["ShiftRemainingMinutes"] is int rem)
+                {
+                    if (rem >= 0) { <span>@(rem / 60) س @(rem % 60) د</span> }
+                    else { <span style="color:#b91c1c">انتهى الوقت المقرر منذ @((-rem) / 60) س @((-rem) % 60) د</span> }
+                }
+                else { <span style="color:#6b7a90">غير محدد — لا مدة وردية مضبوطة في الإعدادات</span> }
+            </div></div>
+        </div>
+        <div class="sub small" style="margin-top:6px">«المتبقي في الدرج» هو صافي الوردية المتوقع (الفكة + الداخل − الخارج) قبل أي تسليم. «باقي الوقت» يحتاج ضبط مدة الوردية في الإعدادات، ولا يُخترع رقم من غيرها.</div>
+    </div>
+    <div class="card">
+        <b>وردية مفتوحة</b>
+        <div class="tripnums" style="margin-top:8px">
+            <div><div class="k">فُتحت</div><div class="v num" style="font-size:15px">@Fmt.DateTime12(open.OpenedAtUtc)</div></div>
+            <div><div class="k">الفكة</div><div class="v num">@Fmt.Money(open.OpeningFloat)</div></div>
+            <div><div class="k">المكتب</div><div class="v" style="font-size:15px">@open.OfficeName</div></div>
+            <div><div class="k">الحالة</div><div class="v"><span class="badge badge-ok">مفتوحة</span></div></div>
+            <div><div class="k">عدّادي: تذاكري</div><div class="v num">@Fmt.Int(Model.MyShiftTickets) <span class="small">تذكرة</span></div></div>
+            <div><div class="k">عدّادي: المحصَّل مني</div><div class="v num">@Fmt.Money(Model.MyShiftCash)</div></div>
+            <div><div class="k">عدّادي: إجمالي تذاكري</div><div class="v num">@Fmt.Money(Model.MyShiftTotal)</div></div>
+            <div><div class="k">الداخل في الوردية</div><div class="v num">@Fmt.Money(Model.ShiftIn)</div></div>
+            @if (Model.ShiftReceivedFromOffices > 0 || Model.ShiftReceivedFromEmployees > 0)
+            {
+                <div><div class="k">منه: مال مستلم (داخل المتوقع)</div><div class="v num" style="font-size:15px">
+                    @if (Model.ShiftReceivedFromOffices > 0) { <span>من مكاتب أخرى @Fmt.Money(Model.ShiftReceivedFromOffices)</span> }
+                    @if (Model.ShiftReceivedFromOffices > 0 && Model.ShiftReceivedFromEmployees > 0) { <span> · </span> }
+                    @if (Model.ShiftReceivedFromEmployees > 0) { <span>من موظفين @Fmt.Money(Model.ShiftReceivedFromEmployees)</span> }
+                </div></div>
+            }
+            <div><div class="k">الخارج منها</div><div class="v num">@Fmt.Money(Model.ShiftOut)</div></div>
+            <div><div class="k">مصروفات الوردية</div><div class="v num">@Fmt.Money(Model.ShiftExpenses) <span class="small">(@Fmt.Int(Model.ShiftExpenseCount) مصروف)</span></div></div>
+            <div><div class="k">صافي الوردية المتوقع</div><div class="v num"><b>@Fmt.Money(Model.ShiftNet)</b></div></div>
+        </div>
+        <p class="sub" style="margin-top:8px">
+            المتوقع = الفكة @Fmt.Money(open.OpeningFloat) + الداخل @Fmt.Money(Model.ShiftIn) − الخارج @Fmt.Money(Model.ShiftOut)
+            = <b>@Fmt.Money(Model.ShiftNet)</b>. ومال المكتب المستلم من مكاتب أخرى محسوب داخل الداخل (@Fmt.Money(Model.ShiftReceivedFromOffices))،
+            فتُقفل الوردية على نقدها كله. المصروفات المسجَّلة على @open.OfficeName تُخصم تلقائيًا، ولا تُخصم من خزينة مكتب آخر.
+        </p>
+        <div class="row" style="margin-top:8px">
+            <a class="btn btn-ghost" asp-controller="Treasury" asp-action="ShiftReceipt" asp-route-id="@open.Id" target="_blank">🖨️ طباعة كشف الوردية</a>
+            <form method="post" asp-controller="Treasury" asp-action="ShiftNotifyClose" style="display:inline-flex;gap:6px;align-items:center;margin:0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                <select name="minutes" style="max-width:120px" title="قبل التقفيل بكم دقيقة">
+                    <option value="15" selected>بعد ١٥ دقيقة</option>
+                    <option value="30">بعد ٣٠ دقيقة</option>
+                    <option value="60">بعد ساعة</option>
+                </select>
+                <button type="submit" class="btn btn-ghost">📣 تنبيه الفرق قبل التقفيل</button>
+            </form>
+            @if (ViewData["ShiftDepositPhoto"] is string)
+            {
+                <a class="btn btn-ghost" asp-controller="Treasury" asp-action="DepositPhoto" asp-route-id="@open.Id" target="_blank">📎 صورة إيصال الإيداع</a>
+            }
+            @if (Model.MyLastShift is { } mine)
+            {
+                <a class="btn btn-ghost" asp-controller="Treasury" asp-action="ShiftReceipt" asp-route-id="@mine.Id" target="_blank">🖨️ كشف آخر وردية لي</a>
+                <span class="small muted" style="align-self:center">
+                    آخر وردية لك: @mine.OfficeName · @Fmt.DateTime12(mine.OpenedAtUtc) ← @(mine.ClosedAtUtc is null ? "—" : Fmt.DateTime12(mine.ClosedAtUtc.Value))
+                    · @(mine.Difference is decimal d && d != 0m ? (d < 0m ? "عجز " : "زيادة ") + Fmt.Money(Math.Abs(d)) : "مطابقة")
+                </span>
+            }
+        </div>
+        @if (Model.CanManageShift)
+        {
+            <form method="post" asp-controller="Treasury" asp-action="CloseShift" enctype="multipart/form-data" class="filters" style="margin-top:12px">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                <div class="field"><label for="declaredCash">المبلغ المُسلَّم نقدًا</label><input id="declaredCash" name="declaredCash" type="number" step="0.01" min="0" required /></div>
+                <div class="field"><label for="receivedBy">المبلغ المُسلَّم إلى (اسم المستلم)</label><input id="receivedBy" name="receivedBy" placeholder="اسم من استلم النقدية" /></div>
+                <div class="field"><label for="reason">سبب الفرق (إن وُجد)</label><input id="reason" name="reason" placeholder="مثال: عجز 5 جنيه" /></div>
+                <div class="field"><label for="notes">ملاحظات التسليم</label><input id="notes" name="notes" placeholder="ملاحظات تُحفظ مع سجل الوردية" /></div>
+                <div class="field"><label for="depositPhoto">صورة إيصال الإيداع (اختياري — حتى ٤ ميجا)</label><input id="depositPhoto" name="depositPhoto" type="file" accept="image/*" /></div>
+                <div class="field"><label for="depositNote">رقم/ملاحظة الإيداع</label><input id="depositNote" name="depositNote" placeholder="مثال: إيداع بنك 12345" /></div>
+                <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-primary">إقفال الوردية</button></div>
+                <div class="field" style="grid-column:1/-1">
+                    <div id="diffWarn" class="small" style="font-weight:700"></div>
+                </div>
+            </form>
+            <script>
+                (function () {
+                    var expected = Number('@((Model.CurrentShift?.OpeningFloat ?? 0m) + Model.ShiftIn - Model.ShiftOut)');
+                    var inp = document.getElementById('declaredCash');
+                    var reason = document.getElementById('reason');
+                    var out = document.getElementById('diffWarn');
+                    if (!inp || !out) return;
+                    function paint() {
+                        if (inp.value === '') { out.textContent = 'المتوقع في الدرج حسب الحركة: ' + expected.toFixed(2) + ' ج.م'; out.style.color = '#334155'; return; }
+                        var diff = Math.round((Number(inp.value) - expected) * 100) / 100;
+                        if (diff === 0) { out.textContent = 'مطابق — لا فرق.'; out.style.color = '#16a34a'; return; }
+                        out.textContent = (diff < 0 ? 'عجز ' : 'زيادة ') + Math.abs(diff).toFixed(2) + ' ج.م — سبب الفرق مطلوب قبل الإقفال.';
+                        out.style.color = '#b91c1c';
+                    }
+                    inp.addEventListener('input', paint);
+                    if (reason) reason.addEventListener('input', paint);
+                    paint();
+                })();
+            </script>
+        }
+    </div>
+}
+
+<div class="card">
+    <div class="card-head"><div><b>سجل الورديات</b>
+        <div class="sub">كل وردية مقفلة تبقى في السجل: من فتحها، من أقفلها، من استلم النقدية، الفكة، المتوقع، المُسلَّم، الفرق، وملاحظات التسليم. لا يُحذف سجل — الإلغاء بقيد عكسي يبقيه في الأرشيف.</div></div>
+        <a class="btn btn-ghost btn-sm" asp-controller="Treasury" asp-action="ExportShifts" asp-route-officeId="@Model.OfficeId">⬇️ تصدير CSV</a>
+    </div>
+    @if (Model.ShiftHistory.Count == 0)
+    {
+        <p class="sub">لم تُقفل أي وردية بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>البداية</th>
+                        <th>فتحها</th>
+                        <th>الإقفال</th>
+                        <th>أقفلها</th>
+                        <th>استلمها</th>
+                        <th>تذاكر</th>
+                        <th>الفكة</th>
+                        <th>المتوقع</th>
+                        <th>المسلَّم</th>
+                        <th>الفرق</th>
+                        <th>ملاحظات</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.ShiftHistory)
+                {
+                    <tr style="@(row.Shift.IsVoid ? "opacity:.55;text-decoration:line-through" : "")">
+                        <td class="num">@Fmt.DateTime12(row.Shift.OpenedAtUtc)</td>
+                        <td>@(string.IsNullOrWhiteSpace(row.Shift.UserName) ? "—" : row.Shift.UserName)</td>
+                        <td class="num">@(row.Shift.ClosedAtUtc is null ? "—" : Fmt.DateTime12(row.Shift.ClosedAtUtc.Value))</td>
+                        <td>@(string.IsNullOrWhiteSpace(row.Shift.ClosedBy) ? "—" : row.Shift.ClosedBy)</td>
+                        <td>@(string.IsNullOrWhiteSpace(row.Shift.ReceivedBy) ? "—" : row.Shift.ReceivedBy)</td>
+                        <td class="num">@Fmt.Int(row.Tickets)</td>
+                        <td class="num">@Fmt.Money(row.Shift.OpeningFloat)</td>
+                        <td class="num">@Fmt.Money(row.Shift.ExpectedCash ?? 0m)</td>
+                        <td class="num">@Fmt.Money(row.Shift.DeclaredCash ?? 0m)</td>
+                        <td class="num">@(((row.Shift.Difference ?? 0m) == 0m) ? "مطابق" : Fmt.Money(row.Shift.Difference ?? 0m))</td>
+                        <td class="small">@(string.IsNullOrWhiteSpace(row.Shift.Notes) ? (string.IsNullOrWhiteSpace(row.Shift.Reason) ? "—" : row.Shift.Reason) : row.Shift.Notes)@(row.Shift.IsVoid ? " · ملغاة: " + row.Shift.VoidReason : "")</td>
+                        <td style="white-space:nowrap">
+                            <a class="btn btn-ghost btn-sm" asp-controller="Treasury" asp-action="ShiftReceipt" asp-route-id="@row.Shift.Id" target="_blank">🖨️</a>
+                            @if (!row.Shift.IsVoid)
+                            {
+                                <form method="post" asp-controller="Treasury" asp-action="VoidShift" style="display:inline" onsubmit="return confirm('إلغاء سجل هذه الوردية بقيد عكسي؟ السجل يبقى في الأرشيف.');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@row.Shift.Id" />
+                                    <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                                    <input name="reason" placeholder="سبب الإلغاء" required minlength="3" style="width:110px;font-size:11px" />
+                                    <button type="submit" class="btn btn-danger btn-sm">إلغاء</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<a class="btn btn-primary" asp-controller="Trips" asp-action="Index" style="position:fixed;bottom:16px;left:16px;z-index:60;border-radius:999px;padding:12px 18px;box-shadow:0 6px 18px rgba(15,42,74,.25)">＋ سريع</a>

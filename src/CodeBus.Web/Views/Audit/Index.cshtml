@@ -1,0 +1,77 @@
+@model IReadOnlyList<AuditLog>
+@{
+    ViewData["Title"] = "سجل التدقيق";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">سجل التدقيق</h3>
+            <div class="card-sub">كل عملية ومن قام بها ومن أي جهاز. السجل لا يُعدّل ولا يُحذف.</div>
+        </div>
+        <div class="row" style="gap:8px">
+            <a class="btn btn-sm @(ViewData["Failed"] is true ? "btn-ghost" : "btn-primary")" asp-controller="Audit" asp-action="Index">كل العمليات</a>
+            <a class="btn btn-sm @(ViewData["Failed"] is true ? "btn-primary" : "btn-ghost")" asp-controller="Audit" asp-action="Index" asp-route-failed="true">محاولات دخول فاشلة</a>
+            <a class="btn btn-sm btn-ghost" asp-controller="Audit" asp-action="Logins">🔐 سجل الدخولات</a>
+            <span class="badge badge-muted" id="auditNewChip">جديد: 0</span>
+            <button type="button" class="btn btn-sm btn-ghost" id="auditResetBtn" onclick="auditResetNew()">تصفير عدّاد الجديد</button>
+        </div>
+    </div>
+    @if (Model.Count == 0)
+    {
+        <div class="empty">لا توجد عمليات مسجلة.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>الوقت</th>
+                    <th>الدور</th>
+                    <th>العملية</th>
+                    <th>العنصر</th>
+                    <th>التفاصيل</th>
+                    <th>الجهاز</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var entry in Model)
+                {
+                    <tr>
+                        <td class="num small">@Fmt.DateTime12(entry.OccurredAtUtc)</td>
+                        <td><span class="badge badge-muted">@entry.RoleName</span></td>
+                        <td><strong>@entry.Action</strong></td>
+                        <td class="small muted">@entry.EntityType @(string.IsNullOrEmpty(entry.EntityId) ? "" : "#" + entry.EntityId)</td>
+                        <td class="audit-details">@entry.Details</td>
+                        <td class="small muted" style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">@entry.Machine</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<script>
+    // عدّاد «الجديد»: يعدّ العمليات التي وصلت بعد فتح الشاشة، وزر «تصفير عدّاد الجديد» يصفّره.
+    (function () {
+        var base = null;
+        var chip = document.getElementById('auditNewChip');
+        if (!chip) return;
+        var failed = @((ViewData["Failed"] is true) ? "true" : "false");
+        function paint(n) { chip.textContent = 'جديد: ' + n; }
+        async function tick() {
+            try {
+                var u = '/Audit/NewCount?failed=' + failed + (base ? '&since=' + encodeURIComponent(base) : '');
+                var r = await fetch(u, { headers: { 'Accept': 'application/json' } });
+                if (!r.ok) return;
+                var j = await r.json();
+                if (base === null) { base = j.latest || ''; return; }
+                paint(j.count || 0);
+            } catch (e) { }
+        }
+        window.auditResetNew = function () { base = null; paint(0); tick(); };
+        tick();
+        setInterval(tick, 20000);
+    })();
+</script>

@@ -1,0 +1,64 @@
+@{
+    ViewData["Title"] = "خريطة الوحدات";
+    var mods = new (string Group, (string Icon, string Name, string Desc, string State, string Ctrl, string Act)[] Items)[]
+    {
+        ("التشغيل", new[] {
+            ("🗺️", "الخطوط والمحطات والأسعار", "المحطات والخطوط وجدول الأسعار بين المحطات", "ok", "Routes", "Index"),
+            ("🚌", "الرحلات", "جدولة الرحلات وتعيين الحافلة والسائق والمشرف", "ok", "Trips", "Index"),
+            ("🧑‍✈️", "السائقون والمشرفون", "بيانات السائقين والمشرفين ورخصهم وأجورهم", "part", "Supervisors", "Index")
+        }),
+        ("البيع", new[] {
+            ("🎫", "الكراسي والتذاكر", "حجز جديد، خريطة المقاعد، البحث، المتبقي على الركاب", "ok", "Tickets", "Search"),
+            ("👥", "العملاء والمستحقات", "ملف العميل وأرصدته وكشف حسابه والتحصيل منه", "ok", "Customers", "Index")
+        }),
+        ("المالية", new[] {
+            ("💸", "المصروفات", "مصروفات الرحلات والمصروفات العامة", "ok", "Expenses", "Index"),
+            ("💰", "الخزينة والتحصيل", "حركة النقدية اليومية والتحصيل والرصيد", "ok", "Collections", "Index")
+        }),
+        ("الأسطول", new[] {
+            ("🚍", "الحافلات", "بيانات الحافلات والرخص والتأمين", "ok", "Fleet", "Index"),
+            ("🔧", "الصيانة", "سجل الصيانة والصيانة القادمة", "ok", "Fleet", "Index"),
+            ("⛽", "الوقود", "تعبئات الوقود وتكلفتها لكل حافلة ورحلة", "ok", "Fleet", "Index"),
+            ("🧰", "المخزون وقطع الغيار", "أصناف القطع والرصيد والتوريد والصرف على الحافلات", "ok", "Parts", "Index")
+        }),
+        ("الإدارة", new[] {
+            ("👔", "الموظفون", "ملفات الموظفين وصرف المرتبات الشهرية والسلف والخصومات", "part", "Payroll", "Index"),
+            ("👤", "المستخدمون والصلاحيات", "مدير، محاسب، موظف حجز", "ok", "Users", "Index"),
+            ("⚙️", "الإعدادات", "بيانات الشركة ونسبة الاسترجاع والنسخ الاحتياطي", "ok", "Settings", "Index")
+        }),
+        ("التقارير", new[] {
+            ("📈", "التقارير", "إيراد وتكلفة وصافي لكل رحلة وخط وحافلة وسائق", "ok", "Reports", "Index")
+        })
+    };
+    var total = mods.Sum(g => g.Items.Length);
+    var ready = mods.Sum(g => g.Items.Count(m => m.State == "ok"));
+    string Tag(string state) => state == "ok" ? "<span class=\"badge badge-green\">جاهز</span>"
+        : state == "part" ? "<span class=\"badge badge-warn\">جزئي</span>"
+        : "<span class=\"badge\">قيد البناء</span>";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">خريطة الوحدات</h3>
+            <div class="card-sub">@Fmt.Int(ready) من @Fmt.Int(total) وحدة جاهزة. الباقي يُبنى على مراحل بحسب أهميته للتشغيل اليومي.</div>
+        </div>
+    </div>
+</div>
+@foreach (var g in mods)
+{
+    <div class="card">
+        <h3 class="card-title" style="margin-bottom:8px">@g.Group</h3>
+        @foreach (var m in g.Items)
+        {
+            <div class="row" style="gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eef2f7">
+                <span style="font-size:20px">@m.Icon</span>
+                <div style="flex:1">
+                    <b>@m.Name</b>
+                    <div class="muted small">@m.Desc</div>
+                </div>
+                @Html.Raw(Tag(m.State))
+                <a class="btn btn-sm btn-ghost" asp-controller="@m.Ctrl" asp-action="@m.Act">فتح</a>
+            </div>
+        }
+    </div>
+}

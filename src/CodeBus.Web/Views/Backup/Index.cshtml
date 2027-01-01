@@ -1,0 +1,172 @@
+@model BackupViewModel
+@{
+    ViewData["Title"] = "النسخ الاحتياطي";
+}
+@{
+    var autoLast = Model.Auto.LastUtc is null ? "لم تُؤخذ بعد" : Fmt.DateTime12(Model.Auto.LastUtc.Value);
+    var autoNext = Fmt.DateTime12(Model.NextAutoUtc);
+}
+<div class="card" style="border-right:4px solid #1f8a4c">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">النسخة التلقائية اليومية</h3>
+            <div class="card-sub">
+                <b class="pos">النسخة التلقائية: مفعّلة</b>
+                <span> · آخر نسخة: </span><b>@autoLast</b>
+                @if (Model.Auto.LastUtc is not null)
+                {
+                    <span> · الحجم: </span><b>@((Model.Auto.LastBytes / 1024.0).ToString("0")) ك.ب</b>
+                    <span> · الحالة: </span><b class="@(string.IsNullOrWhiteSpace(Model.Auto.LastError) ? "pos" : "neg")">@(string.IsNullOrWhiteSpace(Model.Auto.LastError) ? "نجحت" : "فشلت")</b>
+                }
+                <span> · النسخة القادمة: </span><b>@autoNext</b>
+            </div>
+        </div>
+    </div>
+    <p class="sub" style="margin-top:6px">
+        تعمل من داخل التطبيق نفسه الساعة ٢:٠٠ ص بتوقيت القاهرة، بلا حاجة أن يفتح أحد الشاشة.
+        تُحفظ آخر @Fmt.Int(Model.AutoKeepLimit) نسخة تلقائية فقط (المحفوظ الآن: @Fmt.Int(Model.AutoKept))،
+        والنسخ اليدوية لا تُحذف أبدًا. إن كان الموقع نائمًا وقت ٢:٠٠ ص تُؤخذ النسخة عند أول تشغيل بعده.
+    </p>
+    @if (!string.IsNullOrWhiteSpace(Model.Auto.LastDrive))
+    {
+        <div class="small" style="margin:4px 0 0">Drive: @Model.Auto.LastDrive</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Auto.LastError))
+    {
+        <div class="alert" style="border-right:4px solid #b3261e;background:#fdecea;padding:10px;border-radius:8px;margin-top:8px">
+            <b style="color:#b3261e">تنبيه: آخر تشغيل لم يكتمل</b>
+            <div class="small">@Model.Auto.LastError</div>
+            @if (Model.Auto.LastErrorUtc is not null)
+            {
+                <div class="small muted">@Fmt.DateTime12(Model.Auto.LastErrorUtc.Value)</div>
+            }
+        </div>
+    }
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+        <form method="post" asp-controller="Backup" asp-action="RunAutoNow" class="filters" style="margin:0">
+            @Html.AntiForgeryToken()
+            <div class="field"><label for="autoReason">سبب التشغيل (اختياري)</label><input id="autoReason" name="reason" placeholder="تشغيل يدوي للنسخة التلقائية" /></div>
+            <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost">🕑 نسخة تلقائية الآن</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">نسخة احتياطية الآن</h3>
+            <div class="card-sub">تُحفظ بجانب قاعدة البيانات في مجلد backups. قبل أي استعادة تُؤخذ نسخة أمان تلقائيًا.</div>
+        </div>
+    </div>
+    <form method="post" asp-controller="Backup" asp-action="Create" class="filters">
+        @Html.AntiForgeryToken()
+        <div class="field"><label for="reason">سبب النسخة (اختياري)</label><input id="reason" name="reason" placeholder="نسخة قبل ترحيل مرتبات" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-primary">أخذ نسخة</button></div>
+    </form>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">النسخ الموجودة</h3>
+            <div class="card-sub">@Fmt.Int(Model.Files.Count) نسخة. الاستعادة ترجع كل البيانات إلى لحظة النسخة.</div>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الملف</th><th>الحجم</th><th>التاريخ</th><th>تنزيل</th><th>استعادة</th></tr></thead>
+            <tbody>
+            @if (Model.Files.Count == 0)
+            {
+                <tr><td colspan="5" class="muted">لا توجد نسخ بعد.</td></tr>
+            }
+            @foreach (var f in Model.Files)
+            {
+                <tr>
+                    <td class="mono small">@f.Name</td>
+                    <td class="num">@Fmt.Int((int)(f.Bytes / 1024)) ك.ب</td>
+                    <td class="small">@Fmt.DateTime12(f.CreatedAtUtc)</td>
+                    <td><a class="small" asp-controller="Backup" asp-action="Download" asp-route-name="@f.Name">تنزيل</a></td>
+                    <td>
+                        <form method="post" asp-controller="Backup" asp-action="Restore" onsubmit="return confirm('استعادة هذه النسخة تُرجع البيانات إلى تاريخها. متابعة؟')">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="name" value="@f.Name" />
+                            <button type="submit" class="btn btn-ghost btn-sm">استعادة</button>
+                        </form>
+                        <form method="post" asp-controller="Backup" asp-action="MergeMissing" onsubmit="return confirm('إضافة السجلات الناقصة فقط من هذه النسخة؟ تُضاف غير الموجود ولا يُمسّ أي سجل حالي.')">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="name" value="@f.Name" />
+                            <button type="submit" class="btn btn-ghost btn-sm">إضافة السجلات الناقصة فقط</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">Google Drive</h3>
+            <div class="card-sub">ربط الحساب ثم رفع نسخة احتياطية إلى Drive مباشرة.</div>
+        </div>
+    </div>
+    <form method="post" asp-controller="Backup" asp-action="DriveSettings" class="filters" style="margin-top:6px">
+        @Html.AntiForgeryToken()
+        <div class="field" style="min-width:320px">
+            <label for="clientId">معرّف العميل (Client ID)</label>
+            <input id="clientId" name="clientId" dir="ltr" style="text-align:left" placeholder="....apps.googleusercontent.com" />
+        </div>
+        <div class="field" style="min-width:260px">
+            <label for="clientSecret">السر (Client Secret)</label>
+            <input id="clientSecret" name="clientSecret" type="password" dir="ltr" style="text-align:left" autocomplete="off" placeholder="@(Model.Drive.Configured ? "محفوظ — اتركه فارغًا للإبقاء عليه" : "أدخل السر")" />
+        </div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost">حفظ بيانات التطبيق</button></div>
+    </form>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+        @if (Model.Drive.Configured)
+        {
+            <a class="btn btn-ghost" asp-controller="Backup" asp-action="DriveConnect">🔗 ربط Google Drive</a>
+        }
+        else
+        {
+            <button type="button" class="btn btn-ghost" disabled title="أضف معرّف العميل وسره أولًا">🔗 ربط Google Drive</button>
+        }
+        @if (Model.Drive.Connected)
+        {
+            <form method="post" asp-controller="Backup" asp-action="DriveUploadNow" onsubmit="return confirm('أخذ نسخة الآن ورفعها إلى Google Drive؟')">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-primary">☁️ نسخ احتياطي الآن إلى Drive</button>
+            </form>
+        }
+        else
+        {
+            <button type="button" class="btn btn-ghost" disabled title="اربط حساب Google أولًا">☁️ نسخ احتياطي الآن إلى Drive</button>
+        }
+    </div>
+    <p class="sub" style="margin-top:10px">
+        الحالة:
+        @if (Model.Drive.Connected)
+        {
+            <b class="pos">مرتبط بحساب @Model.Drive.Account</b>
+            <span> — النسخ تُرفع إلى مجلد «كود باص ERP — نسخ احتياطية».</span>
+        }
+        else if (Model.Drive.Configured)
+        {
+            <b>بيانات التطبيق محفوظة، والحساب غير مرتبط بعد</b>
+            <span> — اضغط «ربط Google Drive» ووافق مرة واحدة.</span>
+        }
+        else
+        {
+            <b>غير مُعدّ</b>
+            <span> — أضف معرّف العميل وسره من تطبيق OAuth في Google Cloud.</span>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.Drive.LastUpload))
+        {
+            <span> · آخر رفع: @Model.Drive.LastUpload</span>
+        }
+    </p>
+    <p class="sub">رابط العودة المسجَّل في تطبيق OAuth يجب أن يكون: <span dir="ltr" class="mono small">@Model.RedirectUri</span></p>
+</div>

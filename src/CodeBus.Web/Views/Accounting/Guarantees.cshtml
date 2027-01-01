@@ -1,0 +1,105 @@
+@model List<CodeBus.Core.Domain.LetterOfGuarantee>
+@{
+    ViewData["Title"] = "خطابات الضمان";
+    var today = (DateTime)ViewData["Today"]!;
+    var outstanding = (decimal)ViewData["Outstanding"]!;
+    var alerts = (IReadOnlyList<CodeBus.Core.Domain.LetterOfGuarantee>)ViewData["Alerts"]!;
+    var accounts = (List<CodeBus.Core.Domain.Account>)ViewData["Accounts"]!;
+}
+<div class="ptop">
+    <div>
+        <h1>📜 خطابات الضمان</h1>
+        <div class="sub">التزام محتمل على الشركة. يبقى قائمًا حتى يُحرَّر من البنك — لا يُغلق تلقائيًا بانتهاء التاريخ.</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Accounting" asp-action="Statements">القوائم المالية</a>
+        <a class="btn btn-ghost" asp-controller="Accounting" asp-action="Index">المحاسبة</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="kpis">
+        <div class="kpi"><b class="blue num">@Fmt.Money(outstanding)</b><span>إجمالي الخطابات القائمة (غير المحرَّرة)</span></div>
+        <div class="kpi"><b class="@(alerts.Count > 0 ? "red" : "green")">@Fmt.Int(alerts.Count)</b><span>تنبيهات (تنتهي خلال ٣٠ يومًا أو منتهية)</span></div>
+    </div>
+    @if (alerts.Count > 0)
+    {
+        <div class="card" style="margin-top:10px;border-right:4px solid #b42318">
+            <b style="color:#b42318">خطابات تحتاج متابعة:</b>
+            <ul style="margin:8px 0 0;padding-inline-start:20px">
+                @foreach (var a in alerts)
+                {
+                    <li>@a.Bank — رقم @a.Number — @Fmt.Money(a.Amount) — ينتهي @a.ExpiresAt.ToString("dd/MM/yyyy") — <b>@a.StatusName(today)</b></li>
+                }
+            </ul>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h3 class="card-title">تسجيل خطاب</h3>
+    <form method="post" asp-action="AddGuarantee" class="row" style="gap:10px;align-items:end;flex-wrap:wrap">
+        @Html.AntiForgeryToken()
+        <div class="field"><label>البنك</label><input name="bank" required style="width:150px" /></div>
+        <div class="field"><label>رقم الخطاب</label><input name="number" required style="width:130px" /></div>
+        <div class="field"><label>لصالح</label><input name="beneficiary" style="width:170px" /></div>
+        <div class="field"><label>المبلغ (ج.م)</label><input name="amount" type="number" min="1" step="0.01" required style="width:130px" /></div>
+        <div class="field"><label>تاريخ الإصدار</label><input name="issuedAt" type="date" lang="en-GB" required style="width:150px" /></div>
+        <div class="field"><label>تاريخ الانتهاء</label><input name="expiresAt" type="date" lang="en-GB" required style="width:150px" /></div>
+        <div class="field"><label>حساب الضمان</label>
+            <select name="accountCode" style="width:220px">
+                <option value="">— بلا حساب —</option>
+                @foreach (var a in accounts) { <option value="@a.Code">@a.Code @a.Name</option> }
+            </select>
+        </div>
+        <div class="field"><label>ملاحظات</label><input name="notes" style="width:200px" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-primary">تسجيل</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <h3 class="card-title">الخطابات (@Model.Count)</h3>
+    @if (Model.Count == 0)
+    {
+        <div class="empty">لا خطابات ضمان مسجّلة.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>البنك</th><th>الرقم</th><th>لصالح</th><th>المبلغ</th><th>الإصدار</th><th>الانتهاء</th><th>الحالة</th><th>التحرير</th></tr></thead>
+                <tbody>
+                @foreach (var g in Model)
+                {
+                    var status = g.StatusName(today);
+                    var color = status == "مُحرَّر" ? "#0f7a3d" : (status.StartsWith("منتهٍ") ? "#b42318" : (status == "قارب الانتهاء" ? "#f2a71b" : "inherit"));
+                    <tr>
+                        <td>@g.Bank</td>
+                        <td>@g.Number</td>
+                        <td>@g.Beneficiary</td>
+                        <td class="num">@Fmt.Money(g.Amount)</td>
+                        <td>@g.IssuedAt.ToString("dd/MM/yyyy")</td>
+                        <td>@g.ExpiresAt.ToString("dd/MM/yyyy")</td>
+                        <td style="color:@color"><b>@status</b></td>
+                        <td>
+                            @if (g.ReleasedAt is null)
+                            {
+                                <form method="post" asp-action="ReleaseGuarantee" style="margin:0;display:flex;gap:6px;align-items:center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@g.Id" />
+                                    <input type="date" lang="en-GB" name="releasedAt" value="@today.ToString("yyyy-MM-dd")" style="width:140px" />
+                                    <button type="submit" class="btn btn-ghost">تم التحرير</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="small">@g.ReleasedAt.Value.ToString("dd/MM/yyyy")</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

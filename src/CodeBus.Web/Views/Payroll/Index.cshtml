@@ -1,0 +1,364 @@
+@model PayrollViewModel
+@{
+    ViewData["Title"] = "المرتبات";
+    var months = new[] { "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12" };
+}
+@{
+    var monthName = Model.MonthName;
+    var all = Model.AllEmployees;
+    var qtext = (string?)ViewData["Query"] ?? "";
+    var list = all.Where(e => string.IsNullOrWhiteSpace(qtext) || (e.FullName + " " + e.Job).Contains(qtext.Trim())).ToList();
+    var active = all.Where(e => e.IsActive).ToList();
+    var baseTotal = active.Sum(e => e.Salary);
+    var paidTotal = Model.PaidByEmployee.Values.Sum();
+    var restTotal = active.Where(e => !Model.PaidByEmployee.ContainsKey(e.Id)).Sum(e => e.Salary);
+    var sheet = Model.Sheet;
+    var sheetRows = sheet is null ? new Dictionary<int, CodeBus.Core.Services.PayrollSheetService.Row>()
+        : sheet.Rows.ToDictionary(r => r.EmployeeId);
+    var prev = DateTime.TryParse(Model.PeriodSelected + "-01", out var pd) ? pd.AddMonths(-1).ToString("yyyy-MM") : Model.PeriodSelected;
+    var next = DateTime.TryParse(Model.PeriodSelected + "-01", out var nd) ? nd.AddMonths(1).ToString("yyyy-MM") : Model.PeriodSelected;
+}
+<div class="card" style="margin-bottom:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">الموظفون والمرتبات</h3>
+            <div class="card-sub">ملفات الموظفين وصرف المرتبات الشهرية (يُسجَّل الصرف في الخزينة تلقائيًا)</div>
+        </div>
+        <div class="row">
+            <button class="btn btn-primary btn-sm" type="button" onclick="document.getElementById('empModal').classList.add('show')">＋ موظف</button>
+        </div>
+    </div>
+    <div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
+        <div class="card" style="flex:1;min-width:130px;text-align:center;margin:0"><div style="font-size:22px;font-weight:800;color:#0f2a4a">@active.Count</div><div class="card-sub">موظف على رأس العمل</div></div>
+        <div class="card" style="flex:1;min-width:130px;text-align:center;margin:0"><div style="font-size:22px;font-weight:800;color:#2563eb">@Fmt.Money(baseTotal)</div><div class="card-sub">إجمالي المرتبات الشهرية</div></div>
+        <div class="card" style="flex:1;min-width:130px;text-align:center;margin:0"><div style="font-size:22px;font-weight:800;color:#16a34a">@Fmt.Money(paidTotal)</div><div class="card-sub">صُرف عن @monthName</div></div>
+        <div class="card" style="flex:1;min-width:130px;text-align:center;margin:0"><div style="font-size:22px;font-weight:800;color:#dc2626">@Fmt.Money(restTotal)</div><div class="card-sub">لم يُصرف بعد</div></div>
+    </div>
+    <div class="row" style="margin-bottom:8px;gap:8px;flex-wrap:wrap;align-items:center">
+        <a class="btn btn-ghost btn-sm" href="/Payroll?month=@prev&q=@qtext">◀</a>
+        <b>@monthName</b>
+        <a class="btn btn-ghost btn-sm" href="/Payroll?month=@next&q=@qtext">▶</a>
+        <form method="get" action="/Payroll" class="row" style="gap:6px;margin:0">
+            <input type="hidden" name="month" value="@Model.PeriodSelected" />
+            <input name="q" value="@qtext" placeholder="🔍 اسم أو وظيفة" style="max-width:200px" />
+            <button class="btn btn-ghost btn-sm" type="submit">بحث</button>
+        </form>
+    </div>
+    @if (list.Count == 0)
+    {
+        <p class="card-sub" style="margin:0">لا يوجد موظفون. أضف موظفًا لتسجيل مرتبه.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الموظف</th><th>الأساسي</th><th>البدلات</th><th>عمولة</th><th>مكافآت</th><th>غياب (يوم)</th><th>تأخير (د)</th><th>خصم</th><th>تأمينات</th><th>سلف</th><th>الصافي</th><th>مرتب @monthName</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var e in list)
+                {
+                    var paid = Model.PaidByEmployee.TryGetValue(e.Id, out var pv) ? pv : (decimal?)null;
+                    var draft = Model.DraftByEmployee.TryGetValue(e.Id, out var dv) ? dv : (decimal?)null;
+                    var sr = sheetRows.TryGetValue(e.Id, out var sr0) ? sr0 : null;
+                    <tr>
+                        <td><b>@e.FullName</b>@if (!e.IsActive) { <span class="badge">متوقف</span> }
+                            <div class="card-sub" style="margin:0">@e.Job @(string.IsNullOrWhiteSpace(e.Phone) ? "" : " · " + e.Phone)</div>
+                        </td>
+                        <td class="num">@Fmt.Money(sr?.Basic ?? e.Salary)</td>
+                        <td class="num">
+                            @if (Model.CanApprove)
+                            {
+                                <form method="post" asp-action="SaveAllowances" class="row" style="gap:2px;margin:0;align-items:center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="employeeId" value="@e.Id" />
+                                    <input type="hidden" name="month" value="@Model.PeriodSelected" />
+                                    <input name="allowances" type="number" step="0.5" min="0" value="@((sr?.Allowances ?? e.Allowances).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" style="max-width:92px" />
+                                    <button class="btn btn-ghost btn-sm" title="حفظ البدلات">✓</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span>@Fmt.Money(sr?.Allowances ?? e.Allowances)</span>
+                            }
+                        </td>
+                        <td class="num">@Fmt.Money(sr?.Commission ?? 0)</td>
+                        <td class="num">@Fmt.Money(sr?.Bonuses ?? 0)</td>
+                        <td class="num" style="font-weight:700;color:@((sr?.AbsenceDays ?? 0) > 0 ? "#b42318" : "#0f7a3d")">@Fmt.Int(sr?.AbsenceDays ?? 0)</td>
+                        <td class="num">@Fmt.Int(sr?.LateMinutes ?? 0)</td>
+                        <td class="num">@Fmt.Money(sr?.Deduction ?? 0)</td>
+                        <td class="num">@Fmt.Money(sr?.Insurance ?? 0)</td>
+                        <td class="num">@Fmt.Money(sr?.Advances ?? 0)</td>
+                        <td class="num" style="font-weight:800">@Fmt.Money(sr?.Net ?? 0)</td>
+                        <td>
+                            @if (paid is not null)
+                            {
+                                <span class="badge">صُرف @Fmt.Money(paid.Value)</span>
+                            }
+                            else if (!e.IsActive)
+                            {
+                                <span>—</span>
+                            }
+                            else
+                            {
+                                <a class="btn btn-primary btn-sm" href="#run" title="يفتح تشغيل مرتبات @monthName">صرف المرتب</a>
+                                @if (draft is not null)
+                                {
+                                    <span class="badge">مسودة @Fmt.Money(draft.Value)</span>
+                                }
+                            }
+                        </td>
+                        <td>
+                            <a class="btn btn-ghost btn-sm" href="/Employees/Schedule/@e.Id" title="جدول العمل والحضور — يُفتح في بناء لاحق">جدول</a>
+                            <a class="btn btn-ghost btn-sm" href="/Employees/File/@e.Id">ملف</a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+                @if (sheet is not null)
+                {
+                    <tfoot>
+                        <tr style="font-weight:800;background:#f4f7fb">
+                            <td>الإجمالي (@Fmt.Int(list.Count) موظفًا)</td>
+                            <td class="num">@Fmt.Money(list.Sum(e => sheetRows.TryGetValue(e.Id, out var x1) ? x1.Basic : e.Salary))</td>
+                            <td class="num">@Fmt.Money(list.Sum(e => sheetRows.TryGetValue(e.Id, out var x2) ? x2.Allowances : e.Allowances))</td>
+                            <td class="num">@Fmt.Int(list.Sum(e => sheetRows.TryGetValue(e.Id, out var x3) ? x3.AbsenceDays : 0))</td>
+                            <td class="num">@Fmt.Int(list.Sum(e => sheetRows.TryGetValue(e.Id, out var x4) ? x4.LateMinutes : 0))</td>
+                            <td class="num">@Fmt.Money(list.Sum(e => sheetRows.TryGetValue(e.Id, out var x5) ? x5.Deduction : 0m))</td>
+                            <td class="num">@Fmt.Money(list.Sum(e => sheetRows.TryGetValue(e.Id, out var x6) ? x6.Insurance : 0m))</td>
+                            <td class="num">@Fmt.Money(list.Sum(e => sheetRows.TryGetValue(e.Id, out var x7) ? x7.Advances : 0m))</td>
+                            <td class="num">@Fmt.Money(list.Sum(e => sheetRows.TryGetValue(e.Id, out var x8) ? x8.Net : 0m))</td>
+                            <td colspan="2" class="card-sub" style="margin:0">أيام العمل المتوقعة @Fmt.Int(sheet.WorkDays) · تأمينات الموظف @sheet.InsurancePercent٪</td>
+                        </tr>
+                    </tfoot>
+                }
+            </table>
+        </div>
+    }
+</div>
+
+<div class="modal" id="empModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:520px;width:100%;margin:0">
+        <div class="card-head">
+            <div><h3 class="card-title">موظف جديد</h3><div class="card-sub">الاسم والمرتب مطلوبان؛ الباقي اختياري.</div></div>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('empModal').classList.remove('show')">✕</button>
+        </div>
+        <form method="post" asp-controller="Payroll" asp-action="AddEmployee">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="month" value="@Model.PeriodSelected" />
+            <div class="form-grid">
+                <div class="field"><label for="empName">الاسم</label><input id="empName" name="fullName" required /></div>
+                <div class="field"><label for="empJob">الوظيفة</label><input id="empJob" name="job" list="empJobs" value="موظف حجز" /><datalist id="empJobs"><option>محاسب</option><option>موظف حجز</option><option>عامل نظافة</option><option>ميكانيكي</option><option>كهربائي</option><option>أمن</option></datalist></div>
+                <div class="field"><label for="empPhone">الهاتف</label><input id="empPhone" name="phone" dir="ltr" style="text-align:left" /></div>
+                <div class="field"><label for="empSalary">المرتب الشهري (الأساسي)</label><input id="empSalary" name="salary" type="number" step="0.5" min="0" value="0" /></div>
+                <div class="field"><label for="empAllow">البدلات الشهرية</label><input id="empAllow" name="allowances" type="number" step="0.5" min="0" value="0" /></div>
+            </div>
+            <div class="form-actions"><button class="btn btn-primary" type="submit">حفظ</button></div>
+        </form>
+    </div>
+</div>
+
+@if (Model.CanRun)
+{
+    <div class="card" style="margin-top:10px">
+        <form method="post" asp-controller="Payroll" asp-action="SavePenaltyRules" class="filters" style="margin:0">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="month" value="@(ViewData["Month"] ?? "")" />
+            <div class="field"><label>سماح التأخير (دقائق في الشهر)</label><input name="lateGraceMinutes" type="number" min="0" max="600" value="@(ViewData["LateGrace"] ?? "0")" style="max-width:130px" /></div>
+            <div class="field"><label>معامل خصم يوم الغياب</label><input name="absenceDayFactor" type="number" step="0.25" min="0" max="3" value="@(ViewData["AbsenceFactor"] ?? "1")" style="max-width:120px" /></div>
+            <div class="field"><label>سقف إجمالي الخصم % من الأساسي (٠ = بلا سقف)</label><input name="deductionCapPercent" type="number" step="0.5" min="0" max="100" value="@(ViewData["DeductionCap"] ?? "0")" style="max-width:130px" /></div>
+            <div class="field"><label>نسبة عمولة البيع % (٠ = بلا عمولة)</label><input name="salesCommissionPercent" type="number" step="0.25" min="0" max="100" value="@(ViewData["CommissionPercent"] ?? "0")" style="max-width:130px" /></div>
+            <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">حفظ قواعد الجزاءات</button></div>
+        </form>
+        <div class="sub" style="margin-top:6px">قواعد الجزاءات: السماح يُطرح من دقائق التأخير والانصراف المبكر قبل الخصم · معامل يوم الغياب يضبط قيمة اليوم المخصوم (١ = يوم كامل) · والسقف يمنع أن يبتلع الخصم المرتب كله. الافتراضي (٠ · ١ · ٠) هو سلوك البرنامج اليوم.</div>
+    </div>
+
+    <div class="card">
+    <form method="post" asp-controller="Payroll" asp-action="SaveRates" class="filters" style="margin:0">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="period" value="@(ViewData["Month"] ?? "")" />
+        <div class="field"><label>أيام العمل المتوقعة في الشهر</label><input name="workDays" type="number" min="1" max="31" value="@(ViewData["WorkDays"] ?? "26")" style="max-width:110px" /></div>
+        <div class="field"><label>تأمينات الموظف %</label><input name="insurancePercent" type="number" step="0.01" min="0" max="30" value="@(ViewData["InsurancePercent"] ?? "0")" style="max-width:110px" /></div>
+        <div class="field"><label>تأمينات تتحمّلها الشركة %</label><input name="insuranceCompanyPercent" type="number" step="0.01" min="0" max="50" value="@(ViewData["InsuranceCompanyPercent"] ?? "0")" style="max-width:110px" /></div>
+        <div class="field"><label>&nbsp;</label><a class="btn btn-ghost btn-sm" asp-controller="Payroll" asp-action="Insurance" asp-route-month="@(ViewData["Month"] ?? "")">📄 كشف التأمينات</a></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-ghost btn-sm">حفظ النسب</button></div>
+    </form>
+</div>
+
+<div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">تشغيل مرتبات شهر</h3>
+                <div class="card-sub">راتب − خصومات الحضور − السلف = الصافي. التشغيل يبدأ مسودة، ولا يُصرف إلا بعد الاعتماد.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="Payroll" asp-action="Run" class="filters">
+            @Html.AntiForgeryToken()
+            <div class="field">
+                <label for="period">الشهر</label>
+                @{
+                    var arMonths = new[] { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
+                    var curYear = DateTime.UtcNow.Year;
+                    var options = new List<(string Value, string Label)>();
+                    for (var y = curYear - 2; y <= curYear + 1; y++)
+                    {
+                        for (var m = 1; m <= 12; m++)
+                        {
+                            var val = $"{y}-{m:00}";
+                            options.Add((val, $"{arMonths[m - 1]} {y}"));
+                        }
+                    }
+                    var selectedPeriod = string.IsNullOrWhiteSpace(Model.Period) ? $"{curYear}-{DateTime.UtcNow.Month:00}" : Model.Period;
+                }
+                <select id="period" name="period" required>
+                    @foreach (var op in options)
+                    {
+                        <option value="@op.Value" selected="@(op.Value == selectedPeriod)">@op.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label>&nbsp;</label><button class="btn btn-primary" type="submit">إنشاء مسودة</button></div>
+        </form>
+    </div>
+}
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">تشغيلات المرتبات</h3>
+            <div class="card-sub">كل تشغيل بسطوره؛ المعتمد يظهر بالحركة والقيد المرتبطين به.</div>
+        </div>
+    </div>
+    @if (Model.Runs.Count == 0)
+    {
+        <div class="muted" style="padding:10px">لا يوجد تشغيل مرتبات بعد.</div>
+    }
+    @foreach (var run in Model.Runs)
+    {
+        <div class="card" style="margin:12px 0;border:1px solid #e6e9f0">
+            <div class="card-head">
+                <div>
+                    <h3 class="card-title">مرتبات @run.Period</h3>
+                    <div class="card-sub">
+                        @(run.Status == "approved" ? "معتمد ومرحَّل" : "مسودة")
+                        · صافي @Fmt.Money(run.TotalNet)
+                        @if (run.ApprovedAtUtc is not null)
+                        {
+                            <span> · اعتمده @run.ApprovedBy في @Fmt.DateTime12(run.ApprovedAtUtc.Value)</span>
+                        }
+                    </div>
+                </div>
+                @if (Model.CanApprove && run.Status == "draft")
+                {
+                    <div class="row" style="gap:8px">
+                        <form method="post" asp-controller="Payroll" asp-action="Approve">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@run.Id" />
+                            <button type="submit" class="btn btn-primary btn-sm">اعتماد وترحيل</button>
+                        </form>
+                        <form method="post" asp-controller="Payroll" asp-action="DeleteDraft">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@run.Id" />
+                            <button type="submit" class="btn btn-ghost btn-sm">حذف المسودة</button>
+                        </form>
+                    </div>
+                }
+                else
+                {
+                    <span class="badge @(run.Status == "approved" ? "badge-green" : "")">@(run.Status == "approved" ? "مرحَّل" : "مسودة")</span>
+                }
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>الموظف</th><th>الأساسي</th><th>تأخير (د)</th><th>خصم الحضور</th><th>تأمينات</th><th>سلف</th><th>الصافي</th><th>الترحيل</th></tr></thead>
+                    <tbody>
+                    @foreach (var item in run.Items)
+                    {
+                        <tr>
+                            <td><strong>@item.EmployeeName</strong></td>
+                            <td class="num">@Fmt.Money(item.BaseSalary)</td>
+                            <td class="num">@Fmt.Int(item.LateMinutes)</td>
+                            <td class="num money-out">@Fmt.Money(item.Deductions)</td>
+                            <td class="num money-out">@Fmt.Money(item.Insurance)</td>
+                            <td class="num money-out">@Fmt.Money(item.Advances)</td>
+                            <td class="num"><strong>@Fmt.Money(item.Net)</strong></td>
+                            <td class="small">
+                                @if (item.TreasuryTransactionId is not null)
+                                {
+                                    <span class="badge badge-green">حركة #@item.TreasuryTransactionId · قيد #@item.JournalEntryId</span>
+                                }
+                                else
+                                {
+                                    <span class="muted">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="2">الإجمالي (@Fmt.Int(run.Items.Count) موظف)</th>
+                            <th class="num">@Fmt.Int(run.Items.Sum(i => i.LateMinutes))</th>
+                            <th class="num">@Fmt.Money(run.Items.Sum(i => i.Deductions))</th>
+                            <th class="num">@Fmt.Money(run.Items.Sum(i => i.Insurance))</th>
+                            <th class="num">@Fmt.Money(run.Items.Sum(i => i.Advances))</th>
+                            <th class="num">@Fmt.Money(run.Items.Sum(i => i.Net))</th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@if (Model.CanRun && Model.Employees.Count > 0)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">سلفة موظف</h3>
+                <div class="card-sub">تُسجَّل الآن وتُخصم تلقائيًا من أول تشغيل مرتبات بعدها (مرة واحدة).</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="Payroll" asp-action="Advance">
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="field">
+                    <label for="employeeId">الموظف</label>
+                    <select id="employeeId" name="employeeId" required>
+                        @foreach (var e in Model.Employees)
+                        {
+                            <option value="@e.Id">@e.FullName — @e.Job</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label for="amount">المبلغ (ج.م)</label><input id="amount" name="amount" type="number" step="0.5" min="0.5" required /></div>
+                <div class="field"><label for="note">بيان</label><input id="note" name="note" placeholder="سلفة شخصية" /></div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">تسجيل السلفة</button></div>
+        </form>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">سلف لم تُخصم بعد</h3><div class="card-sub">@Fmt.Int(Model.OpenAdvances.Count) سلفة بإجمالي @Fmt.Money(Model.OpenAdvances.Sum(a => a.Amount))</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>الموظف</th><th>المبلغ</th><th>البيان</th></tr></thead>
+                <tbody>
+                @if (Model.OpenAdvances.Count == 0)
+                {
+                    <tr><td colspan="4" class="muted">لا سلف مفتوحة.</td></tr>
+                }
+                @foreach (var a in Model.OpenAdvances)
+                {
+                    <tr>
+                        <td class="small">@Fmt.DateTime12(a.GivenAtUtc)</td>
+                        <td>@(Model.Employees.FirstOrDefault(e => e.Id == a.EmployeeId)?.FullName ?? "—")</td>
+                        <td class="num">@Fmt.Money(a.Amount)</td>
+                        <td class="small">@(string.IsNullOrWhiteSpace(a.Note) ? "—" : a.Note)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

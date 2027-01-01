@@ -1,0 +1,383 @@
+@model TripCreateViewModel
+@{
+    var req = Model.Request;
+    var alloc = Model.Alloc.Count > 0 ? Model.Alloc : new List<(int OfficeId, int From, int To)>();
+    var shared = Model.SharedOffices;
+    var otherOffices = Model.Offices;
+}
+<div class="form-grid">
+    @if (Model.LineTemplates.Count > 0)
+    {
+        <div class="field" style="grid-column:1/-1">
+            <label for="LineTemplateId">قالب الخط</label>
+            <select id="LineTemplateId" onchange="lineTemplateApply(this)">
+                <option value="">— اختر قالبًا يملأ الاسم والمدينتين والوقت —</option>
+                @foreach (var tpl in Model.LineTemplates)
+                {
+                    <option value="@tpl.Id" data-line="@tpl.Name" data-origin="@tpl.OriginCity" data-dest="@tpl.DestinationCity" data-time="@tpl.DepartureTime" data-price="@tpl.TicketPrice.ToString("0.##")">@tpl.Name — @tpl.OriginCity إلى @tpl.DestinationCity@(string.IsNullOrWhiteSpace(tpl.DepartureTime) ? "" : $" · {tpl.DepartureTime}")</option>
+                }
+            </select>
+        </div>
+    }
+    @if (Model.CanChooseOffice)
+    {
+        <div class="field">
+            <label asp-for="Request.OfficeId">المكتب</label>
+            <select name="OfficeId" id="OfficeId">
+                <option value="">— اختر المكتب —</option>
+                @foreach (var office in Model.Offices)
+                {
+                    <option value="@office.Id" data-grp="@(office.Group ?? "")" selected="@(req.OfficeId == office.Id)">@office.Name</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="field" style="grid-column:1 / -1">
+        <label asp-for="Request.LineName">اسم خط السير</label>
+        <input name="LineName" value="@req.LineName" placeholder="القاهرة - الإسكندرية" />
+    </div>
+    <div class="field">
+        <label asp-for="Request.OriginCity">مدينة الانطلاق</label>
+        <input name="OriginCity" value="@req.OriginCity" placeholder="القاهرة" />
+    </div>
+    <div class="field">
+        <label asp-for="Request.DestinationCity">مدينة الوصول</label>
+        <input name="DestinationCity" value="@req.DestinationCity" placeholder="الإسكندرية" />
+    </div>
+    <div class="field">
+        <label asp-for="Request.Date">تاريخ الرحلة</label>
+        <input name="Date" type="date" lang="en-GB" value="@req.Date" />
+    </div>
+    <div class="field">
+        <label asp-for="Request.Time">وقت الانطلاق</label>
+        <input name="Time" type="time" value="@req.Time" />
+        @{
+            // البند ٦: قبل الحفظ يُعرَف مَن سيتأثر — عدد الركاب الصادر لهم تذاكر على هذه الرحلة.
+            var issuedCount = Model.EditTripId > 0 ? (ViewData["IssuedTicketCount"] as int? ?? 0) : 0;
+        }
+        @if (issuedCount > 0)
+        {
+            <span class="hint">الموعد الحالي: @(ViewData["CurrentDepartureText"] as string ?? "—") · صدر على هذه الرحلة @issuedCount تذكرة — تغيير التاريخ أو الوقت يحفظ الموعد السابق على تذاكرهم، ويُظهرهم في «الركاب المتأثرون» بصفحة الرحلة.</span>
+        }
+    </div>
+    <div class="field">
+        <label asp-for="Request.DurationMinutes">مدة الرحلة (بالدقائق)</label>
+        <input name="DurationMinutes" type="number" min="15" max="1440" value="@req.DurationMinutes" />
+        <span class="hint">تُستخدم لمنع تعارض الحافلة والسائق.</span>
+    </div>
+    <div class="field">
+        <label asp-for="Request.BusId">الحافلة</label>
+        @{ var maintBusIds = ViewData["MaintBusIds"] as HashSet<int> ?? new HashSet<int>(); }
+        <select name="BusId" id="BusId">
+            <option value="">— اختر الحافلة —</option>
+            @foreach (var bus in Model.Buses.OrderBy(b => b.Number))
+            {
+                var underMaint = maintBusIds.Contains(bus.Id);
+                <option value="@bus.Id" selected="@(req.BusId == bus.Id)" disabled="@underMaint">@bus.Number — @bus.BusType (@Fmt.Int(bus.SeatCapacity) مقعد)@(underMaint ? " — 🛠️ تحت الصيانة" : "")</option>
+            }
+        </select>
+        @if (maintBusIds.Count > 0)
+        {
+            <span class="hint">الحافلات المعلَّمة «تحت الصيانة» عليها تذكرة مفتوحة — تُقفل حتى تُغلق التذكرة.</span>
+        }
+    </div>
+    <div class="field">
+        <label asp-for="Request.DriverId">السائق</label>
+        <select name="DriverId" id="DriverId">
+            <option value="">— اختر السائق —</option>
+            @foreach (var driver in Model.Drivers.OrderBy(d => d.FullName))
+            {
+                <option value="@driver.Id" selected="@(req.DriverId == driver.Id)">@driver.FullName</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label asp-for="Request.SupervisorId">المشرف</label>
+        <select name="SupervisorId" id="SupervisorId">
+            <option value="">—</option>
+            @foreach (var supervisor in Model.Supervisors.OrderBy(s => s.FullName))
+            {
+                <option value="@supervisor.Id" selected="@(req.SupervisorId == supervisor.Id)">@supervisor.FullName</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label asp-for="Request.TicketPrice">سعر التذكرة (ج.م)</label>
+        <input name="TicketPrice" type="number" step="0.5" min="0" value="@req.TicketPrice" />
+        <div id="priceHint" class="sub" style="min-height:18px"></div>
+    </div>
+    <div class="field">
+        <label asp-for="Request.DriverPay">أجر السائق</label>
+        <input name="DriverPay" type="number" step="0.5" min="0" value="@req.DriverPay.ToString("0.##")" />
+    </div>
+    <div class="field">
+        <label asp-for="Request.SupervisorPay">أجر/بدل المشرف</label>
+        <input name="SupervisorPay" type="number" step="0.5" min="0" value="@req.SupervisorPay.ToString("0.##")" />
+    </div>
+    <div class="field" style="grid-column:1 / -1">
+        <label asp-for="Request.Notes">ملاحظات (اختياري)</label>
+        <input name="Notes" value="@req.Notes" />
+    </div>
+    <div class="field">
+        <label>نوع المسار</label>
+        <label class="small"><input type="checkbox" name="IsExternal" value="true" @(req.IsExternal ? "checked" : "") /> رحلة خارجية (خارج المحافظة)</label>
+        <label class="small"><input type="checkbox" name="IsCharter" value="true" @(req.IsCharter ? "checked" : "") /> رحلة خاصة (مقاعدها ليست للبيع العام)</label>
+        <div class="field"><label>الجهة المستأجرة (للرحلة الخاصة، اختياري)</label><input name="CharterEntity" value="@req.CharterEntity" placeholder="نادٍ / شركة / مناسبة" /></div>
+    </div>
+</div>
+
+<div class="card" style="margin:10px 0 0">
+    <b>توزيع المقاعد بين المكاتب (اختياري)</b>
+    <p class="sub">حدّد لكل مكتب نطاق مقاعده. موظف المكتب لا يستطيع بيع مقعد خارج نطاقه، فتمنع الرحلات المشتركة البيع المزدوج. لا يجوز تداخل نطاقين، ويُرفض الحفظ عند التداخل. اتركها فارغة إن كانت الرحلة لمكتب واحد.</p>
+    <div id="allocBox">
+        @foreach (var row in alloc)
+        {
+            <div class="row allocrow" style="gap:8px;margin-bottom:6px">
+                <select name="AllocOffice" class="al_o" style="max-width:220px">
+                    @foreach (var office in Model.Offices)
+                    {
+                        <option value="@office.Id" selected="@(office.Id == row.OfficeId)">@office.Name</option>
+                    }
+                </select>
+                <input name="AllocFrom" class="al_f" type="number" min="1" placeholder="من" value="@row.From" style="max-width:90px" />
+                <input name="AllocTo" class="al_t" type="number" min="1" placeholder="إلى" value="@row.To" style="max-width:90px" />
+                <button type="button" class="btn sm red" onclick="this.closest('.allocrow').remove()">✕</button>
+            </div>
+        }
+    </div>
+    <button type="button" class="btn sm gray" style="margin-top:8px" onclick="allocAdd()">+ مكتب</button>
+</div>
+
+<div class="card" style="margin:10px 0 0">
+    <b>المكاتب المشتركة (اختياري)</b>
+    <p class="sub">مكاتب يحق لموظفيها رؤية هذه الرحلة والبيع على مقاعدها.</p>
+    @if (otherOffices.Count == 0)
+    {
+        <p class="sub">لا توجد مكاتب أخرى.</p>
+    }
+    else
+    {
+        foreach (var grp in CodeBus.Core.Services.SharedOfficeOrder.Grouped(otherOffices, req.OfficeId > 0 ? req.OfficeId : null))
+        {
+            <div class="sub" style="margin:8px 0 2px;font-weight:700">@grp.Title</div>
+            foreach (var office in grp.Offices)
+            {
+                <label style="display:flex;align-items:center;gap:6px;margin:4px 0">
+                    <input type="checkbox" class="t_sho" name="SharedOffice" value="@office.Id" @(shared.Contains(office.Id) ? "checked" : "") style="width:auto" />
+                    @office.Name
+                </label>
+            }
+        }
+    }
+
+<div class="card" style="margin:10px 0 0">
+    <b>المحطات الوسيطة (اختياري)</b>
+    <p class="sub">بالترتيب من البداية للنهاية مع الوقت التقريبي.</p>
+    <div id="interBox">
+        @foreach (var st in Model.Intermediate)
+        {
+            <div class="row interrow" style="gap:8px;margin-bottom:6px">
+                <input name="IntermediateName" class="in_n" value="@st.Name" placeholder="اسم المحطة" style="max-width:240px" />
+                <input name="IntermediateTime" class="in_t" type="time" value="@st.Time" style="max-width:130px" />
+                <button type="button" class="btn sm red" onclick="this.closest('.interrow').remove()">✕</button>
+            </div>
+        }
+    </div>
+    <button type="button" class="btn sm gray" style="margin-top:8px" onclick="interAdd()">+ محطة وسيطة</button>
+</div>
+
+@{
+    var tripGrp = (Model.Offices.FirstOrDefault(o => o.Id == Model.Request.OfficeId)?.Group ?? "").Trim();
+}
+<div class="card" style="margin:10px 0 0" id="stCard" data-tripgrp="@tripGrp">
+    <b>محطات الصعود والنزول المسموحة لهذه الرحلة</b>
+    <p class="sub">حدّد المحطات التي يجوز للراكب الصعود منها والنزول إليها في هذه الرحلة.</p>
+    <div class="row" style="gap:16px;align-items:flex-start">
+        <div style="flex:1;min-width:220px">
+            <div class="row" style="gap:6px;margin-bottom:6px;align-items:center">
+                <b>محطات الصعود</b>
+                <button type="button" class="btn sm gray" onclick="stAll('BoardStation')">الكل</button>
+                <button type="button" class="btn sm gray" onclick="stNone('BoardStation')">لا شيء</button>
+                <button type="button" class="btn sm gray" onclick="stInvert('BoardStation')">العكس</button>
+            </div>
+            <div id="boardList" style="max-height:190px;overflow-y:auto;border:1px solid #e5e5e5;border-radius:8px;padding:6px">
+                @foreach (var st in Model.Stations)
+                {
+                    var gbVal = Model.StationGroups.TryGetValue(st.Id, out var gb) && !string.IsNullOrWhiteSpace(gb) ? gb
+                        : (CodeBus.Core.Services.StationOrdering.IsSaid(st.Name) ? "said"
+                           : CodeBus.Core.Services.StationOrdering.IsCairo(st.Name) ? "cairo" : "");
+                    <label class="stopt" data-grp="@gbVal" style="display:flex;align-items:center;gap:6px;margin:3px 0">
+                        <input type="checkbox" class="st_b" name="BoardStation" value="@st.Id" @(Model.BoardStationIds.Contains(st.Id) ? "checked" : "") style="width:auto" onchange="stGrpSync()" />
+                        @st.Name
+                    </label>
+                }
+            </div>
+        </div>
+        <div style="flex:1;min-width:220px">
+            <div class="row" style="gap:6px;margin-bottom:6px;align-items:center">
+                <b>محطات النزول</b>
+                <button type="button" class="btn sm gray" onclick="stAll('AlightStation')">الكل</button>
+                <button type="button" class="btn sm gray" onclick="stNone('AlightStation')">لا شيء</button>
+                <button type="button" class="btn sm gray" onclick="stInvert('AlightStation')">العكس</button>
+            </div>
+            <div id="alightList" style="max-height:190px;overflow-y:auto;border:1px solid #e5e5e5;border-radius:8px;padding:6px">
+                @foreach (var st in Model.Stations)
+                {
+                    var gaVal = Model.StationGroups.TryGetValue(st.Id, out var ga) && !string.IsNullOrWhiteSpace(ga) ? ga
+                        : (CodeBus.Core.Services.StationOrdering.IsSaid(st.Name) ? "said"
+                           : CodeBus.Core.Services.StationOrdering.IsCairo(st.Name) ? "cairo" : "");
+                    <label class="stopt" data-grp="@gaVal" style="display:flex;align-items:center;gap:6px;margin:3px 0">
+                        <input type="checkbox" class="st_a" name="AlightStation" value="@st.Id" @(Model.AlightStationIds.Contains(st.Id) ? "checked" : "") style="width:auto" onchange="stGrpSync()" />
+                        @st.Name
+                    </label>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// قاعدة المالك: قائمتا الصعود والنزول لا تتقاطعان — إن كانت محطات الصعود من الصعيد لا تظهر محطات الصعيد في النزول، والعكس.
+// أمر المالك ٢٩ ديسمبر: رحلة من الصعيد ⇒ الصعود محطات الصعيد والنزول محطات القاهرة، والعكس.
+// يُطبَّق من أول فتح الشاشة (بلا حاجة لتعليم شيء) ويتغيّر فور تغيير مكتب الرحلة.
+// مجموعة المدينة: من اسم الانطلاق/الوصول مباشرة — لا من مجموعة المكتب (أمر المالك ٣١ ديسمبر).
+var ST_SAID = ["سوهاج","المراغة","جهينة","طهطا","شطورة","طما","كردوس","صدفا","أبوتيج","أبو تيج","البداري","ساحل سليم"];
+var ST_CAIRO = ["القاهرة","القاهره","زهراء مدينة نصر","جسر السويس","السلام","المرج","الوايلي","الترعة","الخصوص","مكاوي","رمسيس","نادي السكة","الجيزة","المنيب","15 مايو","صقر قريش","المعصرة","منشية ناصر"];
+function stNorm(v) {
+    return (v || '').replace(/\s/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+}
+function stCityGroup(city) {
+    var n = stNorm(city);
+    if (!n) return '';
+    if (ST_SAID.some(function (x) { return stNorm(x) === n || n.indexOf(stNorm(x)) >= 0; })) return 'said';
+    if (ST_CAIRO.some(function (x) { return stNorm(x) === n || n.indexOf(stNorm(x)) >= 0; })) return 'cairo';
+    return '';
+}
+function stTripFilter() {
+    var card = document.getElementById('stCard'); if (!card) return;
+    var originEl = document.querySelector('[name="OriginCity"]');
+    var destEl = document.querySelector('[name="DestinationCity"]');
+    var grp = stCityGroup(originEl ? originEl.value : '');
+    if (!grp) {
+        // إن كان الانطلاق غير معروف والوصول معروفًا: الاتجاه عكس مجموعة الوصول.
+        var dg = stCityGroup(destEl ? destEl.value : '');
+        if (dg) grp = dg === 'said' ? 'cairo' : 'said';
+    }
+    if (!grp) {
+        var sel = document.getElementById('OfficeId');
+        if (sel && sel.selectedOptions && sel.selectedOptions[0]) grp = (sel.selectedOptions[0].dataset.grp || '').trim();
+    }
+    if (!grp) grp = (card.dataset.tripgrp || '').trim();
+    if (!grp) return;
+    var norm = function (v) { return (v || '').replace(/\s/g, ''); };
+    document.querySelectorAll('#boardList label').forEach(function (l) {
+        var g = (l.dataset.grp || '').trim();
+        l.style.display = (!g || norm(g) === norm(grp)) ? '' : 'none';
+    });
+    document.querySelectorAll('#alightList label').forEach(function (l) {
+        var g = (l.dataset.grp || '').trim();
+        l.style.display = (!g || norm(g) !== norm(grp)) ? '' : 'none';
+    });
+}
+document.addEventListener('DOMContentLoaded', function () {
+    stTripFilter();
+    var sel = document.getElementById('OfficeId');
+    if (sel) sel.addEventListener('change', stTripFilter);
+    // تغيير مدينة الانطلاق/الوصول يغيّر المجموعة فورًا (أمر المالك ٣١ ديسمبر).
+    ['OriginCity', 'DestinationCity'].forEach(function (nm) {
+        var el = document.querySelector('[name="' + nm + '"]');
+        if (el) { el.addEventListener('input', stTripFilter); el.addEventListener('change', stTripFilter); }
+    });
+});
+
+function stGrpSync() {
+    var board = [...document.querySelectorAll('.st_b')].filter(x => x.checked).map(x => x.closest('label').dataset.grp).filter(Boolean);
+    var alight = [...document.querySelectorAll('.st_a')].filter(x => x.checked).map(x => x.closest('label').dataset.grp).filter(Boolean);
+    document.querySelectorAll('#alightList label').forEach(function (l) {
+        var g = l.dataset.grp || ''; var box = l.querySelector('input');
+        l.style.display = (g && board.indexOf(g) >= 0 && !box.checked) ? 'none' : '';
+    });
+    document.querySelectorAll('#boardList label').forEach(function (l) {
+        var g = l.dataset.grp || ''; var box = l.querySelector('input');
+        l.style.display = (g && alight.indexOf(g) >= 0 && !box.checked) ? 'none' : '';
+    });
+}
+document.addEventListener('DOMContentLoaded', stGrpSync);
+</script>
+<script>
+    function interAdd() {
+        var box = document.getElementById('interBox');
+        if (!box) return;
+        var html = '<div class="row interrow" style="gap:8px;margin-bottom:6px">' +
+            '<input name="IntermediateName" class="in_n" placeholder="اسم المحطة" style="max-width:240px" />' +
+            '<input name="IntermediateTime" class="in_t" type="time" style="max-width:130px" />' +
+            '<button type="button" class="btn sm red" onclick="this.closest(\'.interrow\').remove()">✕</button></div>';
+        box.insertAdjacentHTML('beforeend', html);
+    }
+    function stBoxes(name) {
+        var list = document.querySelectorAll('input[name="' + name + '"]');
+        return Array.prototype.slice.call(list);
+    }
+    function stAll(name) { stBoxes(name).forEach(function (b) { b.checked = true; }); }
+    function stNone(name) { stBoxes(name).forEach(function (b) { b.checked = false; }); }
+    function stInvert(name) { stBoxes(name).forEach(function (b) { b.checked = !b.checked; }); }
+    function allocAdd() {
+        var box = document.getElementById('allocBox');
+        if (!box) return;
+        var first = box.querySelector('.allocrow');
+        var html = '<div class="row allocrow" style="gap:8px;margin-bottom:6px">' +
+            (first ? first.querySelector('.al_o').outerHTML.replace(/selected="[^"]*"/g, '') : '') +
+            '<input name="AllocFrom" class="al_f" type="number" min="1" placeholder="من" style="max-width:90px" />' +
+            '<input name="AllocTo" class="al_t" type="number" min="1" placeholder="إلى" style="max-width:90px" />' +
+            '<button type="button" class="btn sm red" onclick="this.closest(\'.allocrow\').remove()">✕</button></div>';
+        box.insertAdjacentHTML('beforeend', html);
+    }
+    function lineTemplateApply(sel) {
+        var o = sel.options[sel.selectedIndex];
+        if (!o || !o.value) return;
+        function set(n, v) {
+            if (!v) return;
+            var el = document.querySelector('form [name="' + n + '"]');
+            if (!el) return;
+            el.value = v;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        set('LineName', o.getAttribute('data-line'));
+        set('OriginCity', o.getAttribute('data-origin'));
+        set('DestinationCity', o.getAttribute('data-dest'));
+        set('Time', o.getAttribute('data-time'));
+        var price = o.getAttribute('data-price');
+        var box = document.querySelector('form [name="TicketPrice"]');
+        if (box && price && !(parseFloat(box.value) > 0)) {
+            box.value = price;
+            box.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        priceHintUpdate();
+    }
+
+    var PRICE_HINTS = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PriceHints));
+
+    function priceHintUpdate() {
+        var hint = document.getElementById('priceHint');
+        if (!hint) return;
+        var box = document.querySelector('form [name="LineName"]');
+        var name = box ? (box.value || '').trim() : '';
+        var avg = Object.prototype.hasOwnProperty.call(PRICE_HINTS, name) ? PRICE_HINTS[name] : null;
+        if (avg === null) { hint.innerHTML = ''; return; }
+        hint.innerHTML = 'متوسط هذا الخط: ' + avg + ' ج.م ' +
+            '<button type="button" class="btn btn-ghost" style="padding:1px 8px;margin-inline-start:6px" onclick="priceHintUse(' + avg + ')">استخدمه</button>';
+    }
+
+    function priceHintUse(v) {
+        var box = document.querySelector('form [name="TicketPrice"]');
+        if (!box) return;
+        box.value = v;
+        box.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var box = document.querySelector('form [name="LineName"]');
+        if (box) box.addEventListener('input', priceHintUpdate);
+        priceHintUpdate();
+    });
+</script>

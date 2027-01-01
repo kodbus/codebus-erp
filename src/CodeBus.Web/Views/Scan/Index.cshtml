@@ -1,0 +1,79 @@
+@{
+    ViewData["Title"] = "الكاشير بالباركود";
+}
+<div class="page-head">
+    <div>
+        <h1>الكاشير بالباركود</h1>
+        <div class="sub">امسح كود التذكرة (نفس QR المطبوع عليها) أو كود الرحلة أو رقم الفاتورة، فيفتح صاحب الكود مباشرة. المسح للقراءة فقط: لا يبيع ولا يلغي ولا يعدّل شيئًا.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok))
+{
+    <div class="alert alert-ok">@ok</div>
+}
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err))
+{
+    <div class="alert alert-err">@err</div>
+}
+
+<div class="card" style="margin-bottom:12px">
+    <form method="post" asp-action="Go" id="scanForm">
+        @Html.AntiForgeryToken()
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+            <input name="code" id="scanCode" autofocus autocomplete="off" placeholder="امسح الكود هنا…"
+                   dir="ltr" style="max-width:420px;font-size:20px;padding:10px 12px" />
+            <button class="btn" type="submit">فتح</button>
+        </div>
+    </form>
+    <div class="sub" style="margin-top:8px">قارئ الباركود يكتب الكود ويضغط Enter تلقائيًا، فالخانة جاهزة للمسح المتتابع.</div>
+</div>
+
+<div class="card" style="margin-bottom:12px">
+    <h2 style="margin-top:0">ملصق الميزان</h2>
+    <div class="sub" style="margin-bottom:8px">صيغة ملصق الميزان تختلف بين الأجهزة، فكل أجزائها مكتوبة هنا صريحة: البادئة وخانات الصنف وخانات الوزن/السعر. لا نفترض صيغة من عندنا — اضبطها كما هي على ميزانك.</div>
+    <form method="post" asp-action="Scale">
+        @Html.AntiForgeryToken()
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end">
+            <label>الباركود المقروء
+                <input name="barcode" dir="ltr" required placeholder="2000012301500" style="max-width:220px" />
+            </label>
+            <label>البادئة
+                <input name="prefix" dir="ltr" value="20" style="max-width:90px" />
+            </label>
+            <label>خانات الصنف
+                <input name="codeDigits" type="number" min="1" max="8" value="5" dir="ltr" style="max-width:90px" />
+            </label>
+            <label>خانات القيمة
+                <input name="valueDigits" type="number" min="1" max="8" value="5" dir="ltr" style="max-width:90px" />
+            </label>
+            <label>القيمة
+                <select name="valueKind" style="max-width:150px">
+                    <option value="weight">وزن (جرام)</option>
+                    <option value="price">سعر (قرش)</option>
+                </select>
+            </label>
+            <label>رقم تحقق EAN-13
+                <select name="hasCheck" style="max-width:130px">
+                    <option value="1">موجود</option>
+                    <option value="0">غير موجود</option>
+                </select>
+            </label>
+            <button class="btn" type="submit">فك الملصق</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <h2 style="margin-top:0">ما الذي يُقرأ؟</h2>
+    <ul class="sub" style="line-height:2;margin:0;padding-inline-start:20px">
+        <li><b>كود التذكرة</b> — مثل T-20261225-XXXXXXXX — وهو نفسه المحفوظ في QR على التذكرة المطبوعة. يفتح شاشة التذكرة.</li>
+        <li><b>كود الرحلة</b> — يفتح شاشة الرحلة وتفاصيلها.</li>
+        <li><b>رقم الفاتورة</b> — مثل INV-2026-0001 — يفتح ملف الفاتورة PDF.</li>
+    </ul>
+    <div class="sub" style="margin-top:8px">ما لا يُقرأ يظهر برسالة واضحة مع الكود كما وُسمع، بلا تخمين.</div>
+</div>
+
+<script>
+    document.getElementById('scanCode')?.focus();
+</script>

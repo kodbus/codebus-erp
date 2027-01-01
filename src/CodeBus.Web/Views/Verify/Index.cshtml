@@ -1,0 +1,47 @@
+@model CodeBus.Core.Services.VerificationService.Result
+@{
+    ViewData["Title"] = "تحقّق من مستند";
+    var number = ViewData["Number"] as string ?? "";
+    var code = ViewData["Code"] as string ?? "";
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">🔎 تحقّق من مستند</h3>
+            <div class="card-sub">اكتب رقم المستند (تذكرة · بوليصة شحن SHP- · فاتورة INV-) ورقم التحقق المطبوع عليه (٦ خانات). الشاشة تقول «صحيح» أو «غير صحيح» مع السبب.</div>
+        </div>
+    </div>
+
+    <form method="post" class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <div class="field" style="min-width:220px">
+            <label for="number">رقم المستند</label>
+            <input id="number" name="number" value="@number" placeholder="SHP-… أو INV-… أو رقم التذكرة" required />
+        </div>
+        <div class="field" style="min-width:160px">
+            <label for="code">رقم التحقق</label>
+            <input id="code" name="code" value="@code" placeholder="٦ خانات" maxlength="10" dir="ltr" style="text-align:center;letter-spacing:2px" required />
+        </div>
+        <button type="submit" class="btn btn-primary">تحقّق</button>
+    </form>
+
+    @if (Model is not null)
+    {
+        <div class="card" style="margin-top:14px;border:1px solid @(Model.Ok ? "#86efac" : "#fca5a5");background:@(Model.Ok ? "#f0fdf4" : "#fef2f2")">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                <span class="tag @(Model.Ok ? "ok" : "neg")" style="font-size:14px">@(Model.Ok ? "✔ صحيح" : "✖ غير صحيح")</span>
+                <b>@Model.Reason</b>
+            </div>
+            <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px;font-size:13px">
+                <div><span class="muted">النوع</span><div>@CodeBus.Core.Services.VerificationService.KindLabel(Model.Kind)</div></div>
+                <div><span class="muted">الرقم</span><div dir="ltr" style="text-align:right">@Model.Number</div></div>
+                <div><span class="muted">التاريخ</span><div>@(Model.Date ?? "—")</div></div>
+                <div><span class="muted">الحالة</span><div>@(Model.Status ?? "—")</div></div>
+            </div>
+        </div>
+    }
+
+    <div class="card-sub" style="margin-top:12px">
+        رقم التحقق مشتق من رقم المستند نفسه: أي تعديل على الرقم يغيّر الرقم القصير، فلا يمرّ مستند مُلفَّق.
+    </div>
+</div>

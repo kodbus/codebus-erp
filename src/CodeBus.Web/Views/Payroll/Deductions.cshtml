@@ -1,0 +1,87 @@
+@model IReadOnlyList<CodeBus.Core.Domain.EmployeeDeduction>
+@{
+    ViewData["Title"] = "الخصومات والجزاءات";
+    var employees = ViewData["Employees"] as IReadOnlyList<CodeBus.Core.Domain.Employee> ?? Array.Empty<CodeBus.Core.Domain.Employee>();
+    var period = ViewData["Period"] as string ?? "";
+    var names = employees.ToDictionary(e => e.Id, e => e.FullName);
+    var pending = Model.Where(d => d.AppliedInItemId == null).ToList();
+}
+<div class="ptop">
+    <div>
+        <h1>الخصومات والجزاءات</h1>
+        <div class="sub">خصم أو جزاء بمبلغ وسبب وشهر، يُخصم <b>مرة واحدة</b> في كشف المرتبات تلقائيًا ويظهر سطرًا فيه. لا يمنع الموظف من راتبه، ولا يُخصم مرتين.</div>
+    </div>
+    <a class="btn ghost" href="/Payroll">المرتبات</a>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="card">
+    <div class="row" style="gap:18px;flex-wrap:wrap">
+        <div><div class="sub small">بانتظار الخصم</div><b style="font-size:20px">@Fmt.Int(pending.Count)</b></div>
+        <div><div class="sub small">إجمالي المنتظر</div><b style="font-size:20px">@Fmt.Money(pending.Sum(d => d.Amount))</b></div>
+        <div><div class="sub small">طُبِّق في كشوف</div><b style="font-size:20px">@Fmt.Int(Model.Count(d => d.AppliedInItemId != null))</b></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">تسجيل خصم أو جزاء</h2>
+    <form method="post" asp-action="AddDeduction" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <div class="field"><label>الموظف</label>
+            <select name="employeeId" required>
+                @foreach (var e in employees)
+                {
+                    <option value="@e.Id">@e.FullName</option>
+                }
+            </select>
+        </div>
+        <div class="field"><label>النوع</label>
+            <select name="kind">
+                <option value="deduction">خصم</option>
+                <option value="penalty">جزاء</option>
+            </select>
+        </div>
+        <div class="field"><label>المبلغ</label><input name="amount" type="number" step="0.01" min="0.01" required /></div>
+        <div class="field"><label>الشهر (اختياري)</label><input name="period" placeholder="@period" dir="ltr" /></div>
+        <div class="field"><label>السبب</label><input name="reason" required placeholder="تأخير · غياب · تلف عهدة…" /></div>
+        <button type="submit" class="btn or">سجّل</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">السجل (@Model.Count)</h2>
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا خصومات مسجَّلة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>الموظف</th><th>النوع</th><th>المبلغ</th><th>السبب</th><th>الشهر</th><th>الحالة</th><th>التاريخ</th></tr></thead>
+                <tbody>
+                @foreach (var d in Model)
+                {
+                    <tr>
+                        <td class="small">@(names.TryGetValue(d.EmployeeId, out var n) ? n : d.EmployeeId.ToString())</td>
+                        <td class="small">@(d.Kind == "penalty" ? "جزاء" : "خصم")</td>
+                        <td class="num">@Fmt.Money(d.Amount)</td>
+                        <td class="small">@d.Reason</td>
+                        <td class="small">@(d.Period ?? "أول كشف")</td>
+                        <td>@(d.AppliedInItemId is null ? "بانتظار الكشف" : "طُبِّق ✓")</td>
+                        <td class="num">@Fmt.Date(d.AtUtc)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

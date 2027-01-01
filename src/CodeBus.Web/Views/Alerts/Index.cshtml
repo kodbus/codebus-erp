@@ -1,0 +1,63 @@
+@model IReadOnlyList<CodeBus.Core.Domain.OwnerAlert>
+@{
+    ViewData["Title"] = "تنبيهات المالك";
+    var threshold = (decimal)(ViewData["Threshold"] ?? 20m);
+    var unread = ViewData["Unread"] as int? ?? 0;
+    string Kind(string k) => CodeBus.Core.Services.AlertService.KindLabel(k);
+    string When(DateTime utc) => CodeBus.Core.Services.Fmt.DateTime12(utc);
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">🔔 تنبيهات الحركة الحساسة</h3>
+            <div class="card-sub">خصم كبير · تعديل أجرة بوليصة · إلغاء تذكرة · فتح خزنة. القناة داخل البرنامج فقط — لا يُرسل شيء خارج البرنامج.</div>
+        </div>
+        <div class="row" style="gap:8px;align-items:center">
+            @if (unread > 0)
+            {
+                <form method="post" asp-action="MarkRead" style="margin:0">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn sm gray">تعليم الكل مقروءًا (@unread)</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    <form method="post" asp-action="SetThreshold" class="row" style="gap:8px;align-items:flex-end;margin-top:8px">
+        @Html.AntiForgeryToken()
+        <div class="field" style="max-width:180px">
+            <label for="percent">عتبة «الخصم الكبير» (٪)</label>
+            <input id="percent" name="percent" type="number" min="1" max="100" step="1" value="@threshold.ToString("0.##")" />
+        </div>
+        <button type="submit" class="btn or">حفظ العتبة</button>
+        <span class="muted" style="font-size:12px">تُطبَّق على الحجوزات القادمة فقط.</span>
+    </form>
+</div>
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <div class="muted" style="padding:10px">لا تنبيهات بعد. أول حركة حساسة (خصم فوق العتبة أو تعديل أجرة أو إلغاء تذكرة) ستظهر هنا.</div>
+    }
+    else
+    {
+        <div class="tw">
+            <table>
+                <thead>
+                    <tr><th>الوقت</th><th>النوع</th><th>التفصيل</th><th>بواسطة</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model)
+                    {
+                        <tr style="@(a.IsRead ? "" : "background:#fff7e6")">
+                            <td style="white-space:nowrap">@When(a.AtUtc)</td>
+                            <td><span class="tag @(a.Kind == "fare" ? "neg" : "ok")">@Kind(a.Kind)</span></td>
+                            <td>@a.Detail</td>
+                            <td>@(string.IsNullOrWhiteSpace(a.ActorName) ? "—" : a.ActorName)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

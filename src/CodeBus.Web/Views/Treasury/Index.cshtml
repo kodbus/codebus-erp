@@ -1,0 +1,524 @@
+@model TreasuryViewModel
+@{
+    ViewData["Title"] = "الخزينة";
+}
+@{
+    var dayDate = DateTime.TryParseExact(Model.Day ?? "", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+        System.Globalization.DateTimeStyles.None, out var parsedDayView)
+        ? parsedDayView : Fmt.ToCairo(DateTime.UtcNow).Date;
+    var prevDay = dayDate.AddDays(-1).ToString("yyyy-MM-dd");
+    var nextDay = dayDate.AddDays(1).ToString("yyyy-MM-dd");
+    var officeQuery = Model.OfficeId is null ? "" : "&officeId=" + Model.OfficeId;
+}
+<div class="ptop">
+    <div>
+        <h1>الخزينة والتحصيل</h1>
+        <div class="sub">@Fmt.Date(Fmt.FromCairo(dayDate))</div>
+    </div>
+    @if (Model.CanSetOpening)
+    {
+        <details style="display:inline-block">
+            <summary class="btn btn-ghost" style="display:inline-block">رصيد أول المدة</summary>
+            <form method="post" asp-controller="Treasury" asp-action="SetOpening" class="filters" style="margin-top:8px">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="officeId" value="@(Model.OfficeId ?? 0)" />
+                <div class="field"><label>رصيد أول المدة (قبل أي حركة)</label><input name="amount" type="number" step="0.01" value="@Model.OpeningBalance" required /></div>
+                <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-primary">حفظ</button></div>
+            </form>
+        </details>
+    }
+</div>
+
+<div class="card">
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+        <a class="btn btn-sm btn-ghost" href="/Treasury?date=@prevDay@officeQuery">◀ اليوم السابق</a>
+        <form method="get" asp-controller="Treasury" asp-action="Index" style="display:flex;gap:6px;align-items:center;margin:0">
+            @if (Model.OfficeId is not null)
+            {
+                <input type="hidden" name="officeId" value="@Model.OfficeId" />
+            }
+            <input type="date" lang="en-GB" name="date" value="@dayDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" onchange="this.form.submit()" style="max-width:170px" />
+        </form>
+        <a class="btn btn-sm btn-ghost" href="/Treasury?date=@nextDay@officeQuery">التالي ▶</a>
+        <a class="btn btn-sm" href="/Treasury@(Model.OfficeId is null ? "" : "?officeId=" + Model.OfficeId)">اليوم</a>
+    </div>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>رصيد الخزينة الآن</span><b>@Fmt.Money(Model.Summary.Balance)</b></div>
+    <div class="kpi"><span>رصيد أول اليوم</span><b>@Fmt.Money(Model.DayOpening)</b></div>
+    <div class="kpi"><span>وارد اليوم</span><b style="color:#16a34a">@Fmt.Money(Model.DayIn)</b></div>
+    <div class="kpi"><span>منصرف اليوم</span><b style="color:#dc2626">@Fmt.Money(Model.DayOut)</b></div>
+    <div class="kpi"><span>رصيد نهاية اليوم</span><b style="color:#2563eb">@Fmt.Money(Model.DayClosing)</b></div>
+</div>
+
+<div class="card" style="margin-bottom:12px;padding:10px 14px">
+    <span style="font-weight:800">خصومات من محافظ الركاب اليوم:</span>
+    <b style="color:#0b1f3a">@Fmt.Money(Model.WalletDebitsToday)</b>
+    <span class="sub">في @Fmt.Int(Model.WalletDebitsCount) حركة — تُخصم من رصيد الراكب وتُقيَّد في اليومية، ولا تُنشئ حركة نقدية في الخزينة.</span>
+</div>
+
+@if (Model.CanChooseOffice)
+{
+    <div class="card" id="companyCashCard" style="margin-bottom:12px">
+        <div class="card-head" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <h3 class="card-title" style="margin:0">🏦 النقدية الموجودة في الخزائن — كل المكاتب</h3>
+            <span id="ccAt" style="color:#6b7c95;font-size:13px"></span>
+        </div>
+        <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">
+            <b id="ccTotal" style="font-size:30px;color:#0b1f3a">@Fmt.Money(Model.ByOffice.Where(x => x.Summary.Balance > 0).Sum(x => x.Summary.Balance))</b>
+            <span style="color:#6b7c95">مجموع الأرصدة الموجبة في <span id="ccCount">@Model.ByOffice.Count</span> خزينة</span>
+        </div>
+        <div id="ccList" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px"></div>
+        <div id="ccSplit" style="margin-top:6px;font-size:13px;color:#41536e"></div>
+        <div style="margin-top:6px;color:#8a99b0;font-size:12px">تتحدث وحدها كل دقيقة، وتُقرأ من نفس حركات الخزينة بلا أي كتابة.</div>
+    </div>
+    <script>
+        (function () {
+            var t = document.getElementById('ccTotal'); if (!t) return;
+            function money(n) { return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م'; }
+            function load() {
+                fetch('/Treasury/CompanyCashJson', { headers: { 'Accept': 'application/json' } })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (d) {
+                        if (!d) return;
+                        t.textContent = money(d.total);
+                        var at = document.getElementById('ccAt'); if (at) at.textContent = 'آخر تحديث ' + d.at;
+                        var c = document.getElementById('ccCount'); if (c) c.textContent = d.offices;
+                        var sp = document.getElementById('ccSplit');
+                        if (sp) sp.innerHTML = (Number(d.negative) < 0)
+                            ? 'خزائن سالبة: ' + (d.negativeBoxes || []).map(function (b) {
+                                  return '<b style="color:#dc2626">' + b.office + ' ' + money(b.balance) + '</b>';
+                              }).join(' · ') + ' — دين على هذه المكاتب، لا يخصم من النقد الموجود.'
+                            : '';
+                        var l = document.getElementById('ccList');
+                        if (l) l.innerHTML = d.boxes.slice(0, 14).map(function (b) {
+                            return '<span style="background:#eef3fa;border:1px solid #d6dfec;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700">' + b.office + ' · ' + money(b.balance) + '</span>';
+                        }).join('');
+                    }).catch(function () { });
+            }
+            load(); setInterval(load, 60000);
+        })();
+    </script>
+}
+
+@if (Model.CanManageShift)
+{
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">وردية المكتب</h3>
+                <div class="card-sub">تُفتح بفكة، وتُقفل بمبلغ مُسلَّم؛ والفرق النقدي يحتاج سببًا مكتوبًا.</div>
+            </div>
+        </div>
+        @if (Model.CurrentShift is null)
+        {
+            <form method="post" asp-controller="Treasury" asp-action="OpenShift" class="filters">
+                <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                <div class="field"><label for="openingFloat">الفكة (نقد بداية الوردية)</label><input id="openingFloat" name="openingFloat" type="number" step="0.01" min="0" value="0" required /></div>
+                <div class="field"><label>&nbsp;</label><button class="btn btn-primary" type="submit">فتح الوردية</button></div>
+            </form>
+        }
+        else
+        {
+            <div class="row" style="gap:18px;flex-wrap:wrap;margin-bottom:10px">
+                <div><div class="muted small">فُتحت</div><div class="num">@Fmt.DateTime12(Model.CurrentShift.OpenedAtUtc)</div></div>
+                <div><div class="muted small">الحالة</div><div>وردية مفتوحة</div></div>
+                <div><div class="muted small">الفكة</div><div class="num">@Fmt.Money(Model.CurrentShift.OpeningFloat)</div></div>
+                <div><div class="muted small">الداخل في الوردية</div><div class="num">@Fmt.Money(Model.ShiftIn)</div></div>
+                <div><div class="muted small">الخارج منها</div><div class="num">@Fmt.Money(Model.ShiftOut)</div></div>
+                <div><div class="muted small">مصروفات الوردية</div><div class="num">@Fmt.Money(Model.ShiftExpenses) <span class="small">(@Fmt.Int(Model.ShiftExpenseCount))</span></div></div>
+                <div><div class="muted small">صافي الوردية المتوقع</div><div class="num"><b>@Fmt.Money(Model.ShiftNet)</b></div></div>
+                <div><span class="badge badge-green">مفتوحة</span></div>
+            </div>
+            <form method="post" asp-controller="Treasury" asp-action="CloseShift" class="filters">
+                <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                <div class="field"><label for="declaredCash">المبلغ المُسلَّم نقدًا</label><input id="declaredCash" name="declaredCash" type="number" step="0.01" min="0" required /></div>
+                <div class="field"><label for="reason">سبب الفرق (إن وُجد)</label><input id="reason" name="reason" placeholder="مثال: عجز 5 جنيه" /></div>
+                <div class="field"><label>&nbsp;</label><button class="btn btn-primary" type="submit">إقفال الوردية</button></div>
+            </form>
+        }
+    </div>
+}
+
+@{
+    var boxesHere = ((ViewData["CashBoxList"] as IReadOnlyList<CodeBus.Core.Services.CashBoxService.CashBoxLine>) ?? new List<CodeBus.Core.Services.CashBoxService.CashBoxLine>())
+        .Where(b => b.Box.IsActive && (Model.OfficeId is null || b.Box.OfficeId == Model.OfficeId)).ToList();
+}
+@if (boxesHere.Count > 0)
+{
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">🗄️ @(Model.OfficeId is null ? "خزائن المكاتب وأرصدتها" : "خزائن المكتب وأرصدتها")</h3>
+                <div class="card-sub">كل خزنة باسمها ورصيدها (الافتتاحي + الداخل − الخارج). الإضافة والتعديل والتعطيل من شاشة الخزائن.</div>
+            </div>
+            <a class="btn btn-ghost btn-sm" asp-controller="CashBoxes" asp-action="Index" asp-route-officeId="@Model.OfficeId">إدارة الخزائن</a>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الخزنة</th><th>الرصيد الافتتاحي</th><th>الداخل</th><th>الخارج</th><th>الرصيد</th></tr></thead>
+                <tbody>
+                @foreach (var b in boxesHere)
+                {
+                    <tr>
+                        <td><strong>@b.Box.Name</strong></td>
+                        <td class="num">@Fmt.Money(b.Opening)</td>
+                        <td class="num money-in">@Fmt.Money(b.In)</td>
+                        <td class="num money-out">@Fmt.Money(b.Out)</td>
+                        <td class="num"><strong>@Fmt.Money(b.Balance)</strong></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@if (ViewData["CanTransfer"] is true)
+{
+    <div class="card">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">تحويل بين الخزائن</h3>
+                <div class="card-sub">حركة خارج من المكتب المصدر وداخلة إلى المكتب المستلم بنفس الرقم المرجعي.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="Treasury" asp-action="Transfer" class="filters">
+            <div class="field">
+                <label for="fromOfficeId">من مكتب</label>
+                <select id="fromOfficeId" name="fromOfficeId" required>
+                    @foreach (var o in Model.Offices)
+                    {
+                        <option value="@o.Id">@o.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="toOfficeId">إلى مكتب</label>
+                <select id="toOfficeId" name="toOfficeId" required>
+                    @foreach (var o in Model.Offices)
+                    {
+                        <option value="@o.Id">@o.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="ixCash">نقدي (ج.م)</label>
+                <input id="ixCash" name="cash" type="number" step="0.5" min="0" value="0" oninput="ixTotal()" />
+            </div>
+            <div class="field">
+                <label for="ixWallet">محفظة إلكترونية (ج.م)</label>
+                <input id="ixWallet" name="wallet" type="number" step="0.5" min="0" value="0" oninput="ixTotal()" />
+            </div>
+            <div class="field">
+                <label for="ixInsta">إنستاباي (ج.م)</label>
+                <input id="ixInsta" name="insta" type="number" step="0.5" min="0" value="0" oninput="ixTotal()" />
+            </div>
+            <div class="field">
+                <label>الإجمالي</label>
+                <input id="ixTotalBox" value="0.00" readonly style="background:#f1f5f9;font-weight:800" />
+            </div>
+            <div class="field">
+                <label for="description">البيان</label>
+                <input id="description" name="description" placeholder="تحويل بين الخزائن" />
+            </div>
+            <div class="field"><label>&nbsp;</label><button class="btn btn-primary" type="submit">تحويل</button></div>
+        </form>
+        <script>
+            function ixTotal() {
+                var g = function (id) { var el = document.getElementById(id); return el ? (parseFloat(el.value) || 0) : 0; };
+                var total = g('ixCash') + g('ixWallet') + g('ixInsta');
+                var box = document.getElementById('ixTotalBox');
+                if (box) box.value = total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                return total;
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                var f = document.getElementById('ixCash');
+                if (!f) return;
+                f.form.addEventListener('submit', function (e) {
+                    if (ixTotal() <= 0) { e.preventDefault(); alert('أدخل مبلغًا في خانة واحدة على الأقل.'); }
+                });
+            });
+        </script>
+    </div>
+}
+
+@if (Model.CanChooseOffice)
+{
+    <form method="get" asp-controller="Treasury" asp-action="Index" class="filters" style="margin-bottom:16px">
+        <div class="field">
+            <label for="officeFilter">المكتب</label>
+            <select id="officeFilter" name="officeId">
+                <option value="">كل المكاتب (الإجمالي)</option>
+                @foreach (var office in Model.Offices)
+                {
+                    <option value="@office.Id" selected="@(Model.OfficeId == office.Id)">@office.Name</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="btn btn-navy">عرض</button>
+    </form>
+}
+
+<div class="grid grid-4">
+    <div class="card stat money">
+        <div class="label">الرصيد الحالي</div>
+        <div class="value num">@Fmt.Money(Model.Summary.Balance)</div>
+        <div class="hint">الداخل ناقص الخارج</div>
+    </div>
+    <div class="card stat">
+        <div class="label">إجمالي الداخل</div>
+        <div class="value num">@Fmt.Money(Model.Summary.TotalIn)</div>
+        <div class="hint">@Fmt.Int(Model.Summary.Count) حركة مسجلة</div>
+    </div>
+    <div class="card stat">
+        <div class="label">إجمالي الخارج</div>
+        <div class="value num">@Fmt.Money(Model.Summary.TotalOut)</div>
+        <div class="hint">مبالغ ردت أو مصروفات</div>
+    </div>
+    <div class="card stat">
+        <div class="label">حركة اليوم</div>
+        <div class="value num">@Fmt.Money(Model.Summary.TodayNet)</div>
+        <div class="hint">داخل @Fmt.Money(Model.Summary.TodayIn) · خارج @Fmt.Money(Model.Summary.TodayOut)</div>
+    </div>
+</div>
+
+@if (Model.CanAdd)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">تسجيل حركة خزينة</h3>
+                <div class="card-sub">للمصروفات والتحصيلات التي لا تأتي من تذكرة.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="Treasury" asp-action="Add">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="OfficeId" value="@Model.OfficeId" />
+            <div class="form-grid">
+                @if (Model.CanChooseOffice)
+                {
+                    <div class="field">
+                        <label for="AddOfficeId">المكتب</label>
+                        <select id="AddOfficeId" name="OfficeId">
+                            <option value="">— اختر المكتب —</option>
+                            @foreach (var office in Model.Offices)
+                            {
+                                <option value="@office.Id" selected="@(Model.OfficeId == office.Id)">@office.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+                <div class="field">
+                    <label for="Direction">نوع الحركة</label>
+                    <select id="Direction" name="Direction">
+                        <option value="@((int)LedgerDirection.In)">داخل (تحصيل)</option>
+                        <option value="@((int)LedgerDirection.Out)">خارج (مصروف)</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="Amount">المبلغ (ج.م)</label>
+                    <input id="Amount" name="Amount" type="number" min="0" step="0.5" />
+                </div>
+                <div class="field">
+                    <label for="Cash">نقدي (ج.م)</label>
+                    <input id="Cash" name="Cash" type="number" min="0" step="0.5" value="0" oninput="addTotal()" />
+                </div>
+                <div class="field">
+                    <label for="Wallet">محفظة إلكترونية (ج.م)</label>
+                    <input id="Wallet" name="Wallet" type="number" min="0" step="0.5" value="0" oninput="addTotal()" />
+                </div>
+                <div class="field">
+                    <label for="Insta">إنستاباي (ج.م)</label>
+                    <input id="Insta" name="Insta" type="number" min="0" step="0.5" value="0" oninput="addTotal()" />
+                </div>
+                <div class="field">
+                    <label>إجمالي الخانات الثلاث</label>
+                    <input id="addTotalBox" value="0.00" readonly style="background:#f1f5f9;font-weight:800" />
+                </div>
+                <div class="field">
+                    <label for="AddBox">الخزنة (اختياري)</label>
+                    <select id="AddBox" name="cashBoxId">
+                        <option value="">— خزنة المكتب —</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="Category">البند</label>
+                    <input id="Category" name="Category" placeholder="وقود، صيانة، تحصيل..." />
+                </div>
+                <div class="field">
+                    <label for="Description">البيان</label>
+                    <input id="Description" name="Description" placeholder="وصف مختصر" />
+                </div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">تسجيل الحركة</button>
+            </div>
+        </form>
+        @{
+            var boxList = (ViewData["CashBoxList"] as IReadOnlyList<CodeBus.Core.Services.CashBoxService.CashBoxLine>) ?? new List<CodeBus.Core.Services.CashBoxService.CashBoxLine>();
+            var boxJson = System.Text.Json.JsonSerializer.Serialize(boxList.Select(b => new { id = b.Box.Id, office = b.Box.OfficeId, name = b.Box.Name }));
+        }
+        <script>
+            var CB_BOXES = @Html.Raw(boxJson);
+            function cbFillBoxes() {
+                var sel = document.getElementById('AddBox');
+                var off = document.getElementById('AddOfficeId');
+                if (!sel) return;
+                var officeId = off ? parseInt(off.value || '0', 10) : @(Model.OfficeId ?? 0);
+                var keep = sel.value;
+                sel.innerHTML = '<option value="">— خزنة المكتب —</option>';
+                CB_BOXES.filter(function (b) { return !officeId || b.office === officeId; }).forEach(function (b) {
+                    var o = document.createElement('option');
+                    o.value = b.id; o.textContent = b.name;
+                    sel.appendChild(o);
+                });
+                if (keep && sel.querySelector('option[value="' + keep + '"]')) sel.value = keep;
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                cbFillBoxes();
+                var off = document.getElementById('AddOfficeId');
+                if (off) off.addEventListener('change', function () { var s = document.getElementById('AddBox'); if (s) s.value = ''; cbFillBoxes(); });
+            });
+        </script>
+        <p class="sub" style="margin-top:8px">للتحصيل بطرق متعددة: املأ خانات «نقدي / محفظة / إنستاباي» ويُقيَّد كل مبلغ في حسابه ويُحسب الإجمالي تلقائيًا. للحركة بمبلغ واحد اترك الخانات الثلاث صفرًا واستخدم خانة «المبلغ».</p>
+        <script>
+            function addTotal() {
+                var g = function (id) { var el = document.getElementById(id); return el ? (parseFloat(el.value) || 0) : 0; };
+                var total = g('Cash') + g('Wallet') + g('Insta');
+                var box = document.getElementById('addTotalBox');
+                if (box) box.value = total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                return total;
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                var c = document.getElementById('Cash');
+                if (!c) return;
+                c.form.addEventListener('submit', function (e) {
+                    var g = function (id) { var el = document.getElementById(id); return el ? (parseFloat(el.value) || 0) : 0; };
+                    var split = g('Cash') + g('Wallet') + g('Insta');
+                    if (split <= 0 && g('Amount') <= 0) { e.preventDefault(); alert('أدخل المبلغ في خانة «المبلغ» أو في إحدى الخانات الثلاث.'); }
+                });
+            });
+        </script>
+    </div>
+}
+
+@if (Model.CanChooseOffice && Model.ByOffice.Count > 0)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">خزينة كل مكتب</h3><div class="card-sub">الرصيد لكل مكتب على حدة.</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>المكتب</th><th>الرمز</th><th>الداخل</th><th>الخارج</th><th>الرصيد</th><th>عدد الحركات</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.ByOffice)
+                {
+                    <tr>
+                        <td><strong>@item.Office.Name</strong></td>
+                        <td class="mono small">@item.Office.Code</td>
+                        <td class="num money-in">@Fmt.Money(item.Summary.TotalIn)</td>
+                        <td class="num money-out">@Fmt.Money(item.Summary.TotalOut)</td>
+                        <td class="num"><strong>@Fmt.Money(item.Summary.Balance)</strong></td>
+                        <td class="num">@Fmt.Int(item.Summary.Count)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">حركات الخزينة</h3>
+            <div class="card-sub">أحدث @Fmt.Int(Model.Transactions.Count) حركة — الإلغاء بقيد عكسي بسبب مكتوب، ولا يُحذف سجل أبدًا</div>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="/Export/Treasury?officeId=@Model.OfficeId">تصدير CSV</a>
+        <a class="btn btn-ghost btn-sm" href="/Export/Treasury?officeId=@Model.OfficeId&format=xls">تصدير إكسل</a>
+    </div>
+    @if (Model.Transactions.Count == 0)
+    {
+        <div class="empty">لا توجد حركات بعد.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>الوقت</th>
+                    <th>النوع</th>
+                    <th>المبلغ</th>
+                    <th>البند</th>
+                    <th>البيان</th>
+                    <th>المرجع</th>
+                    <th>الحالة</th>
+                    <th>إلغاء بقيد عكسي</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var tx in Model.Transactions)
+                {
+                    <tr>
+                        <td class="num small">@Fmt.DateTime12(tx.OccurredAtUtc)</td>
+                        <td>
+                            <span class="@(tx.Direction == LedgerDirection.In ? "badge badge-ok" : "badge badge-danger")">@tx.Direction.Ar()</span>
+                        </td>
+                        <td class="num @(tx.Direction == LedgerDirection.In ? "money-in" : "money-out")">@Fmt.Money(tx.Amount)</td>
+                        <td>@tx.Category</td>
+                        <td class="small">@tx.Description</td>
+                        <td class="mono small">@tx.ReferenceNumber</td>
+                        <td>
+                            @if (tx.ReversedAtUtc is not null)
+                            {
+                                <span class="badge badge-danger">ملغاة</span>
+                            }
+                            else if (tx.ReversalOfTransactionId is not null)
+                            {
+                                <span class="badge badge-warn">قيد عكسي</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-ok">سارية</span>
+                            }
+                        </td>
+                        <td>
+                            @if (Model.CanAdd && tx.ReversedAtUtc is null && tx.ReversalOfTransactionId is null)
+                            {
+                                <form method="post" asp-controller="Treasury" asp-action="Reverse" class="row" style="gap:6px;align-items:center">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@tx.Id" />
+                                    <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                                    <input name="reason" placeholder="سبب الإلغاء" required minlength="3" style="max-width:150px" />
+                                    <button type="submit" class="btn btn-sm btn-danger">إلغاء</button>
+                                </form>
+                            }
+                            else if (tx.ReversedAtUtc is not null && !string.IsNullOrWhiteSpace(tx.ReversalReason))
+                            {
+                                <span class="muted small">@tx.ReversalReason</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+
+@if (User.IsInRole("Owner") || User.IsInRole("Manager"))
+{
+    <div class="card" style="margin-top:14px">
+        <h3 class="card-title">🔒 سقف صرف الخزينة</h3>
+        <div class="sub">كل صرف بهذا المبلغ أو أكثر لا يُنفَّذ فورًا، بل يصير «طلب صرف» ينتظر اعتماد المدير — ولا يخرج مال قبل الاعتماد. صفر = بلا سقف (سلوك اليوم).</div>
+        <form method="post" asp-action="SaveApprovalThreshold" style="margin-top:10px">
+            @Html.AntiForgeryToken()
+            <div class="row" style="gap:10px;flex-wrap:wrap;align-items:end">
+                <div class="field" style="min-width:200px"><label>السقف (ج.م · 0 = بلا سقف)</label><input name="threshold" type="number" min="0" step="50" placeholder="0" /></div>
+                <button type="submit" class="btn or">حفظ السقف</button>
+            </div>
+        </form>
+    </div>
+}
+</div>

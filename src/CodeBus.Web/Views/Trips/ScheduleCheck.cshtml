@@ -1,0 +1,51 @@
+@model CodeBus.Web.Models.ScheduleCheckViewModel
+@{
+    ViewData["Title"] = "فاحص الجدول";
+    var errors = Model.Rows.Count(r => r.Severity == "خطأ");
+    var warns = Model.Rows.Count(r => r.Severity == "تنبيه");
+}
+<div class="page-head">
+    <h1>فاحص الجدول</h1>
+    <p class="muted">فحص <b>قراءة فقط</b> لجدول الرحلات: لا يعدّل شيئًا ولا يحذف. النطاق: @Model.Trips رحلة خلال @Model.Days يومًا.</p>
+</div>
+
+<div class="cards" style="display:flex;gap:12px;flex-wrap:wrap;margin:12px 0">
+    <div class="card" style="padding:10px 16px"><div class="muted">تعارضات خطأ</div><div style="font-size:22px;font-weight:700;color:#b91c1c">@errors</div></div>
+    <div class="card" style="padding:10px 16px"><div class="muted">تنبيهات</div><div style="font-size:22px;font-weight:700;color:#b45309">@warns</div></div>
+    <div class="card" style="padding:10px 16px"><div class="muted">رحلات مفحوصة</div><div style="font-size:22px;font-weight:700">@Model.Trips</div></div>
+</div>
+
+@if (Model.Rows.Count == 0)
+{
+    <div class="card" style="padding:18px">لا تعارضات في جدول الرحلات خلال هذه الفترة. الجدول سليم.</div>
+}
+else
+{
+    <div class="table-wrap" style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:13px">
+            <thead>
+                <tr style="background:#f3f4f6">
+                    <th style="padding:6px;text-align:right">النوع</th>
+                    <th style="padding:6px;text-align:right">الحالة</th>
+                    <th style="padding:6px;text-align:right">الرحلة</th>
+                    <th style="padding:6px;text-align:right">الخط</th>
+                    <th style="padding:6px;text-align:right">الانطلاق</th>
+                    <th style="padding:6px;text-align:right">التفصيل</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var r in Model.Rows.OrderBy(x => x.Severity == "خطأ" ? 0 : 1).ThenBy(x => x.When))
+            {
+                <tr style="border-bottom:1px solid #eee">
+                    <td style="padding:6px">@r.Kind</td>
+                    <td style="padding:6px;color:@(r.Severity == "خطأ" ? "#b91c1c" : "#b45309");font-weight:700">@r.Severity</td>
+                    <td style="padding:6px"><a href="/Trips/Details/@r.TripId">@r.Code</a></td>
+                    <td style="padding:6px">@r.Line</td>
+                    <td style="padding:6px">@r.When</td>
+                    <td style="padding:6px">@r.Detail</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

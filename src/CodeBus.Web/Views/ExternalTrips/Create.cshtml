@@ -1,0 +1,148 @@
+@model ExternalTripCreateViewModel
+@{
+    ViewData["Title"] = "رحلة خارجية جديدة";
+}
+<div class="ptop">
+    <div>
+        <h1>🧭 رحلة خارجية جديدة</h1>
+        <div class="sub">شاشة مستقلة للرحلة الخارجية: سعر الرحلة كاملة، لا مقاعد ولا سعر مقعد ولا بيع تذاكر. المكتب: <b>@Model.OfficeName</b></div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="ExternalTrips" asp-action="Index">رجوع إلى الرحلات الخارجية</a>
+    </div>
+</div>
+
+<form method="post" asp-controller="ExternalTrips" asp-action="Create">
+    @Html.AntiForgeryToken()
+
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">١) الجهة المتعاقدة</h3></div></div>
+        <div class="form-grid">
+            <div class="field"><label for="ClientName">اسم العميل / الوكيل</label><input id="ClientName" name="ClientName" placeholder="نادٍ / شركة / وكيل" /></div>
+            <div class="field"><label for="ClientPhone">تليفون الجهة</label><input id="ClientPhone" name="ClientPhone" dir="ltr" placeholder="01xxxxxxxxx" /></div>
+            <div class="field"><label for="ContractNo">رقم العقد</label><input id="ContractNo" name="ContractNo" /></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">٢) المسار والطاقم</h3></div></div>
+        <div class="form-grid">
+            <div class="field"><label for="OriginCity">محطة الإقلاع</label><input id="OriginCity" name="OriginCity" placeholder="القاهرة" required /></div>
+            <div class="field"><label for="DestinationCity">محطة الوصول</label><input id="DestinationCity" name="DestinationCity" placeholder="مرسى مطروح" required /></div>
+            <div class="field"><label for="BusId">الحافلة</label>
+                <select id="BusId" name="BusId"><option value="">— اختر الحافلة —</option>
+                    @foreach (var b in Model.Buses) { <option value="@b.Id">@b.Number (@b.SeatCapacity)@(b.OfficeId <= 0 ? " — بلا مكتب" : "")</option> }
+                </select>
+            </div>
+            <div class="field"><label for="DriverId">السائق</label>
+                <select id="DriverId" name="DriverId"><option value="">— اختر السائق —</option>
+                    @foreach (var d in Model.Drivers) { <option value="@d.Id">@d.FullName@(d.OfficeId <= 0 ? " — بلا مكتب" : "")</option> }
+                </select>
+            </div>
+            <div class="field"><label for="SupervisorId">المشرف</label>
+                <select id="SupervisorId" name="SupervisorId"><option value="">— اختر المشرف —</option>
+                    @foreach (var s in Model.Supervisors) { <option value="@s.Id">@s.FullName@(s.OfficeId is null ? " — بلا مكتب" : "")</option> }
+                </select>
+            </div>
+            <div class="field"><label>نوع الرحلة</label>
+                <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="RoundTrip" value="true" /> ذهاب وعودة (بدون = ذهاب فقط)</label>
+            </div>
+            <div class="field"><label for="Date">تاريخ الرحلة</label><input id="Date" name="Date" type="date" lang="en-GB" value="@Model.Date" required /></div>
+            <div class="field"><label for="Time">وقت الانطلاق</label><input id="Time" name="Time" type="time" value="@Model.Time" required /></div>
+            <div class="field"><label for="DurationMinutes">مدة الرحلة (دقائق)</label><input id="DurationMinutes" name="DurationMinutes" type="number" min="30" max="1440" value="240" /></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">٣) التكلفة التشغيلية</h3></div></div>
+        <div class="form-grid">
+            <div class="field"><label for="DistanceKm">المسافة (كم)</label><input id="DistanceKm" name="DistanceKm" type="number" min="0" step="0.1" value="0" /></div>
+            <div class="field"><label for="ConsumptionL100">استهلاك الوقود (لتر/١٠٠ كم)</label><input id="ConsumptionL100" name="ConsumptionL100" type="number" min="0" step="0.1" value="0" /></div>
+            <div class="field"><label for="DieselPrice">سعر لتر السولار</label><input id="DieselPrice" name="DieselPrice" type="number" min="0" step="0.25" value="0" /></div>
+            <div class="field"><label for="DriverPay">أجرة السائق</label><input id="DriverPay" name="DriverPay" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label for="SupervisorPay">أجرة/بدل المشرف</label><input id="SupervisorPay" name="SupervisorPay" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label for="Tip">إكرامية السائق/الطاقم</label><input id="Tip" name="Tip" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label for="Cards">كارتات</label><input id="Cards" name="Cards" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label for="AgentCommission">عمولة الوكيل</label><input id="AgentCommission" name="AgentCommission" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label for="OtherCost">مصروفات أخرى</label><input id="OtherCost" name="OtherCost" type="number" min="0" step="0.5" value="0" /></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">٤) العربون والباقي</h3></div></div>
+        <div class="form-grid">
+            <div class="field"><label for="Deposit">العربون المدفوع مقدمًا</label><input id="Deposit" name="Deposit" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label>الباقي على الجهة</label><div id="remaining" class="sub" style="font-weight:700">—</div></div>
+        </div>
+        <div class="sub small">يبقى تنبيه قبل موعد الرحلة إن لم يكتمل السداد — يظهر في شاشة الرحلات الخارجية.</div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">٥) المبيت</h3></div></div>
+        <div class="form-grid">
+            <div class="field"><label for="StayNights">عدد ليالي المبيت</label><input id="StayNights" name="StayNights" type="number" min="0" max="60" value="0" /></div>
+            <div class="field"><label for="DriverLodging">بدل إقامة السائق (لكل ليلة)</label><input id="DriverLodging" name="DriverLodging" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label for="SupervisorLodging">بدل إقامة المشرف (لكل ليلة)</label><input id="SupervisorLodging" name="SupervisorLodging" type="number" min="0" step="0.5" value="0" /></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">٦) رسوم الطريق</h3></div></div>
+        <div class="form-grid">
+            <div class="field"><label for="Parking">مواقف</label><input id="Parking" name="Parking" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label for="Gates">بوابات</label><input id="Gates" name="Gates" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label for="Permits">تصاريح</label><input id="Permits" name="Permits" type="number" min="0" step="0.5" value="0" /></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">٧) الانتظار</h3></div></div>
+        <div class="form-grid">
+            <div class="field"><label for="WaitHours">ساعات انتظار زائدة</label><input id="WaitHours" name="WaitHours" type="number" min="0" step="0.5" value="0" /></div>
+            <div class="field"><label for="WaitRate">أجر ساعة الانتظار</label><input id="WaitRate" name="WaitRate" type="number" min="0" step="0.5" value="0" /></div>
+        </div>
+        <div class="sub small">وقت الإقلاع والعودة الفعليان يُسجَّلان في شاشة الرحلة بعد التنفيذ.</div>
+    </div>
+
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">٨) التسعير والربح</h3></div></div>
+        <div class="form-grid">
+            <div class="field"><label for="MarginPercent">هامش الربح (٪)</label><input id="MarginPercent" name="MarginPercent" type="number" min="0" max="300" step="1" value="20" /></div>
+            <div class="field"><label for="SalePrice">السعر المعتمد (فارغ = المقترح)</label><input id="SalePrice" name="SalePrice" type="number" min="0" step="0.5" placeholder="يُحسب تلقائيًا" /></div>
+            <div class="field"><label>التكلفة الفعلية (تقديرية)</label><div id="costBox" class="sub" style="font-weight:700">—</div></div>
+            <div class="field"><label>السعر المقترح</label><div id="suggestBox" class="sub" style="font-weight:700">—</div></div>
+            <div class="field"><label>الربح المتوقع</label><div id="profitBox" class="sub" style="font-weight:700">—</div></div>
+            <div class="field" style="grid-column:1/-1"><label for="Notes">ملاحظات (اختياري)</label><input id="Notes" name="Notes" /></div>
+        </div>
+    </div>
+
+    <div class="row" style="margin:10px 0 20px">
+        <button type="submit" class="btn btn-primary">حفظ الرحلة الخارجية</button>
+        <span class="sub">تُحفظ الرحلة ثم تُفتح شاشتها بالتكلفة الفعلية والسعر المقترح.</span>
+    </div>
+</form>
+
+<script>
+    (function () {
+        function num(id) { var el = document.getElementById(id); var v = el ? parseFloat(el.value) : 0; return isNaN(v) ? 0 : v; }
+        function money(v) { return v.toLocaleString('ar-EG', { maximumFractionDigits: 2 }) + ' ج.م'; }
+        function calc() {
+            var fuel = num('DistanceKm') * num('ConsumptionL100') / 100 * num('DieselPrice');
+            var cost = num('DriverPay') + num('SupervisorPay') + fuel + num('Tip') + num('Cards')
+                + num('AgentCommission') + num('OtherCost') + (num('DriverLodging') + num('SupervisorLodging')) * Math.max(1, num('StayNights') || 1)
+                + num('Parking') + num('Gates') + num('Permits') + num('WaitHours') * num('WaitRate');
+            var suggested = cost > 0 ? Math.ceil(cost * (1 + num('MarginPercent') / 100) / 50) * 50 : 0;
+            var saleEl = document.getElementById('SalePrice');
+            var sale = (saleEl && saleEl.value !== '') ? parseFloat(saleEl.value) : suggested;
+            if (isNaN(sale)) sale = suggested;
+            document.getElementById('costBox').textContent = money(cost);
+            document.getElementById('suggestBox').textContent = money(suggested);
+            document.getElementById('profitBox').textContent = money(sale - cost);
+            document.getElementById('remaining').textContent = money(Math.max(0, sale - num('Deposit')));
+        }
+        document.querySelectorAll('form input, form select').forEach(function (el) {
+            el.addEventListener('input', calc); el.addEventListener('change', calc);
+        });
+        calc();
+    })();
+</script>

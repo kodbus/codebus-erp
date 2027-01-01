@@ -1,0 +1,111 @@
+@model object
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "أجهزة البصمة";
+    var devices = ViewData["Devices"] as IReadOnlyList<FingerprintService.DeviceRow> ?? new List<FingerprintService.DeviceRow>();
+    var offices = ViewData["Offices"] as IReadOnlyList<Office> ?? new List<Office>();
+}
+<div class="ptop">
+    <div>
+        <h1>أجهزة البصمة</h1>
+        <div class="sub">أجهزة الحضور المسجَّلة، واستيراد بصماتها إلى سجل الحضور</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Attendance" asp-action="Index">⏱️ الحضور والانصراف</a>
+        <a class="btn btn-ghost" asp-controller="Employees" asp-action="Index">👔 الموظفون</a>
+        <button type="button" class="btn btn-primary" onclick="document.getElementById('devNew').classList.add('show')">＋ جهاز</button>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success">@ok</div> }
+@if (TempData["Error"] is string err) { <div class="alert alert-warn">@err</div> }
+
+<div class="card">
+    <h3 style="margin-top:0">الأجهزة المسجَّلة</h3>
+    @if (devices.Count == 0)
+    {
+        <div class="sub">لا توجد أجهزة مسجَّلة بعد — سجّل جهاز البصمة من زر «＋ جهاز».</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>الجهاز</th><th>الطراز</th><th>الرقم التسلسلي</th><th>العنوان</th><th>المكتب</th><th>آخر استيراد</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var d in devices)
+            {
+                <tr>
+                    <td style="font-weight:700">@d.Name</td>
+                    <td>@d.Model</td>
+                    <td>@d.Serial</td>
+                    <td>@d.Address</td>
+                    <td>@d.Office</td>
+                    <td>@(d.LastImportUtc is DateTime t ? Fmt.Time12(t) + " · " + Fmt.Date(t) : "—")</td>
+                    <td style="color:@(d.IsActive ? "#15803d" : "#6b7280");font-weight:700">@(d.IsActive ? "عامل" : "موقوف")</td>
+                    <td>
+                        <form method="post" asp-action="Toggle" style="margin:0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@d.Id" />
+                            <button type="submit" class="btn btn-sm btn-ghost">@(d.IsActive ? "إيقاف" : "تفعيل")</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">استيراد بصمات</h3>
+    <div class="sub" style="margin-bottom:8px">كل سطر: <b>اسم الموظف، التاريخ (سنة-شهر-يوم)، وقت الحضور، وقت الانصراف (اختياري)</b> — مثال: محمد سعد، 2026-12-25، 08:30، 17:00</div>
+    <form method="post" asp-action="Import">
+        @Html.AntiForgeryToken()
+        <label>الجهاز (اختياري)</label>
+        <select name="deviceId" style="min-width:200px">
+            <option value="0">— بلا جهاز —</option>
+            @foreach (var d in devices)
+            {
+                <option value="@d.Id">@d.Name</option>
+            }
+        </select>
+        <label>البصمات</label>
+        <textarea name="text" rows="6" style="width:100%;font-family:inherit" placeholder="محمد سعد، 2026-12-25، 08:30، 17:00"></textarea>
+        <div class="row" style="margin-top:10px">
+            <button type="submit" class="btn btn-primary">استيراد إلى الحضور</button>
+        </div>
+    </form>
+</div>
+
+<div class="modal" id="devNew">
+    <div class="modal-box">
+        <h3 style="margin-top:0">جهاز بصمة جديد</h3>
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <label>اسم الجهاز</label>
+            <input name="name" required minlength="2" placeholder="مثال: بصمة الكاشير" />
+            <div class="row">
+                <div style="flex:1"><label>الطراز</label><input name="model" /></div>
+                <div style="flex:1"><label>الرقم التسلسلي</label><input name="serial" /></div>
+            </div>
+            <div class="row">
+                <div style="flex:1"><label>العنوان (IP)</label><input name="ip" placeholder="192.168.1.201" /></div>
+                <div style="flex:1"><label>المنفذ</label><input name="port" type="number" min="1" max="65535" /></div>
+            </div>
+            <label>المكتب</label>
+            <select name="officeId">
+                <option value="0">— بلا مكتب —</option>
+                @foreach (var o in offices)
+                {
+                    <option value="@o.Id">@o.Name</option>
+                }
+            </select>
+            <label>ملاحظة (اختياري)</label>
+            <input name="note" />
+            <div class="row" style="margin-top:12px">
+                <button type="submit" class="btn btn-primary">حفظ</button>
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('devNew').classList.remove('show')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>

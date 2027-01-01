@@ -1,0 +1,179 @@
+@model IReadOnlyList<CodeBus.Core.Domain.PreventivePlan>
+@{
+    ViewData["Title"] = "الصيانة الوقائية";
+    var due = (ViewData["Due"] as IReadOnlyList<CodeBus.Core.Services.PreventiveService.Due>) ?? new List<CodeBus.Core.Services.PreventiveService.Due>();
+    var buses = (ViewData["Buses"] as IReadOnlyList<CodeBus.Core.Domain.Bus>) ?? new List<CodeBus.Core.Domain.Bus>();
+    var items = (ViewData["Items"] as string[]) ?? Array.Empty<string>();
+    var canManage = ViewData["CanManage"] is true;
+    var warnKm = ViewData["WarnKm"] as int? ?? 500;
+    var warnDays = ViewData["WarnDays"] as int? ?? 7;
+    string BusNo(int id) => buses.FirstOrDefault(b => b.Id == id)?.Number ?? id.ToString();
+    var busById = buses.ToDictionary(b => b.Id);
+}
+@{ ViewData["MaintTab"] = "preventive"; }
+<partial name="_MaintTabs" />
+
+<div class="ptop">
+    <div>
+        <h1>🛠️ الصيانة الوقائية</h1>
+        <div class="sub">جدول لكل حافلة وصنف بالكيلومتر والزمن · التنبيه يسبق الموعد بـ @warnKm كم أو @warnDays أيام لا يلحقه</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">ما يستحق الصيانة هذا الأسبوع</h3>
+        <div class="card-sub">مرتبة بالأولوية: المتأخر أولًا ثم الأقرب موعدًا. عدد البنود @due.Count</div></div></div>
+    @if (due.Count == 0)
+    {
+        <p class="sub">لا شيء يستحق الصيانة الآن — لا متأخر ولا قريب.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الأولوية</th><th>الحافلة</th><th>الصنف</th><th>الحالة</th><th>الباقي</th><th>السبب</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var d in due)
+                {
+                    <tr>
+                        <td data-l="الأولوية" class="num">@(due.ToList().IndexOf(d) + 1)</td>
+                        <td data-l="الحافلة">@d.BusNumber</td>
+                        <td data-l="الصنف">@d.ItemType</td>
+                        <td data-l="الحالة"><span class="tag @(d.State == CodeBus.Core.Services.PreventiveService.State.Overdue ? "bad" : "wr")">@(d.State == CodeBus.Core.Services.PreventiveService.State.Overdue ? "متأخر" : "قريب")</span></td>
+                        <td data-l="الباقي" class="small">@(d.KmLeft is int k ? k + " كم" : "") @(d.DaysLeft is int dd ? " · " + dd + " يوم" : "")</td>
+                        <td data-l="السبب" class="small">@d.Reason</td>
+                        <td>
+                            @if (canManage)
+                            {
+                                <form method="post" asp-action="DonePreventive" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@d.PlanId" />
+                                    <input name="odometerKm" type="number" min="0" placeholder="العداد الحالي" style="max-width:130px" />
+                                    <button class="btn btn-sm">تمّ التنفيذ</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (canManage)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">بند وقائي جديد</h3>
+            <div class="card-sub">اختر الحافلة والصنف، وحدّد الدورة بالكيلومتر أو بالزمن (أو كليهما).</div></div></div>
+        <form method="post" asp-action="SavePreventive" class="row" style="gap:6px;flex-wrap:wrap">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <select name="busId" style="max-width:220px" required>
+                @foreach (var b in buses)
+                {
+                    <option value="@b.Id">@b.Number</option>
+                }
+            </select>
+            <select name="itemType" style="max-width:200px" required>
+                @foreach (var it in items)
+                {
+                    <option value="@it">@it</option>
+                }
+            </select>
+            <input name="kmInterval" type="number" min="0" step="500" placeholder="كل كم (٠ = بلا حد)" style="max-width:170px" />
+            <input name="daysInterval" type="number" min="0" placeholder="كل يوم (٠ = بلا حد)" style="max-width:170px" />
+            <button class="btn btn-primary">حفظ البند</button>
+        </form>
+    </div>
+}
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">الجدول الكامل</h3>
+        <div class="card-sub">عدد البنود @Model.Count — يُسجَّل التنفيذ بالضغط على «تمّ التنفيذ» أو بالكيلومتر الحالي.</div></div></div>
+    @if (Model.Count == 0)
+    {
+        <p class="sub">لا بنود بعد — أضف أول بند من الأعلى.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>الصنف</th><th>كل كم</th><th>كل يوم</th><th>آخر تنفيذ</th><th>آخر عداد</th><th>الحالة الآن</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var p in Model)
+                {
+                    var bus = busById.TryGetValue(p.BusId, out var b0) ? b0 : null;
+                    var (state, kmLeft, daysLeft) = CodeBus.Core.Services.PreventiveService.Evaluate(p, bus?.OdometerKm, DateTime.UtcNow);
+                    <tr>
+                        <td data-l="الحافلة">@BusNo(p.BusId)</td>
+                        <td data-l="الصنف">@p.ItemType</td>
+                        <td data-l="كل كم" class="num">@(p.KmInterval > 0 ? p.KmInterval.ToString() : "—")</td>
+                        <td data-l="كل يوم" class="num">@(p.DaysInterval > 0 ? p.DaysInterval.ToString() : "—")</td>
+                        <td data-l="آخر تنفيذ" class="small">@(p.LastDoneAtUtc is null ? "لم يُسجَّل" : Fmt.DateTime12(p.LastDoneAtUtc.Value))</td>
+                        <td data-l="آخر عداد" class="num">@(p.LastDoneKm?.ToString() ?? "—")</td>
+                        <td data-l="الحالة" class="small">@(state == CodeBus.Core.Services.PreventiveService.State.Overdue ? "متأخر" : state == CodeBus.Core.Services.PreventiveService.State.DueSoon ? "قريب" : "سليم")</td>
+                        <td>
+                            @if (canManage)
+                            {
+                                <form method="post" asp-action="DonePreventive" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <button class="btn btn-sm btn-ghost">تمّ التنفيذ</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@{ var oilRows = ViewData["OilRows"] as IReadOnlyList<CodeBus.Core.Services.OilPlan.Row> ?? new List<CodeBus.Core.Services.OilPlan.Row>();
+   var oilEntries = ViewData["OilEntries"] as IReadOnlyList<CodeBus.Core.Services.OilPlan.Entry> ?? new List<CodeBus.Core.Services.OilPlan.Entry>();
+   var oilYear = ViewData["OilYear"] as int? ?? DateTime.UtcNow.Year;
+   var months = new[] { "يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر" }; }
+<div class="card">
+    <h3 class="card-title" style="margin-top:0">خطة الزيوت السنوية على التقويم — @oilYear</h3>
+    <div class="sub" style="margin-bottom:8px">من دورة بند الزيت نفسه (بالأيام) من تاريخ آخر تنفيذ. البند الذي له دورة كيلومترات فقط لا يُخترع له تاريخ — يحتاج كيلومترات ليُحسب.</div>
+    @if (oilRows.Count == 0)
+    {
+        <div class="empty">لا بنود زيت مسجّلة. أضف بند «زيت» أو «فلتر زيت» لكل حافلة بدورة بالأيام ليظهر التقويم.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>البند</th><th>كل كم يوم</th><th>أول استحقاق</th><th>مرات في السنة</th></tr></thead>
+                <tbody>
+                @foreach (var r in oilRows)
+                {
+                    <tr>
+                        <td>@r.BusNumber</td>
+                        <td>@r.ItemType</td>
+                        <td class="num">@(r.HasTimeInterval ? Fmt.Int(r.DaysInterval) : "—")</td>
+                        <td class="small">@(r.FirstDueUtc is DateTime d ? Fmt.Date(d) : "يحتاج كيلومترات")</td>
+                        <td class="num">@(r.HasTimeInterval ? r.Occurrences.ToString() : "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+            @for (var i = 0; i < 12; i++)
+            {
+                var inMonth = oilEntries.Where(e => e.DueDateUtc.Month == i + 1).ToList();
+                <div class="kpi" style="min-width:130px">
+                    <span>@months[i]</span>
+                    <b style="color:@(inMonth.Count == 0 ? "#94a3b8" : "#0b1f3a")">@inMonth.Count</b>
+                    @if (inMonth.Count > 0)
+                    {
+                        <div class="small" style="margin-top:2px">@string.Join(" · ", inMonth.Take(4).Select(e => e.BusNumber))@(inMonth.Count > 4 ? " …" : "")</div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>

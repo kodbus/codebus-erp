@@ -1,0 +1,85 @@
+@model IReadOnlyList<CodeBus.Core.Domain.PriceList>
+@{
+    ViewData["Title"] = "قوائم الأسعار";
+    var cats = (ViewData["Categories"] as IReadOnlyList<CodeBus.Core.Domain.CustomerCategory>) ?? new List<CodeBus.Core.Domain.CustomerCategory>();
+    var customers = ViewData["Customers"] as System.Collections.IEnumerable;
+    var canManage = ViewData["CanManage"] is true;
+}
+<div class="ptop">
+    <div>
+        <h1>🏷️ قوائم الأسعار</h1>
+        <div class="sub">أسعار خاصة لفئة عملاء أو لعميل بعينه، بنسبة خصم. القائمة محفوظة هنا ولا تُطبَّق على البيع تلقائيًا حتى تقول.</div>
+    </div>
+</div>
+@if (canManage)
+{
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">قائمة جديدة</h3><div class="card-sub">اختر فئة أو عميلًا (أو الاثنين) ونسبة الخصم.</div></div></div>
+        <form method="post" asp-controller="Setup" asp-action="SavePriceList" class="form-grid">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <div class="field"><label for="name">اسم القائمة</label><input id="name" name="name" required placeholder="سعر الجملة" /></div>
+            <div class="field">
+                <label for="categoryId">فئة العملاء (اختياري)</label>
+                <select id="categoryId" name="categoryId">
+                    <option value="">— بلا فئة —</option>
+                    @foreach (var c in cats)
+                    {
+                        <option value="@c.Id">@c.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="customerId">عميل بعينه (اختياري)</label>
+                <select id="customerId" name="customerId">
+                    <option value="">— بلا عميل —</option>
+                    @if (customers is not null)
+                    {
+                        @foreach (var c in customers)
+                        {
+                            var id = c.GetType().GetProperty("Id")?.GetValue(c);
+                            var nm = c.GetType().GetProperty("FullName")?.GetValue(c);
+                            <option value="@id">@nm</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="field"><label for="discountPercent">نسبة الخصم %</label><input id="discountPercent" name="discountPercent" type="number" step="0.5" min="0" max="100" value="0" /></div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">حفظ القائمة</button></div>
+        </form>
+    </div>
+}
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">القوائم (@Fmt.Int(Model.Count))</h3><div class="card-sub">لا حذف — تعطيل فقط.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>القائمة</th><th>الفئة</th><th>العميل</th><th>الخصم</th><th>الحالة</th><th>إدارة</th></tr></thead>
+            <tbody>
+            @foreach (var p in Model)
+            {
+                <tr>
+                    <td><strong>@p.Name</strong></td>
+                    <td>@(p.CustomerCategoryId is int cid ? (cats.FirstOrDefault(c => c.Id == cid)?.Name ?? "—") : "—")</td>
+                    <td>@(p.CustomerId is int cuid ? cuid.ToString() : "—")</td>
+                    <td class="num">@p.DiscountPercent.ToString("0.##")%</td>
+                    <td><span class="@(p.IsActive ? "badge badge-ok" : "badge badge-muted")">@(p.IsActive ? "نشطة" : "معطّلة")</span></td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <form method="post" asp-controller="Setup" asp-action="TogglePriceList">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@p.Id" />
+                                <button type="submit" class="btn btn-sm @(p.IsActive ? "btn-danger" : "btn-ghost")">@(p.IsActive ? "تعطيل" : "تنشيط")</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="6" class="small">لا قوائم بعد.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

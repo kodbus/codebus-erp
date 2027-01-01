@@ -1,0 +1,81 @@
+@model IReadOnlyList<CodeBus.Core.Domain.FuelLog>
+@{
+    ViewData["Title"] = "الوقود";
+    var names = ViewData["BusNames"] as Dictionary<int, string> ?? new Dictionary<int, string>();
+    var buses = ViewData["Buses"] as List<KeyValuePair<int, string>> ?? new List<KeyValuePair<int, string>>();
+    var busId = ViewData["BusId"] as int?;
+    var litres = Model.Sum(f => f.Litres);
+    var cost = Model.Sum(f => f.Cost);
+    var avg = litres > 0 ? Math.Round(cost / litres, 2) : 0m;
+}
+<div class="ptop">
+    <div>
+        <h1>⛽ الوقود</h1>
+        <div class="sub">تعبئات الوقود لكل حافلة: التاريخ، اللترات، سعر اللتر، التكلفة، والعداد — مع المجاميع.</div>
+    </div>
+    <div class="row" style="gap:6px">
+        <a class="btn btn-ghost" asp-action="Index">الأسطول</a>
+    </div>
+</div>
+
+<form method="get" class="card" style="padding:10px;margin-block-end:10px">
+    <div class="row" style="gap:8px;align-items:end;flex-wrap:wrap">
+        <label>الحافلة
+            <select name="busId" class="input">
+                <option value="">كل الحافلات</option>
+                @foreach (var b in buses)
+                {
+                    <option value="@b.Key" selected="@(busId == b.Key)">@b.Value</option>
+                }
+            </select>
+        </label>
+        <button type="submit" class="btn btn-primary">عرض</button>
+        @if (busId is not null)
+        {
+            <a class="btn btn-ghost" asp-action="Fuel">إلغاء الفلتر</a>
+        }
+    </div>
+</form>
+
+<div class="card" style="padding:0;overflow:auto">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>التاريخ</th>
+                <th>الحافلة</th>
+                <th>اللترات</th>
+                <th>سعر اللتر</th>
+                <th>التكلفة</th>
+                <th>العداد (كم)</th>
+                <th>ملاحظة</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="7" class="muted" style="text-align:center;padding:16px">لا توجد تعبئات وقود مسجّلة.</td></tr>
+            }
+            @foreach (var f in Model)
+            {
+                <tr>
+                    <td>@f.Date.ToString("dd/MM/yyyy")</td>
+                    <td>@(names.TryGetValue(f.BusId, out var n) ? n : f.BusId.ToString())</td>
+                    <td>@f.Litres.ToString("0.##")</td>
+                    <td>@f.PricePerLitre.ToString("0.00")</td>
+                    <td>@f.Cost.ToString("0.00")</td>
+                    <td>@(f.OdometerKm?.ToString() ?? "—")</td>
+                    <td class="small">@f.Note</td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr>
+                <th colspan="2">المجموع (@Model.Count تعبئة)</th>
+                <th>@litres.ToString("0.##")</th>
+                <th>@avg.ToString("0.00")</th>
+                <th>@cost.ToString("0.00")</th>
+                <th colspan="2"></th>
+            </tr>
+        </tfoot>
+    </table>
+</div>

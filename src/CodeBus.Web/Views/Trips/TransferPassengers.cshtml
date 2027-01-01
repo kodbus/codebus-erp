@@ -1,0 +1,90 @@
+@model CodeBus.Core.Services.TripTransferService.Plan
+@using CodeBus.Core.Domain
+@{
+    ViewData["Title"] = "إلغاء رحلة وترحيل ركابها";
+    var trip = ViewData["Trip"] as Trip;
+}
+<div class="ptop">
+    <div>
+        <h1>إلغاء رحلة وترحيل ركابها</h1>
+        <div class="sub">
+            @Model.Line · @Fmt.DateTime12(Model.FromDepartureUtc) · رقم الرحلة <span class="mono">@Model.FromCode</span>
+        </div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-action="Details" asp-route-id="@Model.FromTripId">↩️ رجوع للرحلة</a>
+    </div>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>ركاب على الرحلة</span><b>@Fmt.Int(Model.Passengers)</b></div>
+    <div class="kpi"><span>المحصَّل منهم</span><b class="pos">@Fmt.Money(Model.PaidTotal)</b></div>
+    <div class="kpi"><span>رحلات بديلة على نفس الخط</span><b>@Fmt.Int(Model.Options.Count)</b></div>
+</div>
+
+<div class="card" style="border-right:4px solid #f2a71b">
+    <b>القاعدة المعتمدة:</b>
+    <div class="sub" style="margin-top:6px">
+        ١) لا يُنقل أحد إن لم تكفِ مقاعد الرحلة البديلة — ولا ترحيل جزئي.
+        ٢) فرق السعر يُحصَّل على مكتب التذكرة نقدًا في خزنة مكتبه.
+        ٣) بعد الترحيل تُلغى الرحلة وتُعكس <b>مصروفاتها وحدها</b>، و<b>إيراد التذاكر المنقولة لا يُعكس</b>.
+        والتذكرة القديمة تُلغى وتُحفظ، ولا يُحذف شيء.
+    </div>
+</div>
+
+<div class="card">
+    @if (Model.Passengers == 0)
+    {
+        <p class="muted">لا ركاب على هذه الرحلة. يمكنك إلغاؤها من صفحة الرحلة مباشرة.</p>
+    }
+    else if (Model.Options.Count == 0)
+    {
+        <p class="muted">لا توجد رحلة مجدولة قادمة على نفس الخط — أنشئ رحلة بديلة أولًا ثم عُد لهذه الشاشة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الانطلاق</th><th>الرحلة</th><th>الحافلة</th><th>المقاعد الفارغة</th><th>سعر التذكرة</th><th>فرق السعر لكل راكب</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var o in Model.Options)
+                {
+                    <tr>
+                        <td class="num small">@Fmt.DateTime12(o.DepartureUtc)</td>
+                        <td class="mono small">@o.Line</td>
+                        <td>@o.BusNumber</td>
+                        <td class="num">@Fmt.Int(o.FreeSeats) من @Fmt.Int(o.Capacity)</td>
+                        <td class="num">@Fmt.Money(o.Price)</td>
+                        <td class="num">@(o.Price - Model.PaidTotal / Math.Max(1, Model.Passengers) > 0 ? "+" : "")@Fmt.Money(o.Price - Math.Round(Model.PaidTotal / Math.Max(1, Model.Passengers), 2))</td>
+                        <td>
+                            @if (o.Fits)
+                            {
+                                <span class="badge">تكفي</span>
+                            }
+                            else
+                            {
+                                <span class="badge neg">لا تكفي</span>
+                            }
+                        </td>
+                        <td>
+                            @if (o.Fits)
+                            {
+                                <form method="post" asp-action="TransferPassengers" asp-route-id="@Model.FromTripId" style="display:inline"
+                                      onsubmit="return confirm('ترحيل @Model.Passengers راكبًا إلى هذه الرحلة وإلغاء الرحلة الحالية؟ لا رجوع بعد التنفيذ.');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="toTripId" value="@o.TripId" />
+                                    <button type="submit" class="btn btn-sm or">ترحيل @Model.Passengers راكبًا وإلغاء الرحلة</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="small muted">المقاعد لا تكفي</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

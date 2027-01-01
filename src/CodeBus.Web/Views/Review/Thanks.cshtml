@@ -1,0 +1,27 @@
+@model CodeBus.Core.Domain.TripReview
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>شكرًا لتقييمك</title>
+    <style>
+        body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: #f1f5f9; color: #16233a; margin: 0; padding: 24px; }
+        .card { max-width: 480px; margin: 40px auto; background: #fff; border-radius: 16px; padding: 26px; text-align: center; box-shadow: 0 10px 30px rgba(11,31,58,.10); }
+        .big { font-size: 52px; }
+        h1 { font-size: 20px; margin: 8px 0; }
+        .sub { color: #6b7a90; font-size: 14px; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="big">✅</div>
+    <h1>تم تسجيل تقييمك</h1>
+    <div class="sub">@Model.TripLine · تذكرة @Model.TicketNumber</div>
+    <div class="sub" style="margin-top:10px">شكرًا لك — رأيك يصل للإدارة بلا اسمك.</div>
+</div>
+</body>
+</html>

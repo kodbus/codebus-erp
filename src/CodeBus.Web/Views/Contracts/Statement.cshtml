@@ -1,0 +1,69 @@
+@model (CodeBus.Core.Domain.CompanyContract Contract, IReadOnlyList<CodeBus.Core.Services.CompanyContractService.ChargeRow> Rows)
+@{
+    ViewData["Title"] = "كشف حساب عقد";
+    var c = Model.Contract;
+    var rows = Model.Rows;
+    var total = ViewData["Total"] as decimal? ?? 0m;
+    var count = ViewData["Count"] as int? ?? 0;
+}
+<div class="page-head">
+    <div>
+        <h1>📄 كشف حساب — @c.CompanyName</h1>
+        <div class="sub">عقد @c.Code · @(string.IsNullOrWhiteSpace(c.LineName) ? "كل الخطوط" : c.LineName) · سعر المقعد @Fmt.Money(c.SeatPrice) · @(c.MonthlyCreditLimit <= 0 ? "بلا حد ائتمان" : "حد الائتمان " + Fmt.Money(c.MonthlyCreditLimit))</div>
+    </div>
+    <a class="btn btn-ghost" asp-action="Index">عقود الشركات</a>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><b class="blue num">@Fmt.Money(total)</b><span>إجمالي المحمَّل (غير ملغى)</span></div>
+    <div class="kpi"><b class="blue">@Fmt.Int(count)</b><span>عدد التذاكر المحمَّلة</span></div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">تحميل تذكرة على العقد</h3>
+    <div class="sub small" style="margin-bottom:8px">تُشترط التذكرة أن تكون <b>غير مدفوعة</b> وسارية، ولا تُحمَّل مرتين.</div>
+    <form method="post" asp-action="Charge" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@c.Id" />
+        <div class="field"><label>رقم التذكرة</label><input name="ticketNumber" dir="ltr" required placeholder="T-..." /></div>
+        <div class="field"><label>ملاحظة</label><input name="note" /></div>
+        <button type="submit" class="btn or">حمّل على العقد</button>
+    </form>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">التحميلات</h3>
+    @if (rows.Count == 0)
+    {
+        <p class="muted">لا تحميلات بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>التاريخ</th><th>التذكرة</th><th>الخط</th><th>المبلغ</th><th>الحالة</th></tr></thead>
+                <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr>
+                        <td class="num small">@Fmt.DateTime12(r.AtUtc)</td>
+                        <td class="mono small">@r.TicketNumber</td>
+                        <td class="small">@r.LineName</td>
+                        <td class="num">@Fmt.Money(r.Amount)</td>
+                        <td>
+                            @if (r.Reversed)
+                            {
+                                <span class="badge badge-muted">ملغى — @r.ReverseReason</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-ok">محمَّل</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

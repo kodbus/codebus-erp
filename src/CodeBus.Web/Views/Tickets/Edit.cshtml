@@ -1,0 +1,433 @@
+@model CodeBus.Core.Domain.Ticket
+@{
+    ViewData["Title"] = "تعديل بيانات التذكرة";
+    var ticket = (CodeBus.Core.Domain.Ticket)ViewData["Ticket"]!;
+    var freeSeats = (List<int>)ViewData["FreeSeats"]!;
+    var groups = (Dictionary<int, string>)ViewData["StationGroups"]!;
+    var boards = (IReadOnlyList<CodeBus.Core.Domain.Station>)ViewData["BoardStations"]!;
+    var alights = (IReadOnlyList<CodeBus.Core.Domain.Station>)ViewData["AlightStations"]!;
+    var canMoney = (bool)ViewData["CanEditMoney"]!;
+    var groupSeats = (string?)ViewData["GroupSeats"] ?? ticket.SeatNumber.ToString();
+
+    // تعديل التذكرة = شاشة البيع نفسها كما في أول مرة (طلب المالك ٢٣ ديسمبر):
+    // اسم واحد وهاتف واحد ومحطتان وسعر ومال وملاحظة مرة واحدة، والمقاعد في خانة واحدة — لا تعديل مقعد مقعد.
+    var groupEdit = (List<CodeBus.Core.Domain.Ticket>?)ViewData["GroupEditTickets"] ?? new List<CodeBus.Core.Domain.Ticket>();
+    if (groupEdit.Count == 0) groupEdit.Add(ticket);
+    var count = groupEdit.Count;
+    var firstName = groupEdit[0].PassengerName ?? "";
+    var sameName = groupEdit.All(t => string.Equals((t.PassengerName ?? "").Trim(), (firstName).Trim(), StringComparison.Ordinal));
+    var firstPhone = groupEdit.Select(t => t.PassengerPhone ?? "").FirstOrDefault(p => p.Length > 0) ?? "";
+    var samePhone = groupEdit.All(t => string.Equals((t.PassengerPhone ?? "").Trim(), (firstPhone).Trim(), StringComparison.Ordinal));
+    var firstBoard = groupEdit[0].BoardStationId;
+    var sameBoard = groupEdit.All(t => t.BoardStationId == firstBoard);
+    var firstAlight = groupEdit[0].AlightStationId;
+    var sameAlight = groupEdit.All(t => t.AlightStationId == firstAlight);
+    var firstTime = groupEdit[0].BoardingTime ?? "";
+    var sameTime = groupEdit.All(t => string.Equals((t.BoardingTime ?? "").Trim(), firstTime.Trim(), StringComparison.Ordinal));
+    var firstNote = groupEdit[0].Note ?? "";
+    var sameNote = groupEdit.All(t => string.Equals((t.Note ?? "").Trim(), firstNote.Trim(), StringComparison.Ordinal));
+    var firstBags = groupEdit[0].BagCount;
+    var sameBags = groupEdit.All(t => t.BagCount == firstBags);
+    var price = groupEdit[0].Price;
+    var samePrice = groupEdit.All(t => t.Price == price);
+    var seatChoices = new List<int>(freeSeats);
+    foreach (var g in groupEdit) if (!seatChoices.Contains(g.SeatNumber)) seatChoices.Add(g.SeatNumber);
+    seatChoices.Sort();
+    // المدفوع الحقيقي لكل خانة: يراعي التذاكر القديمة التي حُفظ مدفوعها في PaidAmount وحده،
+    // حتى تتفق الخانات مع الإجمالي وسطر الحساب (شكوى المالك ٢٤ ديسمبر).
+    var paidCashSum = groupEdit.Sum(t => CodeBus.Core.Services.BookingService.EffectivePaid(t, "cash"));
+    var paidWalletSum = groupEdit.Sum(t => CodeBus.Core.Services.BookingService.EffectivePaid(t, "wallet"));
+    var paidInstaSum = groupEdit.Sum(t => CodeBus.Core.Services.BookingService.EffectivePaid(t, "insta"));
+    var paidSubSum = groupEdit.Sum(t => CodeBus.Core.Services.BookingService.EffectivePaid(t, "sub"));
+    var totalPaid = paidCashSum + paidWalletSum + paidInstaSum + paidSubSum;
+    // إجمالي الحجز ومتبقيه: مجموع مقاعد الحجز (سعر − خصم + شنط) ناقص المدفوع (طلب المالك ٢٤ ديسمبر).
+    var seatsTotal = decimal.Round(groupEdit.Sum(t => t.Price - t.Discount + t.BagAmount), 2);
+    var seatsDue = decimal.Round(seatsTotal - totalPaid, 2);
+    var defaultPrice = decimal.Round(ticket.Price, 2);
+    var addSeatChoices = (List<int>)(ViewData["AddSeatChoices"] ?? freeSeats);
+}
+<style>
+    .edSeats { display: flex; gap: 6px; flex-wrap: wrap; }
+    .edSeats input { width: 66px; text-align: center; }
+    .edTimeWrap { display: flex; align-items: stretch; border: 1px solid #d6dfeb; border-radius: 9px; background: #f8fafc; overflow: hidden; }
+    .edTimeWrap .stp { display: flex; flex-direction: column; border-inline-end: 1px solid #d6dfeb; }
+    .edTimeWrap .stp button { border: 0; background: transparent; padding: 1px 6px; line-height: 1; cursor: pointer; }
+    .edTimeWrap input { border: 0; background: transparent; width: 96px; text-align: center; }
+    .edNameLines { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+    .edNameLines .ln { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    .edNameLines .ln span { color: #64748b; white-space: nowrap; }
+    .edNameLines .ln input { flex: 1; min-width: 0; }
+</style>
+<div class="card" style="max-width:760px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">✏️ تعديل بيانات التذكرة</h3>
+            <div class="card-sub">
+                <span class="num">@ticket.TicketNumber</span> · @ticket.Trip?.LineName · المقاعد @groupSeats
+                @(count > 1 ? $" · {Fmt.Int(count)} مقاعد في الحجز — تُعدَّل كلها مرة واحدة" : "")
+            </div>
+        </div>
+    </div>
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div class="alert alert-danger">@Html.ValidationSummary(true)</div>
+    }
+
+    @* مقاعد الحجز الحالي (طلب المالك ٢٤ ديسمبر): رقم كل مقعد وحالته ومدفوعه ومتبقيه — الحجز واحد بدَين واحد. *@
+    <div class="tw" style="margin-bottom:10px">
+        <table class="tbl" style="font-size:13px">
+            <thead>
+                <tr><th>المقعد</th><th>الراكب</th><th>الحالة</th><th>السعر</th><th>المدفوع</th><th>المتبقي</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var gt in groupEdit)
+                {
+                    var gtPaid = CodeBus.Core.Services.BookingService.EffectivePaid(gt, "cash")
+                               + CodeBus.Core.Services.BookingService.EffectivePaid(gt, "wallet")
+                               + CodeBus.Core.Services.BookingService.EffectivePaid(gt, "insta")
+                               + CodeBus.Core.Services.BookingService.EffectivePaid(gt, "sub");
+                    var gtDue = decimal.Round(gt.Price - gt.Discount + gt.BagAmount - gtPaid, 2);
+                    <tr>
+                        <td class="num" style="font-weight:700">@gt.SeatNumber</td>
+                        <td>@gt.PassengerName</td>
+                        <td>@(gt.Status == CodeBus.Core.Domain.TicketStatus.Cancelled ? "ملغاة" : "مُصدرة")</td>
+                        <td class="num">@Fmt.Money(gt.Price - gt.Discount + gt.BagAmount)</td>
+                        <td class="num">@Fmt.Money(gtPaid)</td>
+                        <td class="num" style="font-weight:700;color:@(gtDue > 0 ? "#b42318" : "#0f7a3d")">@Fmt.Money(gtDue)</td>
+                        <td style="white-space:nowrap">
+                            <a class="btn btn-ghost btn-sm" asp-controller="Tickets" asp-action="View" asp-route-id="@gt.Id">عرض</a>
+                            @if (gt.Status != CodeBus.Core.Domain.TicketStatus.Cancelled)
+                            {
+                                <form method="post" asp-controller="Tickets" asp-action="CancelSeat" asp-route-id="@ticket.Id" style="display:inline"
+                                      onsubmit="return confirm('إلغاء المقعد @gt.SeatNumber وحده؟ يُسترد مدفوعه فقط ويبقى باقي الحجز كما هو.')">
+                                    @Html.AntiForgeryToken()
+                                <input type="hidden" name="idem" value="@Guid.NewGuid().ToString("N")" />
+                                    <input type="hidden" name="ticketId" value="@gt.Id" />
+                                    <button class="btn btn-ghost btn-sm" style="color:#b42318">إلغاء المقعد</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr style="background:#f4f7fb;font-weight:800">
+                    <td colspan="3">إجمالي الحجز (@Fmt.Int(count) مقعد)</td>
+                    <td class="num">@Fmt.Money(seatsTotal)</td>
+                    <td class="num">@Fmt.Money(totalPaid)</td>
+                    <td class="num" style="color:@(seatsDue > 0 ? "#b42318" : "#0f7a3d")">@Fmt.Money(seatsDue)</td>
+                    <td></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <div class="sub" style="margin-bottom:8px;font-weight:700">
+        الإجمالي @Fmt.Money(seatsTotal) · المدفوع @Fmt.Money(totalPaid) · المتبقي @Fmt.Money(seatsDue)
+        — لتحصيل الفرق: اكتب المبلغ في خانات الدفع ثم «حفظ التعديل».
+    </div>
+
+    <form method="post" asp-controller="Tickets" asp-action="Edit" asp-route-id="@ticket.Id" id="editForm">
+        @Html.AntiForgeryToken()
+        @* معرّفات تذاكر الحجز (مرتبة) — الحفظ يعدّل نفس التذاكر ولا ينشئ حجزًا جديدًا. *@
+        @foreach (var t in groupEdit)
+        {
+            <input type="hidden" name="seatTicketIds" value="@t.Id" />
+        }
+
+        <div class="form-grid">
+            <div class="field">
+                <label for="passengerName">اسم الراكب</label>
+                <input id="passengerName" name="passengerName" value="@firstName" required minlength="3" oninput="edNameSync(this.value)" />
+                @if (!sameName)
+                {
+                    <div class="edNameLines">
+                        @for (var i = 0; i < count; i++)
+                        {
+                            <label class="ln">
+                                <span>مقعد @groupEdit[i].SeatNumber:</span>
+                                <input name="seatNames" value="@groupEdit[i].PassengerName" class="edSeatName" />
+                            </label>
+                        }
+                    </div>
+                    <div class="sub small">أسماء المقاعد مختلفة — عدّل ما تريد منها هنا، وكتابة اسم في الخانة الرئيسية تُطبَّقه على كل المقاعد.</div>
+                }
+                else
+                {
+                    @for (var i = 0; i < count; i++)
+                    {
+                        <input type="hidden" name="seatNames" value="@groupEdit[i].PassengerName" class="edSeatName" />
+                    }
+                }
+            </div>
+            <div class="field">
+                <label for="passengerPhone">رقم الهاتف</label>
+                <input id="passengerPhone" name="passengerPhone" value="@(samePhone ? firstPhone : firstPhone)" type="tel" inputmode="tel" style="direction:ltr;text-align:left" />
+                <label for="boardingTime">وقت التحرك من المحطة (اختياري — فارغ يعني وقت الرحلة)</label>
+                <span class="edTimeWrap">
+                    <span class="stp">
+                        <button type="button" onclick="edStep(15)" aria-label="زيادة ١٥ دقيقة">▲</button>
+                        <button type="button" onclick="edStep(-15)" aria-label="نقصان ١٥ دقيقة">▼</button>
+                    </span>
+                    <input id="boardingTime" name="boardingTime" type="time" value="@firstTime" />
+                </span>
+                @if (!samePhone || !sameTime)
+                {
+                    <div class="sub small">الهاتف أو وقت التحرك مختلف بين المقاعد — الحفظ يطبّق ما تكتبه هنا على كل مقاعد الحجز.</div>
+                }
+            </div>
+            <div class="field">
+                <label for="boardStationId">محطة الصعود</label>
+                <select id="boardStationId" name="boardStationId">
+                    <option value="">— بدون —</option>
+                    @foreach (var st in boards)
+                    {
+                        <option value="@st.Id" data-grp="@(groups.TryGetValue(st.Id, out var gb) ? gb : "")" selected="@(sameBoard && firstBoard == st.Id)">@st.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field">
+                <label for="alightStationId">محطة النزول</label>
+                <select id="alightStationId" name="alightStationId">
+                    <option value="">— بدون —</option>
+                    @foreach (var st in alights)
+                    {
+                        <option value="@st.Id" data-grp="@(groups.TryGetValue(st.Id, out var ga) ? ga : "")" selected="@(sameAlight && firstAlight == st.Id)">@st.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="field" style="grid-column:1/-1">
+                <label>عدد التذاكر · المقاعد</label>
+                <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+                    <input id="edCount" type="number" value="@count" readonly title="عدد مقاعد الحجز — الزيادة تكون ببيع جديد" style="width:90px;background:#eef1f6;text-align:center" />
+                    <div class="edSeats">
+                        @for (var i = 0; i < count; i++)
+                        {
+                            <input name="seatNumbers" type="number" min="1" value="@groupEdit[i].SeatNumber" title="مقعد @groupEdit[i].SeatNumber" />
+                        }
+                    </div>
+                </div>
+                <div class="sub small">غيّر رقم أي مقعد إن أردت نقله — يُرفض الحفظ إن كان المقعد مشغولًا أو مكررًا.</div>
+            </div>
+            <div class="field" style="grid-column:1/-1">
+                <label>عدد التذاكر · سعر التذكرة · الإجمالي</label>
+                <div class="row" style="gap:8px;align-items:stretch;flex-wrap:nowrap">
+                    <input type="number" value="@count" readonly style="flex:1;min-width:0;background:#eef1f6;text-align:center" />
+                    <input id="price" name="price" type="number" step="0.5" min="0" value="@(samePrice ? price.ToString("0.##") : price.ToString("0.##"))" oninput="edCalc()" style="flex:1;min-width:0" readonly="@(canMoney ? null : "readonly")" />
+                    <span id="edTotalPill" class="sub" style="flex:1.7;min-width:0;font-weight:700"></span>
+                </div>
+                @if (!samePrice)
+                {
+                    <div class="sub small">أسعار المقاعد مختلفة — الحفظ يطبّق السعر المكتوب على كل مقاعد الحجز.</div>
+                }
+            </div>
+            <div class="field" style="grid-column:1/-1">
+                <label>المبالغ حسب طريقة الدفع (للحجز كله)</label>
+                <div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+                    <span style="flex:1;min-width:112px"><label for="paidCash" class="sub small">نقدي</label><input id="paidCash" name="paidCash" type="number" step="0.5" min="0" value="@paidCashSum.ToString("0.##")" class="edPay" oninput="edCalc()" style="width:100%" readonly="@(canMoney ? null : "readonly")" /></span>
+                    <span style="flex:1;min-width:112px"><label for="paidWallet" class="sub small">محفظة إلكترونية</label><input id="paidWallet" name="paidWallet" type="number" step="0.5" min="0" value="@paidWalletSum.ToString("0.##")" class="edPay" oninput="edCalc()" style="width:100%" readonly="@(canMoney ? null : "readonly")" /></span>
+                    <span style="flex:1;min-width:112px"><label for="paidInsta" class="sub small">إنستاباي</label><input id="paidInsta" name="paidInsta" type="number" step="0.5" min="0" value="@paidInstaSum.ToString("0.##")" class="edPay" oninput="edCalc()" style="width:100%" readonly="@(canMoney ? null : "readonly")" /></span>
+                    <span style="flex:1;min-width:112px"><label class="sub small">اشتراك</label><input type="number" value="@paidSubSum.ToString("0.##")" disabled style="width:100%;background:#eef1f6;color:#8a97a8" /><span class="sub small" style="display:block">يُخصم من رصيد العميل</span></span>
+                </div>
+                <div class="sub small" id="edPayHint" style="margin-top:6px"></div>
+            </div>
+            <div class="field" style="grid-column:1/-1">
+                <label>طريقة الدفع</label>
+                @* كما في شاشة البيع بعد قرار المالك: زر «اشتراك» وحده، والمبالغ تُسجَّل بطريقتها من الخانات. *@
+                <div class="row" id="edPmw" style="gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btn btn-ghost btn-sm" style="flex:1" onclick="edSubPick(this)">🎟️ اشتراك</button>
+                </div>
+            </div>
+            @* أمر المالك ٢٣ ديسمبر: حُذف حقل «ملاحظة» من الشاشة. القيمة القديمة تُحفظ كما هي ولا تُمسح عند التعديل. *@
+            <input type="hidden" id="note" name="note" value="@(sameNote ? firstNote : firstNote)" />
+            <div class="field">
+                <label for="bags">عدد الشنط (كتان)</label>
+                <select id="bags" name="bags">
+                    @for (var b = 0; b <= 5; b++)
+                    {
+                        <option value="@b" selected="@(sameBags && firstBags == b)">@b</option>
+                    }
+                </select>
+            </div>
+        </div>
+
+        <div class="row" style="margin-top:12px;align-items:center;gap:10px;flex-wrap:wrap">
+            <button class="btn btn-primary" type="submit" style="min-height:46px;font-size:16px;padding:0 28px">حفظ التعديل</button>
+            <button class="btn" type="button" id="btnAddSeat" onclick="asOpen()"
+                    style="min-height:46px;font-size:16px;padding:0 22px;font-weight:800;border:2px solid #1d6fd0;color:#1d6fd0;background:#eef5ff">＋ إضافة مقعد للحجز</button>
+            <a class="btn btn-ghost" asp-controller="Tickets" asp-action="View" asp-route-id="@ticket.Id">رجوع</a>
+            <span class="sub" style="font-weight:700">الحجز: @Fmt.Int(count) مقعد · المدفوع حاليًا @Fmt.Money(totalPaid)</span>
+        </div>
+        @if (!canMoney)
+        {
+            <p class="sub">تعديل السعر أو المدفوع أو طريقة الدفع للمدير والمحاسب فقط.</p>
+        }
+    </form>
+</div>
+
+<script>
+(function () {
+    function money(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function num(v) { var n = parseFloat((v || '0').replace(/[^0-9.]/g, '')); return isNaN(n) ? 0 : n; }
+    function count() { var c = parseInt((document.getElementById('edCount') || {}).value || '1', 10); return c > 0 ? c : 1; }
+    function boxes() { return [].slice.call(document.querySelectorAll('.edPay')); }
+    function total() { return count() * num((document.getElementById('price') || {}).value); }
+    // اسم واحد لكل الحجز: الكتابة في الخانة الرئيسية تُطبَّق على كل المقاعد.
+    window.edNameSync = function (v) {
+        document.querySelectorAll('.edSeatName').forEach(function (i) { i.value = v; });
+    };
+    // الحساب كما في شاشة البيع: الإجمالي = عدد التذاكر × السعر، والمدفوع مجموع الخانات، والمتبقي الفرق.
+    window.edCalc = function () {
+        var paid = 0;
+        boxes().forEach(function (i) { var v = num(i.value); if (v > 0) paid += v; });
+        var t = total();
+        var due = t - paid; if (due < 0) due = 0;
+        var pill = document.getElementById('edTotalPill');
+        if (pill) pill.textContent = money(t) + ' ج.م';
+        var hint = document.getElementById('edPayHint');
+        if (hint) hint.textContent = 'المدفوع = نقدي + محفظة إلكترونية + إنستاباي = ' + money(paid) + ' ج.م · المتبقي ' + money(due) + ' ج.م';
+    };
+    // زر «اشتراك»: يصفّر المبالغ (يُخصم من رصيد العميل) كما في شاشة البيع.
+    window.edSubPick = function (btn) {
+        boxes().forEach(function (i) { if (!i.disabled) i.value = '0'; });
+        [].slice.call(document.querySelectorAll('#edPmw button')).forEach(function (b) {
+            b.className = 'btn btn-sm ' + (b === btn ? '' : 'btn-ghost');
+            b.style.flex = '1';
+        });
+        edCalc();
+    };
+    // أسهم وقت التحرك: ± ١٥ دقيقة.
+    window.edStep = function (mins) {
+        var el = document.getElementById('boardingTime'); if (!el) return;
+        var v = el.value || '00:00';
+        var p = v.split(':');
+        var d = new Date(2000, 0, 1, parseInt(p[0] || '0', 10), parseInt(p[1] || '0', 10));
+        d.setMinutes(d.getMinutes() + mins);
+        el.value = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    };
+    // قاعدة المالك: الصعود والنزول لا يتقاطعان (صعيد/قاهرة).
+    (function () {
+        var b = document.getElementById('boardStationId'), a = document.getElementById('alightStationId');
+        if (!b || !a) return;
+        function sync() {
+            var g = b.options[b.selectedIndex] ? (b.options[b.selectedIndex].dataset.grp || '') : '';
+            [].slice.call(a.options).forEach(function (o) { if (!o.value) return; var hide = g && o.dataset.grp === g && !o.selected; o.hidden = hide; o.disabled = hide; });
+            var ga = a.options[a.selectedIndex] ? (a.options[a.selectedIndex].dataset.grp || '') : '';
+            [].slice.call(b.options).forEach(function (o) { if (!o.value) return; var hide = ga && o.dataset.grp === ga && !o.selected; o.hidden = hide; o.disabled = hide; });
+        }
+        b.addEventListener('change', sync); a.addEventListener('change', sync); sync();
+    })();
+    edCalc();
+})();
+</script>
+
+<div class="modal" id="addSeatModal" role="dialog" aria-modal="true" aria-labelledby="asTitle">
+    <div class="mbox card" style="max-width:720px;width:100%;margin:0">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title" id="asTitle">＋ إضافة مقعد للحجز</h3>
+                <div class="card-sub">
+                    المقعد يُضاف إلى <b>نفس الحجز</b> (حجز @ticket.TicketNumber · @ticket.Trip?.LineName) — نفس الدفع ونفس الرصيد،
+                    والحجز يبقى حجزًا واحدًا. مدفوع المقعد المضاف وحده يدخل الخزينة (صفر = بلا حركة).
+                </div>
+            </div>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="asClose()">✕</button>
+        </div>
+        <form method="post" asp-controller="Tickets" asp-action="AddSeat" asp-route-id="@ticket.Id" onsubmit="return asCheck()">
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="field">
+                    <label for="asSeat">الكرسي (المتاح في هذه الرحلة)</label>
+                    <select id="asSeat" name="seatNumber" required>
+                        @foreach (var fs in addSeatChoices) { <option value="@fs">@fs</option> }
+                    </select>
+                    <div class="sub small">المتاح الآن (خارج هذا الحجز): @(addSeatChoices.Count == 0 ? "لا كرسي متاح" : string.Join("، ", addSeatChoices))</div>
+                </div>
+                <div class="field">
+                    <label for="asName">اسم الراكب</label>
+                    <input id="asName" name="passengerName" value="@firstName" minlength="3" required />
+                </div>
+                <div class="field">
+                    <label for="asPhone">رقم الهاتف</label>
+                    <input id="asPhone" name="passengerPhone" value="@firstPhone" type="tel" inputmode="tel" dir="ltr" style="text-align:left" />
+                </div>
+                <div class="field">
+                    <label for="asTime">وقت التحرك من المحطة (اختياري)</label>
+                    <input id="asTime" name="boardingTime" type="time" value="@firstTime" />
+                </div>
+                <div class="field">
+                    <label for="asBoard">محطة الصعود</label>
+                    <select id="asBoard" name="boardStationId">
+                        <option value="">— بدون —</option>
+                        @foreach (var st in boards)
+                        {
+                            <option value="@st.Id" selected="@(ticket.BoardStationId == st.Id)">@st.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="asAlight">محطة النزول</label>
+                    <select id="asAlight" name="alightStationId">
+                        <option value="">— بدون —</option>
+                        @foreach (var st in alights)
+                        {
+                            <option value="@st.Id" selected="@(ticket.AlightStationId == st.Id)">@st.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="asPrice">سعر التذكرة (افتراضي سعر الرحلة)</label>
+                    <input id="asPrice" name="price" type="number" step="0.5" min="0" value="@defaultPrice.ToString("0.##")" oninput="asSum()" readonly="@(canMoney ? null : "readonly")" />
+                </div>
+            </div>
+            <div class="form-grid" style="margin-top:8px">
+                <div class="field"><label for="asCash">نقدي</label>
+                    <input id="asCash" name="paidCash" type="number" step="0.5" min="0" value="0" oninput="asSum()" /></div>
+                <div class="field"><label for="asWallet">محفظة</label>
+                    <input id="asWallet" name="paidWallet" type="number" step="0.5" min="0" value="0" oninput="asSum()" /></div>
+                <div class="field"><label for="asInsta">إنستاباي</label>
+                    <input id="asInsta" name="paidInsta" type="number" step="0.5" min="0" value="0" oninput="asSum()" /></div>
+                <div class="field"><label for="asSub">اشتراك</label>
+                    <input id="asSub" name="paidSub" type="number" step="0.5" min="0" value="0" oninput="asSum()" /></div>
+            </div>
+            <div class="sub" style="margin-top:8px;font-weight:700">
+                المقعد المضاف: سعر <span id="asPriceOut">@Fmt.Money(defaultPrice)</span> · مدفوع <span id="asPaid">@Fmt.Money(0)</span>
+                · متبقٍ <span id="asDue">@Fmt.Money(defaultPrice)</span><br />
+                بعد الإضافة: إجمالي الحجز <span id="asGroupTotal">@Fmt.Money(seatsTotal + defaultPrice)</span>
+                · متبقٍ على الحجز <span id="asGroupDue">@Fmt.Money(seatsDue + defaultPrice)</span>
+            </div>
+            <div class="row" style="margin-top:12px;gap:10px;flex-wrap:wrap">
+                <button class="btn btn-primary" type="submit" style="min-height:46px;font-size:16px;padding:0 26px" @(addSeatChoices.Count == 0 ? "disabled" : "")>حفظ وإضافة المقعد</button>
+                <button class="btn btn-ghost" type="button" onclick="asClose()">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    (function () {
+        var baseTotal = @seatsTotal.ToString("0.##"), baseDue = @seatsDue.ToString("0.##");
+        function money(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+        function v(id) { var e = document.getElementById(id); var n = parseFloat((e && e.value) || '0'); return isNaN(n) ? 0 : n; }
+        window.asOpen = function () { document.getElementById('addSeatModal').classList.add('show'); asSum(); };
+        window.asClose = function () { document.getElementById('addSeatModal').classList.remove('show'); };
+        window.asSum = function () {
+            var price = v('asPrice');
+            var paid = v('asCash') + v('asWallet') + v('asInsta') + v('asSub');
+            var due = Math.max(0, price - paid);
+            document.getElementById('asPriceOut').textContent = money(price);
+            document.getElementById('asPaid').textContent = money(paid);
+            document.getElementById('asDue').textContent = money(due);
+            document.getElementById('asGroupTotal').textContent = money(baseTotal + price);
+            document.getElementById('asGroupDue').textContent = money(baseDue + due);
+        };
+        window.asCheck = function () {
+            var seat = document.getElementById('asSeat');
+            if (!seat || !seat.value) { alert('لا كرسي متاح في هذه الرحلة.'); return false; }
+            var price = v('asPrice');
+            var paid = v('asCash') + v('asWallet') + v('asInsta') + v('asSub');
+            if (paid > price) { alert('المدفوع أكبر من سعر المقعد.'); return false; }
+            return true;
+        };
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') asClose(); });
+    })();
+</script>

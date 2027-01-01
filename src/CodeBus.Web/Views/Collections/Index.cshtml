@@ -1,0 +1,189 @@
+@model CollectionsViewModel
+@{
+    ViewData["Title"] = "التحصيل";
+}
+@if (Model.CanChooseOffice)
+{
+    <form method="get" asp-controller="Collections" asp-action="Index" class="filters" style="margin-bottom:16px">
+        <div class="field">
+            <label for="officeFilter">المكتب</label>
+            <select id="officeFilter" name="officeId">
+                <option value="">كل المكاتب (الإجمالي)</option>
+                @foreach (var office in Model.Offices)
+                {
+                    <option value="@office.Id" selected="@(Model.OfficeId == office.Id)">@office.Name</option>
+                }
+            </select>
+        </div>
+        <button type="submit" class="btn btn-navy">عرض</button>
+    </form>
+}
+
+<div class="grid grid-3">
+    <div class="card stat money">
+        <div class="label">إجمالي التحصيل</div>
+        <div class="value num">@Fmt.Money(Model.TotalCollected)</div>
+        <div class="hint">كل تحصيل دخل الخزينة</div>
+    </div>
+    <div class="card stat">
+        <div class="label">عدد التحصيلات</div>
+        <div class="value num">@Fmt.Int(Model.Count)</div>
+        <div class="hint">مسجَّلة باسم الموظف</div>
+    </div>
+    <div class="card stat">
+        <div class="label">الموظفون</div>
+        <div class="value num">@Fmt.Int(Model.Employees.Count)</div>
+        <div class="hint">في هذا النطاق</div>
+    </div>
+</div>
+
+@if (Model.CanCollect)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">تسجيل تحصيل من موظف</h3>
+                <div class="card-sub">المبلغ يدخل خزينة مكتب الموظف فورًا بحركة خزينة داخل، ولا يُحذف بعد التسجيل.</div>
+            </div>
+        </div>
+        @if (Model.Employees.Count == 0)
+        {
+            <div class="alert alert-warn">لا يوجد موظفون مسجّلون بعد. أضف الموظف أولًا من النموذج أسفل الصفحة.</div>
+        }
+        else
+        {
+            <form method="post" asp-controller="Collections" asp-action="Collect">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="officeId" value="@Model.OfficeId" />
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="employeeId">الموظف</label>
+                        <select id="employeeId" name="employeeId" required>
+                            @foreach (var e in Model.Employees)
+                            {
+                                <option value="@e.Id">@e.FullName — @e.Job</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="amount">المبلغ المحصَّل (ج.م)</label>
+                        <input id="amount" name="amount" type="number" min="0.5" step="0.5" required />
+                    </div>
+                    <div class="field">
+                        <label for="method">طريقة التحصيل</label>
+                        <select id="method" name="method">
+                            @foreach (var m in CodeBus.Core.Services.CollectionService.Methods)
+                            {
+                                <option value="@m">@m</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="note">بيان (اختياري)</label>
+                        <input id="note" name="note" placeholder="مثال: تحصيل تذاكر رحلة سوهاج" />
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">تسجيل التحصيل</button>
+                </div>
+            </form>
+        }
+    </div>
+}
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">تحصيل كل موظف</h3>
+            <div class="card-sub">الإجمالي المسجَّل باسم كل موظف، وآخر تحصيل له.</div>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الموظف</th><th>الوظيفة</th><th>عدد التحصيلات</th><th>الإجمالي</th><th>آخر تحصيل</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @if (Model.Summary.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">لا يوجد موظفون بعد.</td></tr>
+            }
+            @foreach (var s in Model.Summary)
+            {
+                <tr>
+                    <td><strong>@s.FullName</strong></td>
+                    <td class="small">@s.Job</td>
+                    <td class="num">@Fmt.Int(s.Count)</td>
+                    <td class="num money-in">@Fmt.Money(s.Total)</td>
+                    <td class="small">@(s.LastAtUtc is null ? "—" : Fmt.DateTime12(s.LastAtUtc.Value))</td>
+                    <td>@(s.IsActive ? "نشط" : "موقوف")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">آخر التحصيلات</h3>
+            <div class="card-sub">كل سطر مربوط بحركة خزينة داخل بنفس الرقم المرجعي.</div>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الوقت</th><th>الموظف</th><th>المبلغ</th><th>الطريقة</th><th>البيان</th><th>المرجع</th></tr></thead>
+            <tbody>
+            @if (Model.Recent.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">لا توجد تحصيلات مسجّلة بعد.</td></tr>
+            }
+            @foreach (var r in Model.Recent)
+            {
+                <tr>
+                    <td class="small">@Fmt.DateTime12(r.OccurredAtUtc)</td>
+                    <td>@(r.Employee?.FullName ?? "—")</td>
+                    <td class="num money-in">@Fmt.Money(r.Amount)</td>
+                    <td class="small">@r.Method</td>
+                    <td class="small">@(string.IsNullOrWhiteSpace(r.Note) ? "—" : r.Note)</td>
+                    <td class="mono small">@r.ReferenceNumber</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.CanManageEmployees)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head">
+            <div>
+                <h3 class="card-title">إضافة موظف</h3>
+                <div class="card-sub">الموظف يُربط بمكتبه، وتحصيله يدخل خزينة ذلك المكتب.</div>
+            </div>
+        </div>
+        <form method="post" asp-controller="Collections" asp-action="AddEmployee">
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="field"><label for="fullName">اسم الموظف</label><input id="fullName" name="fullName" required /></div>
+                <div class="field"><label for="job">الوظيفة</label><input id="job" name="job" value="موظف حجز" /></div>
+                <div class="field">
+                    <label for="empOffice">المكتب</label>
+                    <select id="empOffice" name="officeId">
+                        <option value="">— بلا مكتب —</option>
+                        @foreach (var office in Model.Offices)
+                        {
+                            <option value="@office.Id" selected="@(Model.OfficeId == office.Id)">@office.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label for="salary">الراتب (ج.م)</label><input id="salary" name="salary" type="number" min="0" step="0.01" value="0" /></div>
+                <div class="field"><label for="phone">الهاتف</label><input id="phone" name="phone" /></div>
+                <div class="field"><label for="pin">رقم PIN (للحضور)</label><input id="pin" name="pin" inputmode="numeric" maxlength="8" /></div>
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">إضافة الموظف</button>
+            </div>
+        </form>
+    </div>
+}

@@ -1,0 +1,13 @@
+@model SeatInfo
+@{
+    var css = Model.IsTaken ? "seat taken" : "seat free";
+    var who = Model.IsTaken ? (string.IsNullOrWhiteSpace(Model.PassengerName) ? "محجوز" : Model.PassengerName!) : "متاح";
+}
+<div class="@css" data-seat="@Model.Number" title="الكرسي @Model.Number - @who@(string.IsNullOrWhiteSpace(Model.Segment) ? "" : " · " + Model.Segment)">
+    <span class="s-num">@Model.Number</span>
+    <span class="s-who">@who</span>
+    @if (Model.IsTaken && !string.IsNullOrWhiteSpace(Model.Segment))
+    {
+        <span class="s-who" style="font-size:9px;opacity:.85">@Model.Segment</span>
+    }
+</div>

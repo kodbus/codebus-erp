@@ -1,0 +1,52 @@
+@{
+    Layout = null;
+    var buses = ViewData["Buses"] as IReadOnlyList<CodeBus.Core.Domain.Bus> ?? new List<CodeBus.Core.Domain.Bus>();
+    var rows = buses.Select((b, i) => new { b, i }).GroupBy(x => x.i / 3).ToList();
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <title>ملصقات QR للحافلات</title>
+    <style>
+        html, body { margin: 0; padding: 0; width: 100%; max-width: 100%; overflow-x: hidden; }
+        body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #0b1f3a; background: #fff; }
+        .sheet { max-width: 190mm; margin: 0 auto; padding: 10mm 6mm; }
+        h1 { font-size: 18px; margin: 0 0 4px; }
+        .sub { font-size: 12px; color: #475569; margin: 0 0 12px; }
+        table { width: 100%; border-collapse: separate; border-spacing: 8px; table-layout: fixed; }
+        td.lbl { width: 33%; border: 1.5px dashed #94a3b8; border-radius: 8px; padding: 8px; text-align: center; vertical-align: top; }
+        td.lbl img { width: 40mm; height: 40mm; }
+        .num { font-size: 16px; font-weight: 800; }
+        .hint { font-size: 10px; color: #64748b; }
+        .no-print { text-align: center; margin: 0 0 10px; }
+        @@page { size: A4; margin: 10mm; }
+        @@media print { .no-print { display: none; } .sheet { padding: 0; } td.lbl { page-break-inside: avoid; } }
+    </style>
+</head>
+<body>
+<div class="sheet">
+    <div class="no-print">
+        <button onclick="window.print()" style="padding:8px 18px;border-radius:8px;border:1px solid #0b1f3a;background:#0b1f3a;color:#fff;font-size:14px;cursor:pointer">🖨 طباعة الملصقات</button>
+    </div>
+    <h1>ملصقات QR للحافلات</h1>
+    <div class="sub">كل ملصق يُلصق على زجاج الحافلة: مسحه بالجوال يفتح كارت الحافلة — تذاكرها ومستحقّها وآخر صيانة.</div>
+    <table>
+        @foreach (var row in rows)
+        {
+            <tr>
+                @foreach (var cell in row)
+                {
+                    <td class="lbl">
+                        <div class="num">@cell.b.Number</div>
+                        <img src="/Fleet/BusQr/@cell.b.Id" alt="QR @cell.b.Number" />
+                        <div class="hint">امسح للوصول إلى كارت الحافلة</div>
+                    </td>
+                }
+                @for (var pad = row.Count(); pad < 3; pad++) { <td></td> }
+            </tr>
+        }
+    </table>
+</div>
+</body>
+</html>

@@ -1,0 +1,320 @@
+@model TrackingViewModel
+@{
+    ViewData["Title"] = "تتبّع الحافلة";
+    var trip = Model.Selected;
+    string Title(CodeBus.Core.Domain.Trip t) =>
+        (!string.IsNullOrWhiteSpace(t.OriginCity) && !string.IsNullOrWhiteSpace(t.DestinationCity))
+            ? $"{t.OriginCity} ← {t.DestinationCity}"
+            : (!string.IsNullOrWhiteSpace(t.LineName) ? t.LineName : t.Code);
+    var loc = Model.Location;
+    var stateText = Model.State switch
+    {
+        "live" => "المشاركة تعمل",
+        "stale" => "آخر موقع قديم",
+        "stopped" => "المشاركة متوقفة",
+        _ => "لم تبدأ المشاركة"
+    };
+    var stateClass = Model.State switch
+    {
+        "live" => "tag ok",
+        "stale" => "tag wr",
+        _ => "tag"
+    };
+}
+<div class="ptop">
+    <div>
+        <h1>📍 تتبّع الحافلة</h1>
+        <div class="sub">المصدر الأول: جهاز التتبّع المربوط بالحافلة · والخيار الثاني: مشاركة موقع الهاتف · تُعرض رحلات اليوم ورحلات الأمس حتى ١٠:٠٠ صباحًا</div>
+    </div>
+</div>
+
+@{
+    var silence = ViewData["Silence"] as List<CodeBus.Core.Services.GpsSilence.Alert> ?? new List<CodeBus.Core.Services.GpsSilence.Alert>();
+}
+@if (silence.Count > 0)
+{
+    <div class="card" id="cbSilence" style="border:1px solid #fca5a5;background:#fef2f2">
+        <div class="card-head"><div>
+            <h3 class="card-title" style="color:#991b1b">⚠️ حافلات صامتة الآن — @silence.Count</h3>
+            <div class="card-sub">رحلة داخل وقتها وجهازها لم يُرسل إشارة أكثر من ٢٠ دقيقة. تنبيه واحد لكل رحلة، ولا يتكرر.</div>
+        </div></div>
+        @foreach (var a in silence)
+        {
+            var msg = CodeBus.Core.Services.GpsSilence.DriverMessage(a, DateTime.UtcNow);
+            var wa = string.IsNullOrWhiteSpace(a.DriverPhone) ? null
+                : "https://wa.me/" + new string(a.DriverPhone.Where(char.IsDigit).ToArray()).TrimStart('0').Insert(0, "20") + "?text=" + Uri.EscapeDataString(msg);
+            <div style="border-top:1px solid #fecaca;padding:8px 0;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+                <b style="min-width:90px">حافلة @a.BusNumber</b>
+                <span>@a.TripLabel</span>
+                <span class="small muted">آخر إشارة: @(a.LastSignalUtc is null ? "لا شيء" : CodeBus.Core.Services.Fmt.DateTime12(a.LastSignalUtc.Value)) · @(a.MinutesSilent == int.MaxValue ? "بلا إشارة" : a.MinutesSilent + " دقيقة")</span>
+                <span class="sp" style="flex:1"></span>
+                @if (wa is not null)
+                {
+                    <a class="btn btn-sm" href="@wa" target="_blank" rel="noopener" data-no-tab>واتساب للسائق</a>
+                }
+                <a class="btn btn-sm btn-ghost" asp-action="Index" asp-route-tripId="@a.TripId">افتح الرحلة</a>
+            </div>
+        }
+    </div>
+}
+
+@if (Model.Trips.Count == 0)
+{
+    <div class="card">
+        <b>لا توجد رحلات قادمة</b>
+        <p class="sub">التتبّع يعمل على رحلات اليوم والرحلات القادمة في مكتبك.</p>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="row"><b>الرحلة</b><span class="sp"></span><span class="sub">@Fmt.Int(Model.Trips.Count) رحلة</span></div>
+        <form method="get" asp-action="Index">
+            <label style="margin-top:8px">اختر الرحلة
+                <select name="tripId" onchange="this.form.submit()">
+                    @foreach (var t in Model.Trips)
+                    {
+                        <option value="@t.Id" selected="@(trip is not null && t.Id == trip.Id)">@Title(t) · @Fmt.Date(t.DepartureAtUtc) @Fmt.Time12(t.DepartureAtUtc)@CodeBus.Core.Services.TripLabel.BusSuffix(t)</option>
+                    }
+                </select>
+            </label>
+        </form>
+    </div>
+
+    if (trip is not null)
+    {
+        var dev = Model.Device;
+        var devText = Model.DeviceState switch
+        {
+            "live" => "الجهاز يعمل",
+            "provider_down" => "القراءة من المزوّد متوقفة",
+            "silent" => "الجهاز صامت",
+            _ => "لا يوجد جهاز مربوط"
+        };
+        var devClass = Model.DeviceState switch { "live" => "tag ok", "provider_down" => "tag wr", "silent" => "tag wr", _ => "tag" };
+        <div class="card" style="border:1px solid #bfdbfe;background:#f8fbff">
+            <div class="row"><b>🛰️ موقع الحافلة من جهاز التتبّع</b><span class="sp"></span><span class="@devClass">@devText</span></div>
+            @if (Model.ProviderDown)
+            {
+                <div class="alert alert-warning" style="margin:8px 0">
+                    <strong>القراءة من المزوّد متوقفة@(Model.ProviderLastSyncUtc is null ? "" : " منذ " + Fmt.DateTime12(Model.ProviderLastSyncUtc.Value)) — لا نعرف حالة الجهاز الآن.</strong>
+                    <div class="sub" style="margin-top:4px">السبب: <span dir="ltr">@Model.ProviderReason</span></div>
+                    <div class="sub" style="margin-top:4px">البيانات أدناه «آخر قراءة» وليست حالة حيّة.</div>
+                </div>
+            }
+            @if (dev is null)
+            {
+                <p class="sub" style="margin:6px 0 0">لا يوجد جهاز تتبّع مربوط بحافلة @trip.BusNumber. يُربط من «الأسطول ← ربط التتبع GPS».</p>
+            }
+            else
+            {
+                <div class="tw" style="margin-top:8px">
+                    <table><tbody>
+                        <tr><th>الجهاز</th><td>@dev.Label · <span dir="ltr">@dev.Imei</span></td></tr>
+                        <tr><th>الحالة@(Model.DeviceState is "silent" or "provider_down" ? " (آخر قراءة)" : "")</th><td>@(string.IsNullOrWhiteSpace(dev.LiveStatus) ? "—" : dev.LiveStatus)</td></tr>
+                        <tr><th>السرعة@(Model.DeviceState == "silent" ? " (آخر قراءة)" : "")</th><td>
+                            @* أمر المالك ٣٠ ديسمبر: اسم سائق الرحلة في المساحة الفاضية بجانب السرعة — بلا صف جديد ولا تغيير آخر في البطاقة. *@
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                                <span>@(dev.SpeedKmh is null ? "—" : dev.SpeedKmh + " كم/س")</span>
+                                <span class="sub" style="white-space:nowrap">السائق: <b>@(ViewData["TripDriverName"] as string ?? "بلا سائق مسجَّل")</b></span>
+                            </div>
+                        </td></tr>
+                        <tr><th>آخر إشارة</th><td>@(dev.GpsTimeUtc is null ? "—" : Fmt.DateTime12(dev.GpsTimeUtc.Value))</td></tr>
+                        <tr><th>مسافة اليوم</th><td>@(dev.TodayMileageM is > 0 ? Math.Round(dev.TodayMileageM.Value / 1000.0, 1) + " كم" : "—")</td></tr>
+                        <tr><th>البطارية</th><td>@(dev.Battery is null or < 0 ? "—" : dev.Battery + "%")</td></tr>
+                    </tbody></table>
+                </div>
+                @if (Model.DeviceState == "live" && !Model.ProviderDown && !string.IsNullOrEmpty(Model.DeviceMapUrl))
+                {
+                    <div style="margin-top:8px">
+                        <div class="tilemap" data-lat="@Model.Device!.Latitude" data-lng="@Model.Device!.Longitude" data-zoom="15" data-h="320" data-speed="@(Model.Device!.SpeedKmh is null ? "—" : Model.Device!.SpeedKmh + " كم/س")" data-signal="@(Model.Device!.GpsTimeUtc is null ? "—" : Fmt.DateTime12(Model.Device!.GpsTimeUtc.Value))" data-heading="@(Model.Device!.Course is null ? "" : Model.Device!.Course.ToString())" data-busid="@Model.Device!.Id" data-name="@(string.IsNullOrWhiteSpace(Model.Device!.Label) ? (Model.Device!.BusNumber ?? "حافلة") : Model.Device!.Label)" data-battery="@(Model.Device!.Battery is null or < 0 ? "" : Model.Device!.Battery.ToString())" data-driver="@(ViewData["TripDriverName"] as string ?? "بلا سائق مسجَّل")"></div>
+                        <div class="row" style="margin-top:6px;gap:8px;align-items:center">
+                            <a class="btn btn-sm" target="_blank" rel="noopener"
+                               href="https://www.google.com/maps?q=@Model.Device!.Latitude?.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture),@Model.Device!.Longitude?.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)">
+                                افتح الموقع في خرائط جوجل
+                            </a>
+                            <span class="sub">© OpenStreetMap — خريطة تفاعلية تعمل في أي متصفح بلا WebGL</span>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="card" style="border:1px solid #fcd34d;background:#fffbeb;margin-top:8px">
+                        <b style="color:#92400e">آخر موقع معروف — @(Model.ProviderDown ? "القراءة من المزوّد متوقفة، فلا نعرف حالة الجهاز الآن" : "الجهاز صامت")@(dev.GpsTimeUtc is null ? " (وقت الإشارة غير معروف)" : " — آخر إشارة " + Fmt.DateTime12(dev.GpsTimeUtc.Value))</b>
+                        <p class="sub" style="margin:4px 0 0">لا نعرض موقعًا حيًّا لأن الجهاز لم يرسل إشارة خلال ٣٠ دقيقة. الأسباب المعتادة: فصل الجهاز، أو نفاد بطاريته، أو ضعف تغطية.</p>
+                    </div>
+                }
+            }
+        </div>
+
+        <div class="card">
+            <div class="row"><b>حالة التتبّع (مشاركة الهاتف)</b><span class="sp"></span><span class="@stateClass">@stateText</span></div>
+            <div class="tw" style="margin-top:8px">
+                <table>
+                    <tbody>
+                        <tr><th>الخط</th><td>@Title(trip)</td></tr>
+                        <tr><th>التاريخ والوقت</th><td>@Fmt.Date(trip.DepartureAtUtc) · @Fmt.Time12(trip.DepartureAtUtc)</td></tr>
+                        <tr><th>الحافلة</th><td>@trip.BusNumber</td></tr>
+                        @if (loc is not null)
+                        {
+                            <tr><th>آخر تحديث</th><td>@Fmt.DateTime12(loc.UpdatedAtUtc)@(Model.State == "stale" ? " (قديم)" : "")</td></tr>
+                            @if (loc.AccuracyMeters is not null)
+                            {
+                                <tr><th>دقة الموقع</th><td>± @Fmt.Num((decimal)loc.AccuracyMeters.Value) متر</td></tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="sub" style="margin:8px 0 0">الموقع من هاتف السائق، وليس من جهاز داخل الحافلة. قد يتأخر أو ينقطع عند ضعف الشبكة أو إغلاق الصفحة.</p>
+        </div>
+
+        @if (loc is not null)
+        {
+            <div class="card" style="padding:8px">
+                <div class="tilemap" data-lat="@Model.Location!.Latitude" data-lng="@Model.Location!.Longitude" data-zoom="14" data-h="320"></div>
+                <div class="sub" style="margin-top:6px">© OpenStreetMap</div>
+            </div>
+        }
+
+        @if (Model.State == "stale")
+        {
+            <div class="card" style="border:1px solid #fcd34d;background:#fffbeb">
+                <b style="color:#92400e">الموقع متوقف عن التحديث</b>
+                <p class="sub" style="margin:4px 0 0">آخر قراءة @Fmt.DateTime12(loc!.UpdatedAtUtc). الأسباب المعتادة: الصفحة أُغلقت على هاتف السائق، أو الشبكة ضعيفة، أو البطارية نفدت.</p>
+            </div>
+        }
+
+        <div class="card">
+            <div class="row"><b>مشاركة الموقع من هذا الهاتف</b><span class="sp"></span><span id="shareState" class="tag">متوقفة</span></div>
+            <p class="sub">لمن معه الهاتف أثناء الرحلة: اضغط الزر، ووافق على مشاركة الموقع. يبقى الإرسال حتى تضغط «إيقاف» أو تُغلق الصفحة.</p>
+            <div class="row" style="gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn or" id="startBtn" onclick="startShare()">📍 بدء المشاركة</button>
+                <button type="button" class="btn red" id="stopBtn" onclick="stopShare()" style="display:none">⏹ إيقاف المشاركة</button>
+                <form method="post" asp-action="Stop" style="display:inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="tripId" value="@trip.Id" />
+                    <button type="submit" class="btn gray">إيقاف مشاركة الرحلة</button>
+                </form>
+            </div>
+            <p class="sub" style="margin:8px 0 0" id="shareMsg">مشاركة الرابط للركاب غير مفعّلة حاليًا.</p>
+        </div>
+    }
+}
+
+@section Scripts {
+@if (trip is not null)
+{
+<script>
+    var TRIP_ID = @trip.Id;
+    var token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+    var watchId = null, lastSent = 0;
+
+    function setState(text, cls) {
+        var el = document.getElementById('shareState');
+        el.textContent = text;
+        el.className = 'tag ' + (cls || '');
+    }
+    function send(lat, lon, acc) {
+        var now = Date.now();
+        if (now - lastSent < 15000) return; // لا نُكثر الطلبات: مرة كل ١٥ ثانية
+        lastSent = now;
+        fetch('/Tracking/Update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+            body: JSON.stringify({ tripId: TRIP_ID, latitude: lat, longitude: lon, accuracyMeters: acc })
+        }).then(function (r) {
+            if (r.ok) setState('يعمل الآن', 'ok');
+            else setState('تعذّر الإرسال', 'bad');
+        }).catch(function () { setState('تعذّر الإرسال', 'bad'); });
+    }
+    function startShare() {
+        if (!navigator.geolocation) { alert('هذا الجهاز لا يدعم تحديد الموقع'); return; }
+        watchId = navigator.geolocation.watchPosition(function (pos) {
+            send(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+        }, function (err) {
+            setState('الموقع مرفوض', 'bad');
+            document.getElementById('shareMsg').textContent = 'لم نتمكن من قراءة الموقع: ' + (err.message || 'تحقق من إذن الموقع في المتصفح');
+        }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+        document.getElementById('startBtn').style.display = 'none';
+        document.getElementById('stopBtn').style.display = '';
+        setState('يعمل الآن', 'ok');
+        document.getElementById('shareMsg').textContent = 'المشاركة تعمل من هذا الهاتف. لا تُغلق الصفحة حتى تصل.';
+    }
+    function stopShare() {
+        if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+        document.getElementById('startBtn').style.display = '';
+        document.getElementById('stopBtn').style.display = 'none';
+        setState('متوقفة');
+        document.getElementById('shareMsg').textContent = 'أُوقفت المشاركة من هذا الهاتف.';
+    }
+</script>
+}
+}
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="~/js/busmarker.js" asp-append-version="true"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* خريطة تفاعلية بلا WebGL (طلب المالك ٢٨ ديسمبر): Leaflet + بلاطات OpenStreetMap.
+   تُسحب بالإصبع أو الفأرة، وتُكبَّر بعجلة أو إصبعين أو أزرار +/-, والعلامة SVG داخلية بلا صور خارجية. */
+(function () {
+  /* أيقونة الحافلة: SVG داخلية في /js/busmarker.js (أمر المالك ٣٠ ديسمبر) —
+     حافلة من أعلى بلون تركوازي، تشير إلى أعلى، وتدور مع اتجاه السير، وتبقى معتدلة إن لم يصل اتجاه. */
+  document.querySelectorAll('.tilemap').forEach(function (box) {
+    var lat = parseFloat(box.dataset.lat), lng = parseFloat(box.dataset.lng);
+    if (isNaN(lat) || isNaN(lng) || typeof L === 'undefined') return;
+    var h = parseInt(box.dataset.h || '320', 10);
+    var z = parseInt(box.dataset.zoom || '15', 10);
+    box.style.height = h + 'px';
+    box.style.borderRadius = '12px';
+    box.style.border = '1px solid #d1d5db';
+    var map = L.map(box, { scrollWheelZoom: true, zoomControl: true, attributionControl: true }).setView([lat, lng], z);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    var hd = box.dataset.heading ? parseFloat(box.dataset.heading) : NaN;
+    var busKey = box.dataset.busid || box.dataset.name || 'bus';
+    var busColor = window.cbBusColor ? window.cbBusColor(busKey) : '#17A2B8';
+    var svg = (window.cbBusSvg ? window.cbBusSvg(hd, 46, busColor) : '');
+    var label = (window.cbBusLabel ? window.cbBusLabel(box.dataset.name, busColor) : '');
+    var html = '<div style="display:flex;flex-direction:column;align-items:center;width:max-content">' + svg + label + '</div>';
+    var icon = L.divIcon({ html: html, className: 'cbbus', iconSize: [46, 66], iconAnchor: [23, 23] });
+    var marker = L.marker([lat, lng], { icon: icon, title: 'موقع الحافلة' }).addTo(map);
+    var sp = box.dataset.speed || '—', sg = box.dataset.signal || '—';
+    var nm = box.dataset.name || 'حافلة';
+    var bt = box.dataset.battery === '' || box.dataset.battery == null ? null : parseInt(box.dataset.battery, 10);
+    // اتجاه السير بالنص العربي (أمر المالك ٣٠ ديسمبر): درجة ← جهة.
+    function dirText(d) {
+      if (typeof d !== 'number' || isNaN(d)) return '—';
+      var dirs = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'];
+      return dirs[Math.round(((d % 360) + 360) % 360 / 45) % 8] + ' (' + Math.round(((d % 360) + 360) % 360) + '°)';
+    }
+    // لون البطارية: أخضر ≥٥٠٪ · كهرماني ≥٢٠٪ · أحمر أقل.
+    var bColor = bt === null ? '#94a3b8' : (bt >= 50 ? '#15803d' : bt >= 20 ? '#b45309' : '#b91c1c');
+    var bText = bt === null ? 'غير متاحة من المزوّد' : bt + '%';
+    var pop = '<div style="font-family:inherit;min-width:150px;max-width:210px;line-height:1.7">'
+      + '<div style="font-weight:800;font-size:13px;margin-bottom:2px">' + nm + '</div>'
+      + '<div class="cbplace" style="font-size:12px;color:#0f2a4a;margin-bottom:2px">…</div>'
+      + '<div style="font-size:12px;display:flex;justify-content:space-between;gap:10px">'
+      + '<span>السرعة: <b>' + sp + '</b></span>'
+      + '<span style="color:#475569">السائق: <b>' + (box.dataset.driver || 'بلا سائق مسجَّل') + '</b></span>'
+      + '</div>'
+      + '<div style="font-size:12px">البطارية: <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + bColor + ';margin-inline-end:4px"></span><b style="color:' + bColor + '">' + bText + '</b></div>'
+      + '<div style="font-size:12px">الاتجاه: <b>' + dirText(hd) + '</b></div>'
+      + '<div style="font-size:11.5px;color:#475569">آخر إشارة: ' + sg + '</div>'
+      + '</div>';
+    marker.bindPopup(pop, { maxWidth: 230, minWidth: 150, autoPan: true, closeButton: true });
+    // اسم المكان (مدينة/محافظة) يُطلب عند فتح النافذة فقط، ويُخزَّن على الخادم ١٠ دقائق.
+    marker.on('popupopen', function (e) {
+      var el = e.popup.getElement() && e.popup.getElement().querySelector('.cbplace');
+      if (!el || el.dataset.done === '1') return;
+      el.dataset.done = '1';
+      fetch('/Tracking/Place?lat=' + encodeURIComponent(lat) + '&lng=' + encodeURIComponent(lng), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { el.textContent = (j && j.place) ? j.place : (lat.toFixed(4) + ' , ' + lng.toFixed(4)); })
+        .catch(function () { el.textContent = lat.toFixed(4) + ' , ' + lng.toFixed(4); });
+    });
+    box._leafletMap = map;
+    box._leafletMarker = marker;
+  });
+})();
+</script>

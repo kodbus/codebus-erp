@@ -1,0 +1,83 @@
+@model CodeBus.Core.Services.PurchaseRequestService.Request
+@{
+    ViewData["Title"] = "طلب شراء قطع الغيار";
+    var at = (string)ViewData["At"]!;
+}
+@{ ViewData["MaintTab"] = "parts"; }
+<partial name="_MaintTabs" />
+
+<div class="ptop">
+    <div>
+        <h1>🧾 طلب شراء قطع الغيار</h1>
+        <div class="sub">كل قطعة وصلت حدّها الأدنى أو نفدت — الكمية المقترحة وتقدير التكلفة جاهزان للطباعة أو الإرسال للمورّد.</div>
+    </div>
+    <div class="row" style="gap:6px">
+        <button class="btn or" type="button" onclick="window.print()">🖨️ طباعة / PDF</button>
+        <a class="btn ghost" asp-action="PurchaseRequestCsv">⬇ CSV</a>
+        <a class="btn ghost" asp-action="Index">المخزون</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+        <div><b>تاريخ الطلب:</b> @at</div>
+        <div class="row" style="gap:12px;flex-wrap:wrap">
+            <div class="kpi"><span>أصناف مطلوبة</span><b>@Fmt.Int(Model.PartsCount)</b></div>
+            <div class="kpi"><span>إجمالي القطع</span><b>@Fmt.Int(Model.PiecesCount)</b></div>
+            <div class="kpi"><span>تقدير التكلفة</span><b>@Fmt.Money(Model.EstimatedTotal)</b></div>
+        </div>
+    </div>
+    <div class="empty" style="margin-top:8px">
+        الكمية المقترحة ترفع الرصيد إلى ضعف الحد الأدنى. التقدير بسعر الصنف المسجَّل — السعر النهائي من المورّد.
+        الطلب ورقة فقط: لا يخصم ولا يضيف رصيدًا ولا ينشئ التزامًا ماليًا.
+    </div>
+</div>
+
+<div class="card">
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="empty">لا قطعة تحت الحد الأدنى الآن — لا حاجة لطلب شراء.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>#</th><th>الصنف</th><th>الكود</th><th>الرصيد</th><th>الحد الأدنى</th><th>الكمية المطلوبة</th><th>سعر الوحدة</th><th>التقدير</th><th>المورّد (آخر توريد)</th><th>السبب</th></tr>
+                </thead>
+                <tbody>
+                @{ var i = 0; }
+                @foreach (var r in Model.Rows)
+                {
+                    i++;
+                    <tr>
+                        <td class="num">@i</td>
+                        <td>@r.Name</td>
+                        <td>@(string.IsNullOrWhiteSpace(r.Code) ? "—" : r.Code)</td>
+                        <td class="num" style="color:@(r.Quantity <= 0 ? "#b91c1c" : "#b45309")"><b>@Fmt.Int(r.Quantity)</b></td>
+                        <td class="num">@Fmt.Int(r.MinQuantity)</td>
+                        <td class="num"><b>@Fmt.Int(r.Suggested)</b></td>
+                        <td class="num">@Fmt.Money(r.UnitPrice)</td>
+                        <td class="num">@Fmt.Money(r.EstimatedCost)</td>
+                        <td>@(r.Supplier ?? "—")@(r.LastInUtc.HasValue ? " · " + Fmt.ToCairo(r.LastInUtc.Value).ToString("dd/MM/yyyy") : "")</td>
+                        <td>@r.Reason</td>
+                    </tr>
+                }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="5"><b>الإجمالي</b></td>
+                        <td class="num"><b>@Fmt.Int(Model.PiecesCount)</b></td>
+                        <td></td>
+                        <td class="num"><b>@Fmt.Money(Model.EstimatedTotal)</b></td>
+                        <td colspan="2"></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        <div class="row" style="justify-content:space-between;margin-top:26px;gap:20px">
+            <div>توقيع المشتري: ................................</div>
+            <div>اعتماد المالك: ................................</div>
+        </div>
+    }
+</div>

@@ -1,0 +1,52 @@
+@model IReadOnlyList<CodeBus.Core.Services.MyDayService.Item>
+@{
+    ViewData["Title"] = "يوميّتي";
+    var date = ViewData["Date"] as string ?? "";
+    var who = ViewData["UserName"] as string ?? "";
+    string H(DateTime utc) => CodeBus.Core.Services.Fmt.Time12(utc);
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">🗓️ يوميّتي</h3>
+            <div class="card-sub">كل ما فعلته في هذا اليوم بالترتيب الزمني من سجل التدقيق — <b>سطورك وحدها</b>، لا ترى عمل غيرك.</div>
+        </div>
+        <form method="get" class="row" style="gap:8px;align-items:flex-end;margin:0">
+            <div class="field" style="max-width:190px">
+                <label for="date">اليوم</label>
+                <input id="date" name="date" type="date" lang="en-GB" value="@date" />
+            </div>
+            <button type="submit" class="btn or">اعرض</button>
+        </form>
+    </div>
+    <div class="row" style="gap:10px;margin-top:8px">
+        <span class="tag ok">عدد العمليات: @Model.Count</span>
+        <span class="muted" style="font-size:12px">@who · @date</span>
+    </div>
+</div>
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <div class="muted" style="padding:10px">لا عمليات مسجَّلة لك في هذا اليوم.</div>
+    }
+    else
+    {
+        <div class="tw">
+            <table>
+                <thead><tr><th>الوقت</th><th>العملية</th><th>التفصيل</th><th>المرجع</th></tr></thead>
+                <tbody>
+                @foreach (var i in Model)
+                {
+                    <tr>
+                        <td style="white-space:nowrap">@H(i.AtUtc)</td>
+                        <td><b>@i.Action</b></td>
+                        <td>@i.Details</td>
+                        <td style="white-space:nowrap" dir="ltr">@(i.EntityId ?? "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

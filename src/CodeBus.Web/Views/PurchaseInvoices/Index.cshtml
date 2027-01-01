@@ -1,0 +1,132 @@
+@model IReadOnlyList<PurchaseInvoiceRow>
+@using CodeBus.Core.Services
+@{
+    ViewData["Title"] = "فواتير المشتريات";
+    var suppliers = ViewData["Suppliers"] as IReadOnlyList<SupplierRow> ?? new List<SupplierRow>();
+    var accounts = ViewData["Accounts"] as (string Code, string Name)[] ?? Array.Empty<(string, string)>();
+    var live = Model.Where(i => !i.Cancelled).ToList();
+    var total = live.Sum(i => i.Total);
+    var unposted = live.Count(i => !i.Posted);
+    var cancelled = Model.Count(i => i.Cancelled);
+}
+<div class="ptop">
+    <div>
+        <h1>فواتير المشتريات</h1>
+        <div class="sub">كل فاتورة شراء تُثبَّت على المورد ويُنشأ قيدها تلقائيًا: مخزون أو مصروف مدينًا، والمورد دائنًا</div>
+    </div>
+    <button class="btn or" type="button" onclick="openBox('invBox')">＋ فاتورة شراء</button>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="card">
+    <p class="muted small" style="color:#b45309;font-weight:700;margin:0">الترحيل المحاسبي مُعطّل حاليًا في إعدادات المحاسبة — تُحفظ الفواتير بلا قيود حتى يُشغَّل الترحيل.</p>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>فاتورة</span><b>@Fmt.Int(live.Count)</b></div>
+    <div class="kpi"><span>إجمالي المشتريات</span><b>@Fmt.Money(total)</b></div>
+    <div class="kpi"><span>غير مُرحَّلة</span><b class="@(unposted > 0 ? "neg" : "")">@Fmt.Int(unposted)</b></div>
+    @if (cancelled > 0)
+    {
+        <div class="kpi"><span>ملغاة</span><b>@Fmt.Int(cancelled)</b></div>
+    }
+</div>
+
+<div class="card">
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا فواتير مشتريات بعد. اضغط «＋ فاتورة شراء» لتسجيل أول فاتورة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>المورد</th><th>رقم الفاتورة</th><th>النوع</th><th>يُقيَّد على</th><th>الإجمالي</th><th>القيد</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var i in Model)
+                {
+                    <tr>
+                        <td>@i.Date</td>
+                        <td><b>@i.Supplier</b></td>
+                        <td dir="ltr">@i.Number</td>
+                        <td>@i.Kind</td>
+                        <td dir="ltr">@i.AccountCode</td>
+                        <td class="num"><b>@Fmt.Money(i.Total)</b></td>
+                        <td>
+                            @if (i.Cancelled)
+                            {
+                                <span class="badge badge-warn">ملغاة بقيد عكسي</span>
+                            }
+                            else if (i.Posted)
+                            {
+                                <span class="badge badge-green">مُرحَّل</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-warn">غير مُرحَّل</span>
+                            }
+                        </td>
+                        <td>
+                            @if (!i.Cancelled)
+                            {
+                                <form method="post" asp-action="Cancel" onsubmit="return confirm('إلغاء الفاتورة بقيد عكسي؟')">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@i.Id" />
+                                    <button type="submit" class="btn btn-sm btn-danger">إلغاء</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="box" id="invBox" hidden>
+    <div class="card">
+        <h3 class="card-title">فاتورة شراء جديدة</h3>
+        <form method="post" asp-action="Add">
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="field">
+                    <label>المورد</label>
+                    <select name="supplierId" required>
+                        <option value="">اختر المورد</option>
+                        @foreach (var s in suppliers)
+                        {
+                            <option value="@s.Id">@s.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label>رقم الفاتورة</label><input name="number" dir="ltr" /></div>
+                <div class="field"><label>التاريخ</label><input name="date" type="date" lang="en-GB" /></div>
+                <div class="field"><label>النوع</label><input name="kind" placeholder="قطع غيار / وقود / عام" /></div>
+                <div class="field">
+                    <label>يُقيَّد على</label>
+                    <select name="accountCode">
+                        @foreach (var a in accounts)
+                        {
+                            <option value="@a.Code">@a.Code · @a.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="field"><label>الإجمالي (ج.م)</label><input name="total" type="number" step="0.5" min="0.5" required /></div>
+                <div class="field"><label>ملاحظة</label><input name="note" /></div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn gray" onclick="closeBox('invBox')">إغلاق</button>
+                <button type="submit" class="btn or">حفظ</button>
+            </div>
+        </form>
+    </div>
+</div>

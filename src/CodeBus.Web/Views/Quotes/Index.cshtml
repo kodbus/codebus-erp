@@ -1,0 +1,151 @@
+@model IReadOnlyList<CodeBus.Core.Domain.Quote>
+@{
+    ViewData["Title"] = "عروض الأسعار";
+    var pct = ViewData["TaxPercent"] as decimal? ?? 14m;
+    var canIssue = ViewData["CanIssue"] is true;
+    var today = Fmt.ToCairo(DateTime.UtcNow).Date;
+}
+<div class="ptop">
+    <div>
+        <h1>📝 عروض الأسعار</h1>
+        <div class="sub">عرض للعميل بأسعاره وصلاحيته، لا يمسّ الخزينة؛ وعند القبول يُحوَّل إلى فاتورة ضريبية بضغطة واحدة.</div>
+    </div>
+</div>
+
+@if (canIssue)
+{
+    <div class="card" style="margin-bottom:16px">
+        <div class="card-head"><div><h3 class="card-title">عرض جديد</h3>
+            <div class="card-sub">صلاحية العرض افتراضيًا أسبوع، ونسبة الضريبة تُحسب على الإجمالي.</div></div></div>
+        <form method="post" asp-action="Create">
+            @Html.AntiForgeryToken()
+            @if (ViewData["CanChooseOffice"] is true)
+            {
+                <select name="officeId" style="max-width:260px">
+                    @foreach (dynamic o in (IEnumerable<object>)(ViewData["Offices"] ?? Array.Empty<object>()))
+                    {
+                        <option value="@o.Id">@o.Name</option>
+                    }
+                </select>
+            }
+            else
+            {
+                <input type="hidden" name="officeId" value="@(ViewData["OfficeId"] ?? 0)" />
+            }
+            <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+                <input name="customerName" placeholder="اسم العميل" required style="max-width:240px" />
+                <input name="customerPhone" placeholder="هاتف العميل" dir="ltr" style="max-width:180px" />
+                <input name="taxPercent" type="number" step="0.5" min="0" max="100" value="@pct" title="نسبة الضريبة" style="max-width:110px" />
+                <input name="validUntil" type="date" lang="en-GB" title="صالح حتى" style="max-width:160px" />
+                <input name="note" placeholder="ملاحظة" style="max-width:200px" />
+            </div>
+            <div class="tw">
+            <table>
+                <thead><tr><th>الوصف</th><th>الكمية</th><th>سعر الوحدة</th><th>خصم</th></tr></thead>
+                <tbody id="qLines">
+                    <tr>
+                        <td><input name="lineDesc" placeholder="وصف البند" style="width:100%" /></td>
+                        <td><input name="lineQty" type="number" step="1" min="1" value="1" style="max-width:90px" /></td>
+                        <td><input name="linePrice" type="number" step="0.5" min="0" value="0" style="max-width:120px" /></td>
+                        <td><input name="lineDiscount" type="number" step="0.5" min="0" value="0" style="max-width:110px" /></td>
+                    </tr>
+                </tbody>
+            </table>
+            </div>
+            <div class="row" style="gap:8px;margin-top:10px">
+                <button type="button" class="btn btn-ghost btn-sm" onclick="qAdd()">＋ سطر</button>
+                <button class="btn btn-primary" type="submit">إصدار العرض</button>
+            </div>
+        </form>
+    </div>
+}
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">العروض</h3>
+        <div class="card-sub">الأحدث أولًا — «تحويل إلى فاتورة» ينشئ الفاتورة الضريبية بنفس السطور.</div></div></div>
+    @if (Model.Count == 0)
+    {
+        <p class="sub">لا عروض أسعار بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>العرض</th><th>التاريخ</th><th>صالح حتى</th><th>العميل</th><th>قبل الضريبة</th><th>الإجمالي</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+                <tbody>
+                @foreach (var q in Model)
+                {
+                    var expired = q.Status == "open" && q.ValidUntil < today;
+                    <tr>
+                        <td data-l="العرض" class="small" dir="ltr">@q.Number</td>
+                        <td data-l="التاريخ" class="small">@Fmt.Date(q.IssuedAtUtc)</td>
+                        <td data-l="صالح حتى" class="small" style="color:@(expired ? "#b42318" : "")">@Fmt.Date(q.ValidUntil)@(expired ? " (منتهي)" : "")</td>
+                        <td data-l="العميل" class="small">@q.CustomerName</td>
+                        <td data-l="قبل الضريبة" class="num">@Fmt.Money(q.SubTotal)</td>
+                        <td data-l="الإجمالي" class="num" style="font-weight:800">@Fmt.Money(q.GrandTotal)</td>
+                        <td data-l="الحالة" class="small">@CodeBus.Core.Domain.Quote.StatusName(q.Status)</td>
+                        <td>
+                            <div class="row" style="gap:4px;flex-wrap:wrap">
+                                <a class="btn btn-sm btn-ghost" asp-action="Print" asp-route-id="@q.Id" target="_blank">طباعة</a>
+                                <a class="btn btn-sm btn-ghost" asp-action="Pdf" asp-route-id="@q.Id" target="_blank">PDF</a>
+                                @if (!string.IsNullOrWhiteSpace(q.CustomerPhone))
+                                {
+                                    <button class="btn btn-sm" type="button" style="background:#25d366;color:#fff"
+                                            data-doc-wa="/Quotes/Pdf/@q.Id" data-doc-name="quote-@(q.Number).pdf"
+                                            title="يرسل عرض السعر PDF كملف وحده بلا أي نص">📲 واتساب (PDF)</button>
+                                }
+                                @if (canIssue && q.Status == "open")
+                                {
+                                    <form method="post" asp-action="Convert" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@q.Id" />
+                                        <button class="btn btn-sm or" onclick="return confirm('تحويل العرض إلى فاتورة ضريبية؟');">تحويل إلى فاتورة</button>
+                                    </form>
+                                    <form method="post" asp-action="Cancel" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@q.Id" />
+                                        <button class="btn btn-sm gray" onclick="return confirm('إلغاء العرض؟');">إلغاء</button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<script>
+    function qAdd() {
+        var tb = document.getElementById('qLines');
+        var tr = tb.rows[0].cloneNode(true);
+        tr.querySelectorAll('input').forEach(function (i) { if (i.name === 'lineQty') i.value = '1'; else if (i.type === 'number') i.value = '0'; else i.value = ''; });
+        tb.appendChild(tr);
+    }
+    // إرسال العرض واتساب: ملف PDF وحده بلا أي نص (قاعدة المالك).
+    document.querySelectorAll('[data-doc-wa]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var url = b.getAttribute('data-doc-wa');
+            var name = b.getAttribute('data-doc-name') || 'document.pdf';
+            fetch(url).then(function (r) { return r.blob(); }).then(function (blob) {
+                try {
+                    var f = new File([blob], name, { type: 'application/pdf' });
+                    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+                        navigator.share({ files: [f] }).catch(function () { dl(blob, name); });
+                        return;
+                    }
+                } catch (e) { }
+                dl(blob, name);
+            });
+        });
+    });
+    function dl(blob, name) {
+        var u = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = u; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
+    }
+</script>

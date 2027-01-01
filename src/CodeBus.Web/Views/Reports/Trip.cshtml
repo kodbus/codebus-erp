@@ -1,0 +1,43 @@
+@model TripStatementReport
+@{
+    ViewData["Title"] = "كشف رحلة";
+    var trip = Model.Trip;
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">كشف رحلة @trip.Code</h3>
+            <div class="card-sub">@trip.LineName · @Fmt.DateTime12(trip.DepartureAtUtc) · @(trip.Office?.Name ?? "—")</div>
+        </div>
+        <div class="row no-print">
+            <a class="btn btn-primary btn-sm" href="/Reports/TripPdf/@trip.Id">تنزيل PDF</a>
+            <button class="btn btn-ghost btn-sm" onclick="window.print()">طباعة</button>
+            <a class="btn btn-ghost btn-sm" asp-controller="Trips" asp-action="Details" asp-route-id="@trip.Id">رجوع</a>
+        </div>
+    </div>
+    <div class="kv">
+        <div><div class="k">الحافلة</div><div class="v">@trip.BusNumber</div></div>
+        <div><div class="k">السائق</div><div class="v">@(trip.Driver?.FullName ?? "—")</div></div>
+        <div><div class="k">تذاكر صادرة</div><div class="v num">@Fmt.Int(Model.IssuedCount)</div></div>
+        <div><div class="k">تذاكر ملغاة</div><div class="v num">@Fmt.Int(Model.CancelledCount)</div></div>
+        <div><div class="k">الإيراد</div><div class="v num">@Fmt.Money(Model.Revenue)</div></div>
+    </div>
+    <div class="table-wrap" style="margin-top:14px">
+        <table>
+            <thead><tr><th>الكرسي</th><th>رقم التذكرة</th><th>الراكب</th><th>الهاتف</th><th>السعر</th><th>الحالة</th></tr></thead>
+            <tbody>
+            @foreach (var ticket in Model.Tickets)
+            {
+                <tr>
+                    <td class="num">@ticket.SeatNumber</td>
+                    <td class="mono small">@ticket.TicketNumber</td>
+                    <td>@ticket.PassengerName</td>
+                    <td class="mono small">@ticket.PassengerPhone</td>
+                    <td class="num">@Fmt.Money(ticket.Price)</td>
+                    <td><span class="@(ticket.Status == TicketStatus.Issued ? "badge badge-ok" : "badge badge-danger")">@ticket.Status.Ar()</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,49 @@
+@model CodeBus.Core.Domain.Trip
+@{
+    ViewData["Title"] = "مقاعد العائلات والنساء";
+    var seats = ViewData["Seats"] as IReadOnlyList<int> ?? Array.Empty<int>();
+    var sold = ViewData["Sold"] as List<int> ?? new List<int>();
+}
+<div class="ptop">
+    <div>
+        <h1>مقاعد العائلات والنساء</h1>
+        <div class="sub">@Model.Code · @Model.LineName · @Fmt.Date(Model.DepartureAtUtc) @Fmt.Time12(Model.DepartureAtUtc) · سعة @Model.SeatCapacity مقعدًا</div>
+    </div>
+    <a class="btn ghost" href="/Trips/Details/@Model.Id">رجوع إلى الرحلة</a>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="card">
+    <h2 style="margin:0 0 8px">الخيار الآن: @(Model.FamilySeatsEnabled ? "مفعّل" : "مطفأ")</h2>
+    <p class="sub">مطفأ افتراضيًا. عند التفعيل تُحجز أرقام المقاعد المحددة، ولا تُباع إلا بتأشيرة «عائلة أو سيدة». وإطفاؤه يعيد المقاعد للبيع العادي فورًا، ولا يمسّ أي تذكرة صدرت.</p>
+    <form method="post" asp-action="SetFamilySeats" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@Model.Id" />
+        <div class="field"><label>التفعيل</label>
+            <select name="enabled">
+                <option value="false" selected="@(!Model.FamilySeatsEnabled)">مطفأ</option>
+                <option value="true" selected="@Model.FamilySeatsEnabled">مفعّل</option>
+            </select>
+        </div>
+        <div class="field"><label>أرقام المقاعد (مفصولة بفواصل)</label>
+            <input name="seats" dir="ltr" value="@string.Join(",", seats)" placeholder="مثال: 1,2,3,4" />
+        </div>
+        <button type="submit" class="btn or">احفظ</button>
+    </form>
+    @if (Model.FamilySeatsEnabled && seats.Count > 0)
+    {
+        <p class="sub small" style="margin-top:8px">المقاعد المحجوزة حاليًا: <b>@string.Join("، ", seats)</b></p>
+    }
+    @if (sold.Count > 0)
+    {
+        <p class="sub small">مباع في هذه الرحلة: @string.Join("، ", sold.OrderBy(x => x)) — لا يمكن حجز مقعد مباع للعائلات.</p>
+    }
+</div>

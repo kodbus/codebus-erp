@@ -1,0 +1,365 @@
+@model IReadOnlyList<Office>
+@{
+    ViewData["Title"] = "المكاتب والفروع";
+    var readOnly = ViewData["ReadOnly"] as Dictionary<int, CodeBus.Core.Domain.OfficeReadOnly>
+                   ?? new Dictionary<int, CodeBus.Core.Domain.OfficeReadOnly>();
+    var readOnlyHistory = ViewData["ReadOnlyHistory"] as List<CodeBus.Core.Domain.OfficeReadOnly>
+                          ?? new List<CodeBus.Core.Domain.OfficeReadOnly>();
+    var isOwner = User.IsInRole("Owner");
+}
+@if (readOnly.Count > 0)
+{
+    <div class="alert alert-err" style="margin-bottom:12px">
+        <strong>🔒 البيع مغلق (وضع قراءة فقط) على @readOnly.Count مكتب.</strong>
+        القراءة والطباعة والإلغاء تعمل. الفتح بيد المالك من هنا:
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+            @foreach (var ro in readOnly.Values)
+            {
+                if (isOwner)
+                {
+                    <button type="button" class="btn btn-sm btn-primary" data-robopen data-id="@ro.OfficeId"
+                            data-name="@ro.OfficeName" data-diff="@CodeBus.Core.Services.Fmt.Money(ro.DiffAmount)"
+                            data-day="@ro.Day" data-reason="@ro.Reason">🔓 فتح البيع على @ro.OfficeName (فرق @CodeBus.Core.Services.Fmt.Money(ro.DiffAmount))</button>
+                }
+                else
+                {
+                    <span class="badge badge-danger">@ro.OfficeName — فرق @CodeBus.Core.Services.Fmt.Money(ro.DiffAmount)</span>
+                }
+            }
+        </div>
+    </div>
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">المكاتب والفروع</h3>
+            <div class="card-sub">كل مكتب له رحلاته وتذاكره وخزينته، ولا يرى بيانات مكتب آخر.</div>
+        </div>
+        <a class="btn btn-primary" asp-controller="Offices" asp-action="Create">مكتب جديد</a>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الرمز</th><th>الاسم</th><th>المجموعة</th><th>الهاتف</th><th>العنوان</th><th>الحالة</th><th>إدارة</th></tr></thead>
+            <tbody>
+            @foreach (var office in Model)
+            {
+                <tr>
+                    <td class="mono">@office.Code</td>
+                    <td><strong>@office.Name</strong></td>
+                    <td><span class="badge @(office.Group == "said" ? "badge-ok" : office.Group == "cairo" ? "badge-info" : "badge-muted")">@(office.Group == "said" ? "الصعيد" : office.Group == "cairo" ? "القاهرة" : "—")</span></td>
+                    <td class="mono small">@office.Phone</td>
+                    <td class="small">@office.Address</td>
+                    <td>
+                        <span class="@(office.IsActive ? "badge badge-ok" : "badge badge-muted")">@(office.IsActive ? "نشط" : "مغلق")</span>
+                        @if (readOnly.TryGetValue(office.Id, out var ro))
+                        {
+                            <div style="margin-top:6px">
+                                <span class="badge badge-danger" title="@ro.Reason">🔒 قراءة فقط</span>
+                                <div class="small" style="color:#b91c1c;font-size:11px;margin-top:4px">
+                                    فرق @CodeBus.Core.Services.Fmt.Money(ro.DiffAmount) — يوم @ro.Day
+                                </div>
+                                <div class="small" style="color:#64748b;font-size:11px">البيع مغلق، والقراءة والطباعة تعملان</div>
+                                @if (isOwner)
+                                {
+                                    <button type="button" class="btn btn-sm btn-ghost" style="margin-top:6px;width:100%"
+                                            data-robopen data-id="@office.Id" data-name="@office.Name"
+                                            data-diff="@CodeBus.Core.Services.Fmt.Money(ro.DiffAmount)" data-day="@ro.Day"
+                                            data-reason="@ro.Reason">🔓 فتح البيع</button>
+                                }
+                            </div>
+                        }
+                    </td>
+                    <td style="min-width:225px;white-space:nowrap">
+                        <div style="display:flex;flex-direction:column;gap:6px;align-items:stretch">
+                            <button type="button" class="btn btn-ghost btn-sm" data-editbtn
+                                    data-id="@office.Id" data-name="@office.Name" data-phone="@office.Phone"
+                                    data-address="@office.Address" data-lat="@office.Latitude" data-lng="@office.Longitude"
+                                    data-map="@office.MapUrl" data-group="@office.Group">✏️ تعديل</button>
+                            <form method="post" asp-controller="Offices" asp-action="ToggleActive" style="margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@office.Id" />
+                                <input type="hidden" name="active" value="@(office.IsActive ? "false" : "true")" />
+                                <button type="submit" class="btn btn-sm @(office.IsActive ? "btn-danger" : "btn-ghost")" style="width:100%">@(office.IsActive ? "إغلاق" : "تنشيط")</button>
+                            </form>
+                            @if (isOwner)
+                            {
+                                <form method="post" asp-controller="Offices" asp-action="Delete" style="margin:0;display:block;width:100%">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@office.Id" />
+                                    <button type="submit" class="btn btn-sm btn-ghost" style="width:100%;color:#b91c1c;display:block"
+                                            onclick="return confirm('حذف المكتب «@office.Name» نهائيًا مع كل حساباته؟ لا يُحذف مكتب عليه تذاكر أو رحلات أو خزنة لها حركة، ولا حساب بدور المالك.')">🗑️ حذف</button>
+                                </form>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(office.CamerasUrl))
+                            {
+                                <a class="btn btn-sm" href="@office.CamerasUrl" target="_blank" rel="noopener" title="@office.CamerasUrl">📹 الكاميرات</a>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm ghost" data-cambtn data-id="@office.Id" data-name="@office.Name" data-url="">📹 الكاميرات — بلا عنوان</button>
+                            }
+                            <button type="button" class="btn btn-ghost btn-sm" data-camurl data-id="@office.Id" data-name="@office.Name" data-url="@office.CamerasUrl">🔗 عنوان الكاميرات</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-paybtn
+                                    data-id="@office.Id" data-name="@office.Name"
+                                    data-wallet="@office.WalletNumber" data-insta="@office.InstaPayAddress" data-instalink="@office.InstaPayLink" data-vfqr="@office.VodafoneQrUrl" data-paylink="@office.PayLinkUrl"
+                                    data-token="@(string.IsNullOrWhiteSpace(office.PayToken) ? "" : office.PayToken)">💳 بيانات الدفع</button>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">وضع القراءة فقط — آخر الحالات</h3>
+            <div class="card-sub">يُغلق البيع تلقائيًا على مكتب بعد يوم مكتمل ظهر فيه فرق مؤكَّد باتفاق حسابين (الخزنة مقابل الوردية، والخزنة مقابل القيود) وتكرّر في فحصين متباعدين ٣٠ دقيقة. القراءة والطباعة تعملان، والفتح بيد المالك بسبب مكتوب.</div>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>المكتب</th><th>اليوم</th><th>الفرق</th><th>متى</th><th>من فعّله</th><th>الحالة</th><th>السبب</th></tr></thead>
+            <tbody>
+            @if (readOnlyHistory.Count == 0)
+            {
+                <tr><td colspan="7" class="small" style="color:#64748b">لا حالات بعد — لم يُغلق البيع تلقائيًا على أي مكتب.</td></tr>
+            }
+            else
+            {
+                @foreach (var h in readOnlyHistory)
+                {
+                    <tr>
+                        <td><strong>@h.OfficeName</strong></td>
+                        <td class="mono small">@h.Day</td>
+                        <td class="mono small" style="color:#b91c1c">@CodeBus.Core.Services.Fmt.Money(h.DiffAmount)</td>
+                        <td class="small">@CodeBus.Core.Services.Fmt.DateTime12(h.ActivatedAtUtc)</td>
+                        <td class="small">@(h.Source == "auto" ? "الفحص التلقائي" : h.ActivatedByName)</td>
+                        <td>
+                            @if (h.ReleasedAtUtc is null)
+                            {
+                                <span class="badge badge-danger">مغلق</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-ok">مفتوح</span>
+                                <div class="small" style="color:#64748b;font-size:11px">
+                                    @CodeBus.Core.Services.Fmt.DateTime12(h.ReleasedAtUtc.Value) — @h.ReleasedByName
+                                    @if (!string.IsNullOrWhiteSpace(h.ReleaseReason)) { <span>· @h.ReleaseReason</span> }
+                                </div>
+                            }
+                        </td>
+                        <td class="small" style="max-width:340px">@h.Reason</td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+<div id="roModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:3000;align-items:center;justify-content:center;padding:14px">
+    <div style="background:#fff;border-radius:16px;max-width:460px;width:100%;padding:18px">
+        <h3 style="margin:0 0 4px;font-size:17px">🔓 فتح البيع على المكتب</h3>
+        <div class="sub" id="roOfficeName" style="margin-bottom:8px;color:#64748b;font-size:13px"></div>
+        <div class="small" style="color:#b91c1c;font-size:12px;margin-bottom:10px" id="roDiffLine"></div>
+        <form method="post" asp-controller="Offices" asp-action="ReleaseReadOnly">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="roId" />
+            <div class="field" style="margin-bottom:10px">
+                <label>سبب الفتح (مكتوب وإلزامي)</label>
+                <textarea name="reason" id="roReason" rows="3" style="width:100%;box-sizing:border-box" placeholder="مثال: الفرق خطأ في إدخال وردية الأمس وصُحّح"></textarea>
+                <div class="small" style="color:#64748b;font-size:12px">يُسجَّل باسمك في سجل التدقيق مع رقم المكتب واليوم والفرق.</div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end">
+                <button type="button" class="btn btn-ghost btn-sm" id="roClose">إلغاء</button>
+                <button type="submit" class="btn btn-primary btn-sm">فتح البيع</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    (function () {
+        var m = document.getElementById('roModal');
+        document.querySelectorAll('[data-robopen]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                document.getElementById('roId').value = b.getAttribute('data-id');
+                document.getElementById('roOfficeName').textContent = b.getAttribute('data-name') || '';
+                document.getElementById('roDiffLine').textContent =
+                    'الفرق ' + (b.getAttribute('data-diff') || '') + ' في يوم ' + (b.getAttribute('data-day') || '') + ' — ' + (b.getAttribute('data-reason') || '');
+                document.getElementById('roReason').value = '';
+                m.style.display = 'flex';
+            });
+        });
+        document.getElementById('roClose').addEventListener('click', function () { m.style.display = 'none'; });
+        m.addEventListener('click', function (e) { if (e.target === m) m.style.display = 'none'; });
+    })();
+</script>
+<div id="camModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:3000;align-items:center;justify-content:center;padding:14px">
+    <div class="card" style="max-width:520px;width:100%">
+        <h3 style="margin-top:0">📹 عنوان كاميرات المكتب</h3>
+        <div class="sub" id="camOfficeName" style="margin-bottom:8px"></div>
+        <form method="post" asp-controller="Offices" asp-action="SaveCameras">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="camId" />
+            <label class="sub">العنوان (UniEase أو صفحة جهاز التسجيل) — اتركه فارغًا إن لم يكن للمكتب كاميرات</label>
+            <input name="camerasUrl" id="camUrl" placeholder="https://…" style="width:100%;box-sizing:border-box" />
+            <div class="sub small" style="margin-top:6px">الزر «📹 الكاميرات» يفتح هذا العنوان. إن كان فارغًا يقول صريحًا إن المكتب بلا عنوان ولا يفتح صفحة فارغة.</div>
+            <div class="row" style="margin-top:10px;gap:8px;justify-content:flex-end">
+                <button type="button" class="btn ghost" onclick="document.getElementById('camModal').style.display='none'">إلغاء</button>
+                <button type="submit" class="btn btn-primary">حفظ العنوان</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    var m = document.getElementById('camModal');
+    function open(id, name, url) {
+        document.getElementById('camId').value = id;
+        document.getElementById('camOfficeName').textContent = name || '';
+        document.getElementById('camUrl').value = url || '';
+        m.style.display = 'flex';
+    }
+    document.addEventListener('click', function (e) {
+        var a = e.target.closest && e.target.closest('[data-camurl]');
+        if (a) { open(a.getAttribute('data-id'), a.getAttribute('data-name'), a.getAttribute('data-url')); return; }
+        var b = e.target.closest && e.target.closest('[data-cambtn]');
+        if (b) { open(b.getAttribute('data-id'), b.getAttribute('data-name'), b.getAttribute('data-url')); }
+    });
+})();
+</script>
+<div id="editModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:3000;align-items:center;justify-content:center;padding:14px">
+    <div style="background:#fff;border-radius:16px;max-width:460px;width:100%;padding:18px;max-height:92vh;overflow:auto">
+        <h3 style="margin:0 0 4px;font-size:17px">تعديل بيانات المكتب</h3>
+        <div class="sub" id="editOfficeName" style="margin-bottom:12px;color:#64748b;font-size:13px"></div>
+        <form method="post" asp-controller="Offices" asp-action="Update">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="edId" />
+            <div class="field" style="margin-bottom:8px"><label>الاسم</label><input name="name" id="edName" /></div>
+            <div class="field" style="margin-bottom:8px"><label>الهاتف</label><input name="phone" id="edPhone" dir="ltr" /></div>
+            <div class="field" style="margin-bottom:8px"><label>العنوان</label><input name="address" id="edAddress" /></div>
+            <div style="display:flex;gap:8px;margin-bottom:8px">
+                <div class="field" style="flex:1"><label>خط العرض</label><input name="latitude" id="edLat" dir="ltr" /></div>
+                <div class="field" style="flex:1"><label>خط الطول</label><input name="longitude" id="edLng" dir="ltr" /></div>
+            </div>
+            <div class="field" style="margin-bottom:8px"><label>رابط الخريطة (اختياري)</label><input name="mapUrl" id="edMap" dir="ltr" /></div>
+            <div class="field" style="margin-bottom:12px">
+                <label>المجموعة</label>
+                <select name="group" id="edGroup">
+                    <option value="">بدون مجموعة</option>
+                    <option value="said">الصعيد</option>
+                    <option value="cairo">القاهرة</option>
+                </select>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="submit" class="btn btn-primary btn-sm">حفظ التعديل</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="editClose">إغلاق</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    (function () {
+        var m = document.getElementById('editModal');
+        document.querySelectorAll('[data-editbtn]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var g = function (k) { return b.getAttribute('data-' + k) || ''; };
+                document.getElementById('edId').value = g('id');
+                document.getElementById('editOfficeName').textContent = g('name');
+                document.getElementById('edName').value = g('name');
+                document.getElementById('edPhone').value = g('phone');
+                document.getElementById('edAddress').value = g('address');
+                document.getElementById('edLat').value = g('lat');
+                document.getElementById('edLng').value = g('lng');
+                document.getElementById('edMap').value = g('map');
+                document.getElementById('edGroup').value = g('group');
+                m.style.display = 'flex';
+            });
+        });
+        document.getElementById('editClose').addEventListener('click', function () { m.style.display = 'none'; });
+        m.addEventListener('click', function (e) { if (e.target === m) m.style.display = 'none'; });
+    })();
+</script>
+<div id="payModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:3000;align-items:center;justify-content:center;padding:14px">
+    <div style="background:#fff;border-radius:16px;max-width:420px;width:100%;padding:18px">
+        <h3 style="margin:0 0 4px;font-size:17px">بيانات الدفع الإلكتروني</h3>
+        <div class="sub" id="payOfficeName" style="margin-bottom:12px;color:#64748b;font-size:13px"></div>
+        <form method="post" asp-controller="Offices" asp-action="UpdatePay">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="payId" />
+            <div class="field" style="margin-bottom:10px">
+                <label>رقم المحفظة الإلكترونية</label>
+                <input name="walletNumber" id="payWallet" dir="ltr" placeholder="01xxxxxxxxx" />
+                <div class="small" style="color:#64748b;font-size:12px">رقم محفظة المكتب. لا يظهر مكتوبًا للعميل، بل يُنسخ بضغطة زر في صفحة الدفع.</div>
+            </div>
+            <div class="field" style="margin-bottom:10px">
+                <label>عنوان إنستاباي</label>
+                <input name="instaPayAddress" id="payInsta" dir="ltr" placeholder="name@instapay" />
+                <div class="small" style="color:#64748b;font-size:12px">عنوان إنستاباي الخاص بالمكتب، ويُنسخ للعميل بضغطة زر.</div>
+            </div>
+            <div class="field" style="margin-bottom:10px">
+                <label>رابط دفع إنستاباي (IPA) — اختياري</label>
+                <input name="instaPayLink" id="payInstaLink" dir="ltr" placeholder="https://ipn.eg/S/name/instapay/xxxx" />
+                <div class="small" style="color:#64748b;font-size:12px">من تطبيق إنستاباي: حسابي ← مشاركة رابط الدفع. يفتح التطبيق على حساب المكتب جاهزًا من صفحة الدفع.</div>
+            </div>
+            @* أمر main ١ يناير: زر «ارفع/احفظ» للباركود ورابط الدفع كان معطّلًا لأن نموذجه كان داخل نموذج
+               بيانات الدفع (نموذج داخل نموذج يُسقطه المتصفح). نُقل النموذج خارج الأب أسفل النافذة. *@
+
+            <div class="field" style="margin-bottom:10px">
+                <label>رابط صورة QR فودافون كاش (اختياري)</label>
+                <input name="vodafoneQrUrl" id="payVfQr" dir="ltr" placeholder="https://.../qr.png" />
+                <div class="small" style="color:#64748b;font-size:12px">رمز QR الذي يعطيه فودافون لحساب التاجر (يُطبع أو يُصوَّر). يظهر في صفحة الدفع ليمسحه العميل من جهاز آخر. لا يوجد رابط دفع مباشر لفودافون كاش.</div>
+            </div>
+            <div style="margin-bottom:10px">
+                <div class="small" style="color:#64748b;font-size:12px">رمز رابط الدفع: <span class="mono" id="payToken" dir="ltr">—</span></div>
+                <label class="small" style="display:flex;gap:6px;align-items:center;color:#64748b;font-size:12px;margin-top:6px">
+                    <input type="checkbox" name="regeneratePayToken" value="true" /> تجديد الرمز (يُبطل الرمز المطبوع القديم)
+                </label>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="submit" class="btn btn-primary btn-sm">حفظ بيانات الدفع</button>
+                <a class="btn btn-ghost btn-sm" id="paySheetLink" href="#" target="_blank">🖨️ طباعة رمز الدفع</a>
+                <button type="button" class="btn btn-ghost btn-sm" id="payClose">إغلاق</button>
+            </div>
+        </form>
+        <form method="post" asp-controller="Offices" asp-action="UpdatePayExtras" enctype="multipart/form-data" id="payExtrasForm"
+              style="margin-top:12px;border-top:1px dashed #cbd5e1;padding-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="qrOfficeId" />
+            <div style="flex:1 1 100%">
+                <label class="small" style="color:#64748b;font-size:12px">باركود الدفع (QR) لهذا المكتب</label>
+            </div>
+            <input type="file" name="qr" accept="image/png,image/jpeg,image/webp" />
+            <input type="text" name="payLinkUrl" id="qrOfficeLink" dir="ltr" placeholder="رابط دفع المكتب (vf.eg)" style="min-width:220px" />
+            <button type="submit" class="btn btn-primary btn-sm">ارفع / احفظ</button>
+            <label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" name="removeQr" value="true" /> احذف الباركود</label>
+            <div class="small" style="color:#64748b;font-size:12px;flex:1 1 100%">تظهر صورة المكتب في صفحة الدفع الخاصة به. إن لم ترفع صورة تُستخدم صورة الشركة العامة إن وُجدت، وإلا لا يظهر القسم.</div>
+        </form>
+
+    </div>
+</div>
+<script>
+    (function () {
+        var m = document.getElementById('payModal');
+        document.querySelectorAll('[data-paybtn]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                document.getElementById('payId').value = b.getAttribute('data-id');
+                document.getElementById('payOfficeName').textContent = b.getAttribute('data-name') || '';
+                document.getElementById('payWallet').value = b.getAttribute('data-wallet') || '';
+                document.getElementById('payInsta').value = b.getAttribute('data-insta') || '';
+                document.getElementById('payInstaLink').value = b.getAttribute('data-instalink') || '';
+                var qoid = document.getElementById('qrOfficeId'); if (qoid) qoid.value = b.getAttribute('data-id') || '';
+                var qrl = document.getElementById('qrOfficeLink'); if (qrl) qrl.value = b.getAttribute('data-paylink') || '';
+                var qrEl = document.getElementById('payVfQr');
+                if (qrEl) qrEl.value = b.getAttribute('data-vfqr') || '';
+                var t = b.getAttribute('data-token') || '';
+                document.getElementById('payToken').textContent = t || '— لم يُنشأ —';
+                document.getElementById('paySheetLink').href = '/Offices/PaySheet/' + b.getAttribute('data-id');
+                m.style.display = 'flex';
+            });
+        });
+        document.getElementById('payClose').addEventListener('click', function () { m.style.display = 'none'; });
+        m.addEventListener('click', function (e) { if (e.target === m) m.style.display = 'none'; });
+    })();
+</script>

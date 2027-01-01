@@ -1,0 +1,553 @@
+@model FleetDocumentsViewModel
+@{
+    ViewData["Title"] = "مستندات الأسطول";
+    var today = DateTime.UtcNow.Date;
+    string State(FleetDocument d)
+    {
+        if (d.ExpiresAt is null) return "";
+        var days = (d.ExpiresAt.Value.Date - today).Days;
+        return days < 0 ? "neg" : days <= 30 ? "warn" : "pos";
+    }
+    string StateText(FleetDocument d)
+    {
+        if (d.ExpiresAt is null) return "بلا تاريخ";
+        var days = (d.ExpiresAt.Value.Date - today).Days;
+        if (days < 0) return "منتهٍ منذ " + Fmt.Int(-days) + " يوم";
+        if (days <= 30) return "ينتهي بعد " + Fmt.Int(days) + " يوم";
+        return "سارٍ (" + Fmt.Int(days) + " يوم)";
+    }
+    var expiring = Model.Documents.Count(d => State(d) is "neg" or "warn");
+}
+<div class="card">
+    <div class="ptop">
+        <div>
+            <h1>📄 مستندات الأسطول (@Fmt.Int(Model.Documents.Count))</h1>
+        </div>
+        <div class="row">
+            @if (Model.CanManage)
+            {
+                <button type="button" class="btn or" onclick="openBox()">＋ مستند جديد</button>
+            }
+        </div>
+    </div>
+    <p class="sub">هذه الشاشة تسجّل نوع المستند ورقمه وتاريخ انتهائه وحالته، ويمكن إضافة رابط المستند (http أو https) ليُفتح في تبويب جديد بزر «فتح المستند». لا تُرفع ملفات إلى النظام.</p>
+    @if (expiring > 0)
+    {
+        <p class="sub" style="color:#b91c1c;font-weight:700">تنبيه: @Fmt.Int(expiring) مستندًا منتهٍ أو ينتهي خلال ٣٠ يومًا.</p>
+    }
+    @if (Model.Documents.Count == 0)
+    {
+        <p class="sub">لا توجد مستندات مسجّلة بعد.</p>
+    }
+    else
+    {
+        <div class="tw">
+            <table>
+                <thead><tr><th>الجهة</th><th>النوع</th><th>الرقم</th><th>ينتهي</th><th>الحالة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var d in Model.Documents)
+                {
+                    var state = State(d);
+                    <tr>
+                        <td data-l="الجهة">@Model.OwnerName(d)</td>
+                        <td data-l="النوع">@d.Kind</td>
+                        <td data-l="الرقم" dir="ltr">@(string.IsNullOrWhiteSpace(d.Number) ? "—" : d.Number)</td>
+                        <td data-l="ينتهي" dir="ltr">@(d.ExpiresAt is null ? "—" : Fmt.Date(d.ExpiresAt.Value))</td>
+                        <td data-l="الحالة" class="@state">@StateText(d)</td>
+                        <td>
+                            <div class="row">
+                                @if (!string.IsNullOrWhiteSpace(d.Url))
+                                {
+                                    <a class="btn sm or" href="@d.Url" target="_blank" rel="noopener noreferrer">فتح المستند</a>
+                                }
+                                @if (Model.CanManage)
+                                {
+                                    <button type="button" class="btn sm gray"
+                                            data-id="@d.Id" data-owner="@d.OwnerType" data-ownerid="@d.OwnerId"
+                                            data-kind="@d.Kind" data-number="@d.Number"
+                                            data-expires="@(d.ExpiresAt?.ToString("yyyy-MM-dd"))" data-url="@d.Url"
+                                            data-note="@d.Note" onclick="editDoc(this)">تعديل</button>
+                                    <form method="post" asp-action="DeleteDocument" onsubmit="return confirm('حذف المستند؟')">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@d.Id" />
+                                        <button type="submit" class="btn sm red">حذف</button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@* البند ٢١: وثائق التأمين وأقساطها — متابعة السداد *@
+<div class="card" style="margin-top:12px">
+    <div class="card-head"><div>
+        <h3 class="card-title">🛡️ وثائق التأمين وأقساطها</h3>
+        <div class="card-sub">وثيقة لكل حافلة بأقساطها وتواريخها؛ سداد القسط يُسجَّل مصروفًا على خزينة مكتب الحافلة.</div>
+    </div></div>
+    @if (Model.Policies.Count == 0)
+    {
+        <p class="sub">لا وثائق تأمين مسجّلة بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>الشركة</th><th>الوثيقة</th><th>من</th><th>إلى</th><th>الإجمالي</th><th>المسدَّد</th><th>المتبقي</th><th>الأقساط</th></tr></thead>
+                <tbody>
+                @foreach (var pol in Model.Policies)
+                {
+                    var bus = Model.Buses.FirstOrDefault(b => b.Id == pol.BusId);
+                    var paidCount = pol.Installments.Count(i => i.PaidAtUtc is not null);
+                    <tr>
+                        <td data-l="الحافلة">@(bus?.Number ?? "—")</td>
+                        <td data-l="الشركة">@pol.Company</td>
+                        <td data-l="الوثيقة" dir="ltr">@(pol.PolicyNumber ?? "—")</td>
+                        <td data-l="من">@Fmt.Date(pol.StartDate)</td>
+                        <td data-l="إلى">@Fmt.Date(pol.EndDate)</td>
+                        <td data-l="الإجمالي" class="num">@Fmt.Money(pol.TotalPremium)</td>
+                        <td data-l="المسدَّد" class="num">@Fmt.Money(pol.PaidTotal)</td>
+                        <td data-l="المتبقي" class="num" style="font-weight:800;color:@(pol.RemainingTotal > 0 ? "#b42318" : "#0f7a3d")">@Fmt.Money(pol.RemainingTotal)</td>
+                        <td data-l="الأقساط" class="num">@Fmt.Int(paidCount) / @Fmt.Int(pol.InstallmentCount)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.DueInstallments.Count > 0)
+        {
+            <div class="sech" style="margin:14px 0 8px;font-weight:800;color:#0f2a4a">أقساط مستحقة (الأقرب أولًا)</div>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>الاستحقاق</th><th>الحافلة</th><th>الشركة</th><th>القسط</th><th>المبلغ</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach (var row in Model.DueInstallments)
+                    {
+                        var b2 = Model.Buses.FirstOrDefault(x => x.Id == row.Policy.BusId);
+                        <tr>
+                            <td data-l="الاستحقاق">@Fmt.Date(row.Inst.DueDate)</td>
+                            <td data-l="الحافلة">@(b2?.Number ?? "—")</td>
+                            <td data-l="الشركة">@row.Policy.Company</td>
+                            <td data-l="القسط" class="num">@row.Inst.Seq / @row.Policy.InstallmentCount</td>
+                            <td data-l="المبلغ" class="num">@Fmt.Money(row.Inst.Amount)</td>
+                            <td>
+                                @if (Model.CanManage)
+                                {
+                                    <form method="post" asp-action="PayInstallment" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@row.Inst.Id" />
+                                        <button class="btn sm or">سداد</button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+    @if (Model.CanManage)
+    {
+        <form method="post" asp-action="CreatePolicy" class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+            @Html.AntiForgeryToken()
+            <select name="busId" required style="max-width:170px">
+                @foreach (var b in Model.Buses) { <option value="@b.Id">حافلة @b.Number</option> }
+            </select>
+            <input name="company" placeholder="شركة التأمين" required style="max-width:170px" />
+            <input name="policyNumber" placeholder="رقم الوثيقة" dir="ltr" style="max-width:150px" />
+            <input name="start" type="date" lang="en-GB" title="من" style="max-width:150px" />
+            <input name="end" type="date" lang="en-GB" title="إلى" style="max-width:150px" />
+            <input name="totalPremium" type="number" step="0.5" min="0.5" placeholder="القيمة" required style="max-width:120px" />
+            <input name="count" type="number" min="1" max="24" value="1" title="عدد الأقساط" style="max-width:100px" />
+            <button class="btn or">＋ وثيقة تأمين</button>
+        </form>
+    }
+</div>
+
+@* البند ٢٥: إعدادات التراخيص وأنواعها ومدد التنبيه *@
+@if (Model.LicenceSettings is { } ls)
+{
+    <div class="card" style="margin-top:12px">
+        <div class="card-head"><div>
+            <h3 class="card-title">⚙️ إعدادات التراخيص ومدد التنبيه</h3>
+            <div class="card-sub">أنواع التراخيص التي تتابعها وعدد الأيام قبل الانتهاء التي تُنبَّه فيها؛ تُستخدم في جدول «تراخيص تنتهي قريبًا» أدناه.</div>
+        </div></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            @foreach (var t in ls.Types)
+            {
+                <span class="btn sm gray">@t</span>
+            }
+            <span class="btn sm gray">مدة التنبيه: @Fmt.Int(ls.AlertDays) يومًا</span>
+        </div>
+        @if (Model.LicenceExpiring.Count == 0)
+        {
+            <p class="sub">لا تراخيص تنتهي خلال @Fmt.Int(ls.AlertDays) يومًا.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>المستند</th><th>الجهة</th><th>النوع</th><th>الرقم</th><th>ينتهي</th><th>المتبقي</th></tr></thead>
+                    <tbody>
+                    @foreach (var d in Model.LicenceExpiring)
+                    {
+                        var left = d.ExpiresAt is null ? 0 : (d.ExpiresAt.Value.Date - today).Days;
+                        <tr>
+                            <td data-l="المستند" class="small" dir="ltr">@(d.Number ?? "—")</td>
+                            <td data-l="الجهة" class="small">@Model.OwnerName(d)</td>
+                            <td data-l="النوع" class="small">@d.Kind</td>
+                            <td data-l="الرقم" class="small" dir="ltr">@(d.Number ?? "—")</td>
+                            <td data-l="ينتهي" class="small">@(d.ExpiresAt is null ? "—" : Fmt.Date(d.ExpiresAt.Value))</td>
+                            <td data-l="المتبقي" class="small" style="font-weight:700;color:@(left < 0 ? "#b42318" : "#b54708")">@(left < 0 ? "منتهٍ منذ " + Fmt.Int(-left) + " يوم" : Fmt.Int(left) + " يوم")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (Model.CanManage)
+        {
+            <form method="post" asp-action="SaveLicenceSettings" class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+                @Html.AntiForgeryToken()
+                <input name="types" value="@string.Join("، ", ls.Types)" placeholder="أنواع التراخيص مفصولة بفاصلة" style="max-width:420px" />
+                <input name="alertDays" type="number" min="1" max="365" value="@ls.AlertDays" title="مدة التنبيه بالأيام" style="max-width:130px" />
+                <button class="btn or">حفظ الإعدادات</button>
+            </form>
+        }
+    </div>
+}
+
+@* البند ٢٤: موازنة التراخيص مقابل الفعلي *@
+@if (Model.LicenceBudget is { } lb)
+{
+    <div class="card" style="margin-top:12px">
+        <div class="card-head"><div>
+            <h3 class="card-title">📊 موازنة التراخيص مقابل الفعلي — @lb.Year</h3>
+            <div class="card-sub">المبلغ المخطط لسنة @lb.Year مقابل ما سُجّل فعله من مصروفات فئة «تراخيص» (غير الملغاة) داخل السنة.</div>
+        </div></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <span class="btn sm gray">المخطط: @Fmt.Money(lb.Planned)</span>
+            <span class="btn sm gray">الفعلي: @Fmt.Money(lb.Actual) (@Fmt.Int(lb.ExpensesCount) مصروف)</span>
+            <span class="btn sm gray" style="font-weight:800;color:@(lb.Remaining < 0 ? "#b42318" : "#0f7a3d")">المتبقي: @Fmt.Money(lb.Remaining)</span>
+            <span class="btn sm gray" style="font-weight:800;color:@(lb.Percent > 100 ? "#b42318" : "#0f2a4a")">الاستهلاك: @Fmt.Int(lb.Percent)٪</span>
+        </div>
+        <div style="height:10px;background:#e9eef5;border-radius:6px;overflow:hidden;max-width:520px">
+            <div style="height:10px;width:@(Math.Min(100, Math.Max(0, lb.Percent)))%;background:@(lb.Percent > 100 ? "#b42318" : lb.Percent > 80 ? "#b54708" : "#0f7a3d")"></div>
+        </div>
+        @if (Model.CanManage)
+        {
+            <form method="post" asp-action="SaveLicenceBudget" class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="year" value="@lb.Year" />
+                <input name="amount" type="number" step="0.5" min="0" value="@lb.Planned.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" placeholder="المبلغ المخطط للسنة" style="max-width:180px" required />
+                <button class="btn or">حفظ الموازنة</button>
+            </form>
+        }
+    </div>
+}
+
+@* البند ٢٣: الحوادث والتعويضات — مستند لكل حادث، وترحيل الأضرار مصروفًا بزر صريح *@
+<div class="card" style="margin-top:12px">
+    <div class="card-head"><div>
+        <h3 class="card-title">🚨 الحوادث والتعويضات</h3>
+        <div class="card-sub">حادث لكل مركبة بمحضره وطرفه المسؤول وقيمة أضراره وتعويضه المستحق لنا؛ وترحيل الأضرار مصروفًا على خزينة مكتب المركبة بزر صريح ومرة واحدة.</div>
+    </div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <span class="btn sm gray">مفتوحة: @Fmt.Int(Model.Accidents.Count(a => a.Status == CodeBus.Core.Domain.AccidentStatus.Open))</span>
+        <span class="btn sm gray">إجمالي الأضرار: @Fmt.Money(Model.Accidents.Sum(a => a.DamageCost))</span>
+        <span class="btn sm gray">تعويض مستحق لنا: @Fmt.Money(Model.Accidents.Sum(a => a.CompensationDue))</span>
+        <span class="btn sm gray">محصَّل: @Fmt.Money(Model.Accidents.Sum(a => a.CompensationPaid))</span>
+    </div>
+    @if (Model.Accidents.Count == 0)
+    {
+        <p class="sub">لا حوادث مسجّلة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>المستند</th><th>التاريخ</th><th>الحافلة</th><th>السائق</th><th>المكان</th><th>الطرف المسؤول</th><th>الأضرار</th><th>تعويض لنا</th><th>محصَّل</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+                <tbody>
+                @foreach (var a in Model.Accidents)
+                {
+                    var bus = Model.Buses.FirstOrDefault(b => b.Id == a.BusId);
+                    var drv = Model.Drivers.FirstOrDefault(d => d.Id == a.DriverId);
+                    <tr>
+                        <td data-l="المستند" class="small" dir="ltr">@a.Number</td>
+                        <td data-l="التاريخ" class="small">@Fmt.Date(a.OccurredAtUtc)</td>
+                        <td data-l="الحافلة" class="small">@(bus?.Number ?? "—")</td>
+                        <td data-l="السائق" class="small">@(drv?.FullName ?? "—")</td>
+                        <td data-l="المكان" class="small">@(a.Location ?? "—")</td>
+                        <td data-l="الطرف المسؤول" class="small">@CodeBus.Core.Domain.FleetAccident.FaultName(a.Fault)</td>
+                        <td data-l="الأضرار" class="num">@Fmt.Money(a.DamageCost)</td>
+                        <td data-l="تعويض لنا" class="num">@Fmt.Money(a.CompensationDue)</td>
+                        <td data-l="محصَّل" class="num">@Fmt.Money(a.CompensationPaid)</td>
+                        <td data-l="الحالة" class="small">@(a.Status == CodeBus.Core.Domain.AccidentStatus.Open ? "مفتوح" : "مغلق")</td>
+                        <td>
+                            @if (Model.CanManage && a.Status == CodeBus.Core.Domain.AccidentStatus.Open)
+                            {
+                                <div class="row" style="gap:4px;flex-wrap:wrap">
+                                    @if (a.ExpenseId is null && a.DamageCost > 0)
+                                    {
+                                        <form method="post" asp-action="PostAccidentDamage" style="display:inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@a.Id" />
+                                            <button class="btn sm or" onclick="return confirm('ترحيل قيمة الأضرار مصروفًا على خزينة مكتب المركبة؟');">ترحيل الأضرار</button>
+                                        </form>
+                                    }
+                                    else if (a.ExpenseId is not null)
+                                    {
+                                        <span class="small" style="color:#0f7a3d">مُرحَّلة</span>
+                                    }
+                                    <form method="post" asp-action="CloseAccident" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@a.Id" />
+                                        <button class="btn sm gray" onclick="return confirm('إغلاق الحادث؟');">إغلاق</button>
+                                    </form>
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.CanManage)
+    {
+        <form method="post" asp-action="CreateAccident" class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+            @Html.AntiForgeryToken()
+            <select name="BusId" required style="max-width:170px">
+                @foreach (var b in Model.Buses) { <option value="@b.Id">حافلة @b.Number</option> }
+            </select>
+            <select name="DriverId" style="max-width:170px">
+                <option value="">بلا سائق</option>
+                @foreach (var d in Model.Drivers) { <option value="@d.Id">@d.FullName</option> }
+            </select>
+            <input name="Date" type="date" lang="en-GB" title="تاريخ الحادث" style="max-width:150px" />
+            <input name="Time" type="time" title="وقت الحادث" style="max-width:120px" />
+            <input name="Location" placeholder="المكان" style="max-width:170px" />
+            <input name="Description" placeholder="وصف الحادث" required style="max-width:240px" />
+            <input name="OtherParty" placeholder="الطرف الآخر" style="max-width:170px" />
+            <input name="PoliceReportNo" placeholder="رقم المحضر" dir="ltr" style="max-width:140px" />
+            <select name="Fault" title="الطرف المسؤول" style="max-width:140px">
+                <option value="0">غير محدد</option>
+                <option value="1">سائقنا</option>
+                <option value="2">الطرف الآخر</option>
+            </select>
+            <input name="DamageCost" type="number" step="0.5" min="0" placeholder="قيمة الأضرار" style="max-width:130px" />
+            <input name="CompensationDue" type="number" step="0.5" min="0" placeholder="تعويض لنا" style="max-width:130px" />
+            <input name="CompensationPaid" type="number" step="0.5" min="0" placeholder="محصَّل" style="max-width:120px" />
+            <button class="btn or">＋ تسجيل حادث</button>
+        </form>
+    }
+</div>
+
+@* البند ٢٠: مصروفات التراخيص والتأمين — تُسجَّل كمصروف «تراخيص» وتُحلَّل *@
+<div class="card" style="margin-top:12px">
+    <div class="card-head"><div>
+        <h3 class="card-title">💷 مصروفات التراخيص والتأمين</h3>
+        <div class="card-sub">كل مصروف ترخيص أو تأمين يُسجَّل مصروفًا على حافلته ويُقيَّد على خزينة مكتبها، ويظهر هنا محلَّلًا.</div>
+    </div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <span class="btn sm gray">عدد المصروفات: @Fmt.Int(Model.LicenceExpenses.Count)</span>
+        <span class="btn sm gray">الإجمالي: @Fmt.Money(Model.LicenceTotal)</span>
+    </div>
+    @if (Model.LicenceExpenses.Count == 0)
+    {
+        <p class="sub">لا مصروفات تراخيص مسجّلة بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>التاريخ</th><th>الحافلة</th><th>البيان</th><th>المبلغ</th></tr></thead>
+                <tbody>
+                @foreach (var e in Model.LicenceExpenses)
+                {
+                    var b = Model.Buses.FirstOrDefault(x => x.Id == e.BusId);
+                    <tr>
+                        <td data-l="التاريخ">@Fmt.Date(e.OccurredAtUtc)</td>
+                        <td data-l="الحافلة">@(b?.Number ?? "—")</td>
+                        <td data-l="البيان">@e.Note</td>
+                        <td data-l="المبلغ" class="num">@Fmt.Money(e.Amount)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.CanManage)
+    {
+        <form method="post" asp-action="SaveLicenceExpense" class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+            @Html.AntiForgeryToken()
+            <select name="busId" required style="max-width:190px">
+                @foreach (var b in Model.Buses) { <option value="@b.Id">حافلة @b.Number</option> }
+            </select>
+            <select name="kind" style="max-width:190px">
+                <option value="رخصة">رخصة</option>
+                <option value="تأمين">تأمين</option>
+                <option value="فحص فني">فحص فني</option>
+                <option value="أخرى">أخرى</option>
+            </select>
+            <input name="amount" type="number" step="0.5" min="0.5" placeholder="المبلغ" required style="max-width:140px" />
+            <input name="note" placeholder="ملاحظة" style="max-width:220px" />
+            <button class="btn or">＋ تسجيل مصروف</button>
+        </form>
+    }
+</div>
+
+@* البند ٢٢: طلبات تجديد الرخص والتأمين — تُتابَع حتى الإنجاز *@
+<div class="card" style="margin-top:12px">
+    <div class="card-head"><div>
+        <h3 class="card-title">🔁 طلبات تجديد الرخص والتأمين</h3>
+        <div class="card-sub">طلب يُفتح على حافلة أو على مستند قائم ويُتابَع حتى الإنجاز، ويُحدَّث تاريخ انتهاء المستند عند إدخال التاريخ الجديد.</div>
+    </div></div>
+    @{
+        var openCount = Model.Renewals.Count(r => r.Status == CodeBus.Core.Domain.RenewalStatus.Open);
+        var doneCount = Model.Renewals.Count(r => r.Status == CodeBus.Core.Domain.RenewalStatus.Done);
+    }
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <span class="btn sm gray">مفتوحة: @Fmt.Int(openCount)</span>
+        <span class="btn sm gray">منجزة: @Fmt.Int(doneCount)</span>
+    </div>
+    @if (Model.Renewals.Count == 0)
+    {
+        <p class="sub">لا طلبات تجديد بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>النوع</th><th>الانتهاء الحالي</th><th>الحالة</th><th>تاريخ الطلب</th><th>الانتهاء الجديد</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Renewals)
+                {
+                    var bus = Model.Buses.FirstOrDefault(b => b.Id == r.BusId);
+                    <tr>
+                        <td data-l="الحافلة">@(bus?.Number ?? ("#" + r.BusId))</td>
+                        <td data-l="النوع">@r.Kind</td>
+                        <td data-l="الانتهاء الحالي">@(r.CurrentExpiry is null ? "—" : Fmt.Date(r.CurrentExpiry.Value))</td>
+                        <td data-l="الحالة">
+                            @if (r.Status == CodeBus.Core.Domain.RenewalStatus.Open) { <b style="color:#b45309">مفتوح</b> }
+                            else if (r.Status == CodeBus.Core.Domain.RenewalStatus.Done) { <b class="pos">أُنجز</b> }
+                            else { <span class="sub">ملغى</span> }
+                        </td>
+                        <td data-l="تاريخ الطلب">@Fmt.Date(r.RequestedAtUtc)</td>
+                        <td data-l="الانتهاء الجديد">@(r.NewExpiry is null ? "—" : Fmt.Date(r.NewExpiry.Value))</td>
+                        <td style="white-space:nowrap">
+                            @if (Model.CanManage && r.Status == CodeBus.Core.Domain.RenewalStatus.Open)
+                            {
+                                <form method="post" asp-action="CompleteRenewal" class="row" style="gap:4px;display:inline-flex">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@r.Id" />
+                                    <input name="newExpiry" type="date" lang="en-GB" style="max-width:150px" />
+                                    <button class="btn sm or">أُنجز</button>
+                                </form>
+                                <form method="post" asp-action="CancelRenewal" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@r.Id" />
+                                    <button class="btn sm gray">إلغاء</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Model.CanManage)
+    {
+        <form method="post" asp-action="RequestRenewal" class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+            @Html.AntiForgeryToken()
+            <select name="busId" required style="max-width:200px">
+                @foreach (var b in Model.Buses) { <option value="@b.Id">حافلة @b.Number</option> }
+            </select>
+            <select name="kind" style="max-width:190px">
+                @foreach (var k in CodeBus.Core.Domain.FleetDocument.Kinds) { <option value="@k">@k</option> }
+            </select>
+            <input name="currentExpiry" type="date" lang="en-GB" title="الانتهاء الحالي" style="max-width:170px" />
+            <input name="note" placeholder="ملاحظة" style="max-width:220px" />
+            <button class="btn or">＋ طلب تجديد</button>
+        </form>
+    }
+</div>
+
+@if (Model.CanManage)
+{
+    <div class="modal" id="docBox">
+        <div class="mbox" style="background:#fff;max-width:560px;width:100%;padding:16px">
+            <form method="post" asp-action="SaveDocument">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="docId" value="0" />
+                <h3 style="margin:0 0 10px">مستند</h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label>الجهة
+                        <select name="OwnerType" id="docOwner" onchange="syncOwners()">
+                            <option value="bus">حافلة</option>
+                            <option value="driver">سائق</option>
+                        </select>
+                    </label>
+                    <label>المستند له
+                        <select name="OwnerId" id="docOwnerId">
+                            @foreach (var b in Model.Buses) { <option value="@b.Id" data-kind="bus">حافلة @b.Number</option> }
+                            @foreach (var dr in Model.Drivers) { <option value="@dr.Id" data-kind="driver">سائق @dr.FullName</option> }
+                        </select>
+                    </label>
+                    <label>النوع
+                        <select name="Kind" id="docKind">
+                            @foreach (var k in CodeBus.Core.Domain.FleetDocument.Kinds) { <option value="@k">@k</option> }
+                        </select>
+                    </label>
+                    <label>رقم المستند<input name="Number" id="docNumber" dir="ltr" /></label>
+                    <label>تاريخ الانتهاء<input name="ExpiresAt" id="docExpires" type="date" lang="en-GB" /></label>
+                    <label>رابط المستند (اختياري)<input name="Url" id="docUrl" dir="ltr" placeholder="https://" /></label>
+                    <label>ملاحظة<input name="Note" id="docNote" /></label>
+                </div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox()">إغلاق</button>
+                    <button type="submit" class="btn or">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+<script>
+    function openBox() { var b = document.getElementById('docBox'); if (b) b.classList.add('show'); }
+    function closeBox() { var b = document.getElementById('docBox'); if (b) b.classList.remove('show'); }
+    function syncOwners() {
+        var owner = document.getElementById('docOwner');
+        var sel = document.getElementById('docOwnerId');
+        if (!owner || !sel) return;
+        var type = owner.value;
+        var first = null;
+        for (var i = 0; i < sel.options.length; i++) {
+            var match = sel.options[i].dataset.kind === type;
+            sel.options[i].hidden = !match;
+            if (match && first === null) first = sel.options[i].value;
+        }
+        if (first !== null) sel.value = first;
+    }
+    function editDoc(b) {
+        document.getElementById('docId').value = b.dataset.id;
+        document.getElementById('docOwner').value = b.dataset.owner || 'bus';
+        syncOwners();
+        document.getElementById('docOwnerId').value = b.dataset.ownerid;
+        document.getElementById('docKind').value = b.dataset.kind || 'أخرى';
+        document.getElementById('docNumber').value = b.dataset.number || '';
+        document.getElementById('docExpires').value = b.dataset.expires || '';
+        document.getElementById('docUrl').value = b.dataset.url || '';
+        document.getElementById('docNote').value = b.dataset.note || '';
+        openBox();
+    }
+    if (document.getElementById('docOwner')) syncOwners();
+</script>
+}

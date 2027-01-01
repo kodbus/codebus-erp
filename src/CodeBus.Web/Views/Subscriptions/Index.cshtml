@@ -1,0 +1,212 @@
+@model SubscriptionsViewModel
+@using CodeBus.Core.Services
+@{
+    ViewData["Title"] = "الاشتراكات";
+    var today = DateTime.UtcNow.Date;
+    string label(string st) => SubscriptionService.StatusLabel(st);
+    string cls(string st) => SubscriptionService.StatusClass(st);
+}
+<div class="ptop">
+    <div>
+        <h1>🎟️ الاشتراكات</h1>
+        <div class="sub">باقات بمدة ورصيد رحلات على كل الخطوط — يُقيَّد المبلغ عند البيع فقط</div>
+    </div>
+    <div class="row">
+        @if (Model.CanFinance)
+        {
+            <button type="button" class="btn ghost" onclick="openBox('pkgBox')">🎟️ باقة</button>
+        }
+        @if (Model.CanSell)
+        {
+            <button type="button" class="btn or" onclick="openSell()">＋ اشتراك جديد</button>
+        }
+    </div>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><span>اشتراكات سارية</span><b>@Fmt.Int(Model.ActiveCount)</b></div>
+    <div class="kpi"><span>رحلات متبقية</span><b>@Fmt.Int(Model.TripsLeft)</b></div>
+    <div class="kpi"><span>مبيع هذا الشهر</span><b>@Fmt.Money(Model.SoldThisMonth)</b></div>
+    <div class="kpi"><span>تنتهي خلال ٧ أيام</span><b class="@(Model.SoonCount > 0 ? "neg" : "")">@Fmt.Int(Model.SoonCount)</b></div>
+</div>
+
+@if (Model.SoonCount > 0)
+{
+    <div class="card" style="background:#fff7ed;border:1px solid #fed7aa"><b>تنبيه:</b> @Fmt.Int(Model.SoonCount) اشتراك ينتهي خلال ٧ أيام — راجع القائمة أدناه.</div>
+}
+
+<div class="card">
+    <div class="tw">
+        <table>
+            <thead><tr><th>العميل</th><th>الهاتف</th><th>الباقة</th><th>من</th><th>إلى</th><th>المتبقي</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @if (Model.Subscriptions.Count == 0)
+            {
+                <tr><td colspan="8">لا اشتراكات بعد</td></tr>
+            }
+            else
+            {
+                foreach (var s in Model.Subscriptions)
+                {
+                    var st = Model.StatusOf(s);
+                    <tr>
+                        <td data-l="العميل"><b>@s.CustomerName</b></td>
+                        <td data-l="الهاتف" dir="ltr">@s.Phone</td>
+                        <td data-l="الباقة">@s.PackageName</td>
+                        <td data-l="من">@Fmt.Date(s.StartDate)</td>
+                        <td data-l="إلى">@Fmt.Date(s.EndDate)</td>
+                        <td data-l="المتبقي"><b>@Fmt.Int(s.TripsLeft)</b> / @Fmt.Int(s.Trips)</td>
+                        <td data-l="الحالة"><span class="tag @cls(st)">@label(st)</span></td>
+                        <td>
+                            @if (Model.CanFinance && st is not ("cancelled" or "refunded"))
+                            {
+                                <form method="post" asp-action="Cancel" onsubmit="return confirm('إلغاء الاشتراك وردّ الباقي؟')">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@s.Id" />
+                                    <input type="hidden" name="refund" value="true" />
+                                    <button type="submit" class="btn sm gray">إلغاء وردّ</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <b>الباقات</b>
+    <div class="tw" style="margin-top:8px">
+        <table>
+            <thead><tr><th>الباقة</th><th>المدة</th><th>السعر</th><th>رحلات</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @if (Model.Packages.Count == 0)
+            {
+                <tr><td colspan="6">لا باقات — أضف باقة أولًا</td></tr>
+            }
+            else
+            {
+                foreach (var p in Model.Packages)
+                {
+                    <tr>
+                        <td data-l="الباقة"><b>@p.Name</b></td>
+                        <td data-l="المدة">@CodeBus.Core.Domain.SubscriptionPackage.MonthLabel(p.Months)</td>
+                        <td data-l="السعر">@Fmt.Money(p.Price)</td>
+                        <td data-l="رحلات">@Fmt.Int(p.Trips)</td>
+                        <td data-l="الحالة">@if (p.IsActive) { <span class="tag ok">مفعّلة</span> } else { <span class="tag bad">موقوفة</span> }</td>
+                        <td>
+                            @if (Model.CanFinance)
+                            {
+                                <button type="button" class="btn sm gray"
+                                        data-id="@p.Id" data-name="@p.Name" data-months="@p.Months"
+                                        data-price="@p.Price.ToString("0.##")" data-trips="@p.Trips" data-active="@(p.IsActive ? "1" : "0")"
+                                        onclick="editPkg(this)">تعديل</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (Model.CanFinance)
+{
+    <div class="modal" id="pkgBox">
+        <div class="mbox" style="background:#fff;max-width:520px;width:100%;padding:16px">
+            <form method="post" asp-action="SavePackage">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="pkId" value="0" />
+                <h3 style="margin:0 0 10px">باقة</h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label>اسم الباقة<input name="Name" id="pkName" required /></label>
+                    <label>المدة (أشهر)<input name="Months" id="pkMonths" type="number" min="1" max="24" value="1" required /></label>
+                    <label>السعر<input name="Price" id="pkPrice" type="number" step="0.01" min="0" required /></label>
+                    <label>عدد الرحلات<input name="Trips" id="pkTrips" type="number" min="1" required /></label>
+                    <label>مفعّلة
+                        <select name="Active" id="pkActive">
+                            <option value="true">مفعّلة</option>
+                            <option value="false">موقوفة</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('pkgBox')">إغلاق</button>
+                    <button type="submit" class="btn or">حفظ</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.CanSell)
+{
+    <div class="modal" id="sellBox">
+        <div class="mbox" style="background:#fff;max-width:620px;width:100%;padding:16px">
+            <form method="post" asp-action="Sell">
+                @Html.AntiForgeryToken()
+                <h3 style="margin:0 0 10px">اشتراك جديد</h3>
+                <div class="grid" style="grid-template-columns:1fr 1fr">
+                    <label class="big">اسم العميل<input name="CustomerName" id="sbName" required /></label>
+                    <label class="big">رقم الهاتف<input name="Phone" id="sbPhone" type="tel" dir="ltr" required /></label>
+                    <label>الباقة
+                        <select name="PackageId" id="sbPkg" onchange="pickPkg()">
+                            @foreach (var p in Model.Packages.Where(x => x.IsActive))
+                            {
+                                <option value="@p.Id" data-price="@p.Price.ToString("0.##")" data-trips="@p.Trips">@p.Name · @Fmt.Money(p.Price) · @Fmt.Int(p.Trips) رحلة</option>
+                            }
+                        </select>
+                    </label>
+                    <label>تاريخ البداية<input name="StartDate" id="sbStart" type="date" lang="en-GB" value="@today.ToString("yyyy-MM-dd")" /></label>
+                    <label>عدد الرحلات<input name="Trips" id="sbTrips" type="number" min="1" required /></label>
+                    <label>السعر<input name="Price" id="sbPrice" type="number" step="0.01" min="0" required /></label>
+                    <label>طريقة الدفع
+                        <select name="PaymentMethod" id="sbPay">
+                            <option value="نقدي">نقدي</option>
+                            <option value="تحويل">تحويل</option>
+                            <option value="محفظة">محفظة</option>
+                        </select>
+                    </label>
+                </div>
+                <label style="margin-top:8px">بنود الاشتراك (تظهر في بطاقة العميل وفي الإيصال)
+                    <textarea name="Terms" id="sbTerms" rows="2" maxlength="200" placeholder="مثال: على كل الخطوط · غير قابلة للاسترداد بعد الاستخدام"></textarea>
+                </label>
+                <p class="sub" style="font-size:13px">المبلغ يُقيَّد في الخزينة مرة واحدة عند البيع، ويُخصم رصيد الرحلات عند كل حجز باشتراك. الاشتراك شخصي: يُطابَق رقم الهاتف والاسم للراكب عند كل حجز، والتحقق من الهوية بالبطاقة يدويًا.</p>
+                <div class="row" style="justify-content:flex-end;margin-top:12px">
+                    <button type="button" class="btn gray" onclick="closeBox('sellBox')">رجوع</button>
+                    <button type="submit" class="btn or">بيع الاشتراك</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@section Scripts {
+<script>
+    // openBox/closeBox معرَّفتان عامَّتين في التخطيط (تفتحان النافذة منبثقة).
+    function pickPkg() {
+        var sel = document.getElementById('sbPkg');
+        if (!sel || sel.selectedIndex < 0) return;
+        var o = sel.options[sel.selectedIndex];
+        document.getElementById('sbTrips').value = o.dataset.trips || '';
+        document.getElementById('sbPrice').value = o.dataset.price || '';
+    }
+    function openSell() {
+        if (document.getElementById('sbPkg').options.length === 0) { alert('أضف باقة أولًا من زر «باقة»'); return; }
+        pickPkg();
+        openBox('sellBox');
+    }
+    function editPkg(b) {
+        document.getElementById('pkId').value = b.dataset.id;
+        document.getElementById('pkName').value = b.dataset.name || '';
+        document.getElementById('pkMonths').value = b.dataset.months || 1;
+        document.getElementById('pkPrice').value = b.dataset.price || '';
+        document.getElementById('pkTrips').value = b.dataset.trips || '';
+        document.getElementById('pkActive').value = b.dataset.active === '1' ? 'true' : 'false';
+        openBox('pkgBox');
+    }
+</script>
+}

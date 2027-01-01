@@ -1,0 +1,443 @@
+@model RoutesViewModel
+@{
+    ViewData["Title"] = "الخطوط والمحطات والأسعار";
+    var mode = Model.Mode;
+    var stations = Model.Stations;
+}
+@if (TempData["Success"] is string okMsg)
+{
+    <div class="alert alert-ok">@okMsg</div>
+}
+@if (TempData["Error"] is string errMsg)
+{
+    <div class="alert alert-err">@errMsg</div>
+}
+<div class="ptop">
+    <div>
+        <h1>الخطوط والمحطات والأسعار</h1>
+        <div class="sub">المحطات حسب المحافظة، وجدول الأسعار بين المحطات</div>
+    </div>
+    <div class="row">
+        <button type="button" class="btn btn-primary" onclick="stForm()">+ إضافة محطة</button>
+        <button type="button" class="btn btn-ghost" onclick="rtForm()">+ إضافة خط</button>
+        <button type="button" class="btn btn-ghost" onclick="fmOpen()">💰 تسعير الخطوط</button>
+    </div>
+</div>
+
+<div class="row" style="gap:10px;margin-bottom:12px">
+    <div class="card" style="flex:1;min-width:120px;text-align:center;margin:0"><div style="font-size:26px;font-weight:800;color:#0f2a4a">@Fmt.Int(stations.Count)</div><div class="sub">محطة</div></div>
+    <div class="card" style="flex:1;min-width:120px;text-align:center;margin:0"><div style="font-size:26px;font-weight:800;color:#2563eb">@Fmt.Int(Model.Governorates.Count)</div><div class="sub">محافظة</div></div>
+    <div class="card" style="flex:1;min-width:120px;text-align:center;margin:0"><div style="font-size:26px;font-weight:800;color:#f59e0b">@Fmt.Int(Model.Routes.Count)</div><div class="sub">خط مسعّر</div></div>
+    <div class="card" style="flex:1;min-width:120px;text-align:center;margin:0"><div style="font-size:26px;font-weight:800;color:#16a34a">@Fmt.Int(Model.TripsCount)</div><div class="sub">رحلة</div></div>
+</div>
+
+<div class="card">
+    <div class="ptop" style="margin-bottom:6px">
+        <b>الخطوط المسعّرة</b>
+        <input id="rtq" placeholder="🔍 ابحث باسم محطة" style="max-width:220px" oninput="rtFilter(this.value)" />
+    </div>
+    @if (Model.Routes.Count == 0)
+    {
+        <p class="sub">لا توجد خطوط مسعّرة بعد. اضغط «تسعير الخطوط» واختر محطة الانطلاق ثم أدخل سعر كل وجهة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table" id="rtTable">
+                <thead>
+                    <tr><th>من</th><th>إلى</th><th>المجموعة</th><th>السعر</th><th>سعر مقترح</th><th>المسافة</th><th>المدة</th><th>رحلات</th><th></th></tr>
+                </thead>
+                <tbody>
+                @foreach (var r in Model.Routes.Take(200))
+                {
+                    var fromId = stations.FirstOrDefault(x => x.Name == r.From)?.Id ?? 0;
+                    var toId = stations.FirstOrDefault(x => x.Name == r.To)?.Id ?? 0;
+                    <tr style="@(r.IsActive ? "" : "opacity:.55")">
+                        <td><b>@r.From</b>@if (!r.IsActive) { <span class="badge badge-red" style="margin-inline-start:6px">معطّل</span> }</td>
+                        <td><b>@r.To</b></td>
+                        <td><span class="@CodeBus.Core.Domain.TripGroupRules.BadgeClass(r.Group)">@CodeBus.Core.Domain.TripGroupRules.Label(r.Group)</span></td>
+                        <td class="num"><b style="color:#b45309">@Fmt.Money(r.Fare)</b></td>
+                        <td class="num">
+                            @if (Model.SuggestedFare.TryGetValue(r.Id, out var sug))
+                            {
+                                var diff = sug - r.Fare;
+                                <span title="متوسط أسعار التذاكر المباعة على هذا الخط آخر ٦٠ يومًا">@Fmt.Money(sug)</span>
+                                @if (diff != 0)
+                                {
+                                    <span style="font-size:11px;color:@(diff > 0 ? "#15803d" : "#b91c1c")">@(diff > 0 ? "▲" : "▼") @Fmt.Money(Math.Abs(diff))</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="muted">—</span>
+                            }
+                        </td>
+                        <td>@(r.Km > 0 ? Fmt.Int(r.Km) + " كم" : "—")</td>
+                        <td>@(r.Hours > 0 ? Fmt.Num(r.Hours) + " س" : "—")</td>
+                        <td>@(Model.RouteTrips.TryGetValue(r.Id, out var tc) ? tc : 0)</td>
+                        <td style="white-space:nowrap">
+                            @if (Model.CanManage)
+                            {
+                                <details style="display:inline-block;vertical-align:middle">
+                                    <summary class="btn btn-sm btn-ghost" style="cursor:pointer">تعديل</summary>
+                                    <form method="post" action="/Routes/Edit" style="display:flex;gap:6px;flex-wrap:wrap;align-items:flex-end;margin-top:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@r.Id" />
+                                        <div class="field" style="margin:0;min-width:140px"><label class="small">من</label>
+                                            <select name="fromStationId">
+                                                @foreach (var st in stations)
+                                                {
+                                                    <option value="@st.Id" selected="@(st.Id == fromId)">@st.Name</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="field" style="margin:0;min-width:140px"><label class="small">إلى</label>
+                                            <select name="toStationId">
+                                                @foreach (var st in stations)
+                                                {
+                                                    <option value="@st.Id" selected="@(st.Id == toId)">@st.Name</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="field" style="margin:0;max-width:90px"><label class="small">السعر</label><input name="fare" type="number" step="0.5" min="0" value="@r.Fare.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" /></div>
+                                        <div class="field" style="margin:0;max-width:80px"><label class="small">كم</label><input name="km" type="number" min="0" value="@r.Km" /></div>
+                                        <div class="field" style="margin:0;max-width:80px"><label class="small">ساعة</label><input name="hours" type="number" step="0.25" min="0" value="@r.Hours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" /></div>
+                                        <div class="field" style="margin:0;min-width:110px"><label class="small">المجموعة</label>
+                                            <select name="group">
+                                                <option value="" selected="@(string.IsNullOrEmpty(r.Group))">تلقائي (من مدينة الانطلاق)</option>
+                                                <option value="said" selected="@(r.Group == "said")">الصعيد</option>
+                                                <option value="cairo" selected="@(r.Group == "cairo")">القاهرة</option>
+                                            </select>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary btn-sm">حفظ</button>
+                                    </form>
+                                </details>
+                                <form method="post" action="/Routes/Delete" style="display:inline;margin-inline-start:4px" onsubmit="return confirm('حذف الخط؟ إن كان مستخدمًا في رحلة سارية سيُعطَّل ولا يُحذف.')">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@r.Id" />
+                                    <button type="submit" class="btn btn-sm" style="background:#fee2e2;border-color:#fca5a5;color:#7f1d1d">حذف</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="small muted">للعرض فقط</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (Model.Routes.Count > 200)
+        {
+            <p class="sub">يظهر أول 200 خط. استخدم البحث.</p>
+        }
+    }
+</div>
+
+<div class="card">
+    <div class="ptop" style="margin-bottom:6px">
+        <b>المحطات (@Fmt.Int(stations.Count))</b>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+            @* نفس ترتيب أزرار نسخة جوجل (طلب المالك 23 ديسمبر): إضافة محطة، ترتيب المحافظات، ترتيب المحطات. *@
+            <button type="button" class="btn btn-sm btn-primary" onclick="stForm()">+ إضافة محطة</button>
+            <form method="post" asp-controller="Routes" asp-action="ApplyStationOrder" style="display:inline;margin:0">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-sm btn-ghost"
+                        title="يطبّق ترتيب خط السير كما في نسخة جوجل: الصعيد أولًا ثم القاهرة — بلا حذف ولا تغيير اسم"
+                        onclick="return confirm('تطبيق ترتيب المحطات القياسي على كل المحطات؟ لا يُحذف شيء ولا يتغيّر اسم.')">↕ ترتيب المحطات القياسي</button>
+            </form>
+            <a class="btn btn-sm @(mode == "go" ? "" : "btn-ghost")" asp-controller="Routes" asp-action="Index" asp-route-mode="@(mode == "go" ? "" : "go")">↕ ترتيب المحافظات</a>
+            <a class="btn btn-sm @(mode == "so" ? "" : "btn-ghost")" asp-controller="Routes" asp-action="Index" asp-route-mode="@(mode == "so" ? "" : "so")">↕ @(mode == "so" ? "إنهاء الترتيب" : "ترتيب المحطات")</a>
+            @if (mode == "sel")
+            {
+                <button type="button" class="btn btn-sm btn-ghost" onclick="selUnused()">تحديد غير المستخدمة</button>
+                <button type="submit" form="bulkForm" class="btn btn-sm" id="bulkBtn" disabled>🗑 حذف المحددة (0)</button>
+                <a class="btn btn-sm btn-ghost" asp-controller="Routes" asp-action="Index">إنهاء التحديد</a>
+            }
+            else
+            {
+                <a class="btn btn-sm btn-ghost" asp-controller="Routes" asp-action="Index" asp-route-mode="sel">☑ تحديد عدة محطات</a>
+            }
+        </div>
+    </div>
+
+    @if (mode == "so")
+    {
+        <p class="sub" style="margin:8px 0">حرّك المحطة بالأسهم ▲ ▼ داخل محافظتها. نفس الترتيب يظهر في قوائم اختيار المحطات في الخطوط والرحلات والتذاكر.</p>
+    }
+
+    <form method="post" asp-controller="Routes" asp-action="StationsBulkDelete" id="bulkForm">
+        @Html.AntiForgeryToken()
+        @{
+            // عمود المكتب (قرار المالك ٢٥ ديسمبر): للعرض فقط — يبيّن أي محطة مرتبطة بأي مكتب،
+            // والمحطة بلا مكتب تظهر «—». لا يغيّر أي ربط.
+            var offNames = Model.Offices.ToDictionary(o => o.Id, o => o.Name);
+        }
+        @foreach (var g in Model.StationGroups)
+        {
+            var govName = g.Key;
+            var list = g.ToList();
+            <div style="margin-top:10px">
+                <div class="sub" style="font-weight:700;color:#0f2a4a;margin-bottom:6px">
+                    @govName <span class="badge">@list.Count</span>
+                    @if (mode != "so")
+                    {
+                        <button type="button" class="btn btn-sm btn-primary" style="margin-inline-start:6px" onclick="stForm(0,'@govName')">+ إضافة محطة</button>
+                    }
+                </div>
+                @if (mode == "so" || mode == "go")
+                {
+                    @foreach (var (s, i) in list.Select((s, i) => (s, i)))
+                    {
+                        <div class="row" style="align-items:center;gap:8px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:4px;background:#fff">
+                            <span class="badge">@(i + 1)</span>
+                            <b style="flex:1">@s.Name</b>
+                            @if (mode == "so")
+                            {
+                                <button type="submit" form="moveForm" name="id" value="@s.Id" onclick="setDir(-1)" class="btn btn-sm btn-ghost" disabled="@(i == 0)">▲</button>
+                                <button type="submit" form="moveForm" name="id" value="@s.Id" onclick="setDir(1)" class="btn btn-sm btn-ghost" disabled="@(i == list.Count - 1)">▼</button>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="row" style="gap:6px;flex-wrap:wrap">
+                        @foreach (var s in list)
+                        {
+                            var used = Model.StationUsage.TryGetValue(s.Id, out var useTxt);
+                            <span class="badge" style="font-size:13px;display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px">
+                                @if (mode == "sel")
+                                {
+                                    <input type="checkbox" name="ids" value="@s.Id" style="width:16px;min-height:16px;margin:0" onchange="selCount()" />
+                                }
+                                <span style="cursor:pointer" onclick="stForm(@s.Id,'@govName')">@s.Name</span>
+                                <span class="small" style="font-size:11px;color:@(s.OfficeId is int oid2 && offNames.ContainsKey(oid2) ? "#0f2a4a" : "#94a3b8");font-weight:600"
+                                      title="مكتب المحطة — للعرض فقط">@(s.OfficeId is int oid && offNames.TryGetValue(oid, out var offName) ? offName : "—")</span>
+                                @if (used)
+                                {
+                                    <span title="مستخدمة في @useTxt" style="opacity:.6;font-size:11px">🔒</span>
+                                }
+                                <button type="button" onclick="stForm(@s.Id,'@govName')" title="تعديل المحطة" style="border:0;background:#dbeafe;color:#1d4ed8;border-radius:50%;width:22px;height:22px;padding:0;cursor:pointer;font-size:12px;line-height:1">✎</button>
+                                <button type="submit" form="delForm" name="id" value="@s.Id" title="@(used ? "لا يمكن الحذف: مستخدمة في " + useTxt : "حذف المحطة")"
+                                        style="border:0;background:@(used ? "#cbd5e1" : "#fee2e2");color:@(used ? "#64748b" : "#b91c1c");border-radius:50%;width:22px;height:22px;padding:0;cursor:pointer;font-size:13px;line-height:1"
+                                        disabled="@used">✕</button>
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </form>
+    @if (mode == "go")
+    {
+        <div style="margin-top:12px">
+            <b>ترتيب المحافظات</b>
+            <form method="post" asp-controller="Routes" asp-action="GovMove" id="govForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="direction" id="govDir" value="1" />
+                @foreach (var (g, i) in Model.Governorates.Select((g, i) => (g, i)))
+                {
+                    <div class="row" style="align-items:center;gap:8px;padding:5px 8px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:4px;background:#fff">
+                        <span class="badge">@(i + 1)</span>
+                        <b style="flex:1">@g</b>
+                        <button type="submit" name="name" value="@g" onclick="document.getElementById('govDir').value='-1'" class="btn btn-sm btn-ghost" disabled="@(i == 0)">▲</button>
+                        <button type="submit" name="name" value="@g" onclick="document.getElementById('govDir').value='1'" class="btn btn-sm btn-ghost" disabled="@(i == Model.Governorates.Count - 1)">▼</button>
+                    </div>
+                }
+            </form>
+        </div>
+    }
+</div>
+
+<form method="post" asp-controller="Routes" asp-action="StationMove" id="moveForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="direction" id="moveDir" value="1" />
+</form>
+<form method="post" asp-controller="Routes" asp-action="StationDelete" id="delForm" onsubmit="return confirm('حذف المحطة؟')">
+    @Html.AntiForgeryToken()
+</form>
+
+<div class="modal" id="stModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:560px;width:100%;margin:0">
+        <div class="card-head"><div><h3 class="card-title">محطة</h3></div>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="stClose()">✕</button></div>
+        <form method="post" asp-controller="Routes" asp-action="StationEdit" id="stFormEl">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="st_id" value="0" />
+            <div class="form-grid">
+                <div class="field"><label>اسم المحطة / المدينة</label><input name="name" id="st_n" list="govList" required /></div>
+                <div class="field"><label>المحافظة</label><input name="governorate" id="st_g" list="govList" /></div>
+                <div class="field"><label>موعد المحطة (اختياري)</label><input name="time" id="st_t" type="time" /></div>
+                <div class="field" style="grid-column:1/-1"><label>موقع المحطة (رابط خرائط)</label><input name="mapUrl" id="st_m" dir="ltr" style="text-align:left" placeholder="https://maps.google.com/..." @(Model.CanEditStationMap ? "" : "disabled") /><span class="sub small">يُحفظ مع المحطة، ويظهر في التذكرة مع رمز QR. @(Model.CanEditStationMap ? "المالك والمدير فقط يعدّلانه." : "التعديل للمالك والمدير فقط — لا تملك صلاحية تغييره.")</span></div>
+            </div>
+            <p class="sub" style="margin:6px 0 0">يُحفظ لكل محطة. يظهر في نموذج بيع التذكرة بجوار محطة الصعود. اتركه فارغًا إن لم يكن هناك موعد ثابت.</p>
+            <datalist id="govList">
+                @foreach (var g in Model.Governorates)
+                {
+                    <option>@g</option>
+                }
+            </datalist>
+            <div class="row" style="margin-top:12px;gap:8px">
+                <button class="btn btn-primary" type="submit">حفظ</button>
+                <button class="btn btn-ghost" type="button" onclick="stClose()">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal" id="rtModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:560px;width:100%;margin:0">
+        <div class="card-head"><div><h3 class="card-title">خط</h3></div>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('rtModal').classList.remove('show')">✕</button></div>
+        <form method="post" asp-controller="Routes" asp-action="Add">
+            @Html.AntiForgeryToken()
+            <div class="form-grid">
+                <div class="field"><label>من</label>
+                    <select name="fromStationId" required>
+                        @foreach (var s in stations) { <option value="@s.Id">@s.Name</option> }
+                    </select>
+                </div>
+                <div class="field"><label>إلى</label>
+                    <select name="toStationId" required>
+                        @foreach (var s in stations) { <option value="@s.Id">@s.Name</option> }
+                    </select>
+                </div>
+                <div class="field"><label>سعر التذكرة</label><input name="fare" type="number" step="0.5" min="0" required /></div>
+                <div class="field"><label>المسافة (كم)</label><input name="km" type="number" min="0" value="0" /></div>
+                <div class="field"><label>المدة (ساعات)</label><input name="hours" type="number" step="0.5" min="0" value="0" /></div>
+            </div>
+            <div class="row" style="margin-top:12px;gap:8px">
+                <button class="btn btn-primary" type="submit">حفظ</button>
+                <button class="btn btn-ghost" type="button" onclick="document.getElementById('rtModal').classList.remove('show')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal" id="fmModal" role="dialog" aria-modal="true">
+    <div class="mbox card" style="max-width:640px;width:100%;margin:0">
+        <div class="card-head"><div><h3 class="card-title">تسعير الخطوط</h3><div class="card-sub">اختر محطة الانطلاق ثم أدخل سعر كل وجهة.</div></div>
+            <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('fmModal').classList.remove('show')">✕</button></div>
+        <form method="post" asp-controller="Routes" asp-action="FareMatrix">
+            @Html.AntiForgeryToken()
+            <div class="field">
+                <label>محطة الانطلاق</label>
+                <select name="fromStationId" id="fm_from" onchange="fmRender()">
+                    @foreach (var s in stations) { <option value="@s.Id">@s.Name</option> }
+                </select>
+            </div>
+            <div id="fm_list" style="margin-top:10px;max-height:320px;overflow:auto"></div>
+            <div class="row" style="margin-top:12px;gap:8px">
+                <button class="btn btn-primary" type="submit">حفظ الأسعار</button>
+                <button class="btn btn-ghost" type="button" onclick="document.getElementById('fmModal').classList.remove('show')">إلغاء</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div>
+        <h3 class="card-title">⏱ مواعيد المحطات — إدخال جماعي</h3>
+        <div class="card-sub">اكتب موعد كل محطة (ساعة:دقيقة) واحفظ مرة واحدة. الخانة الفارغة تعني «بلا موعد» — لا نملأها من عندنا. المحطات بلا موعد مظلَّلة.</div>
+    </div></div>
+    <form method="post" asp-controller="Routes" asp-action="StationTimes">
+        @Html.AntiForgeryToken()
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>المحافظة</th><th>المحطة</th><th>الموعد (24 ساعة)</th><th>الحالة</th></tr></thead>
+                <tbody>
+                @foreach (var g in Model.StationGroups)
+                {
+                    @foreach (var st in g)
+                    {
+                        <tr style="@(string.IsNullOrWhiteSpace(st.Time) ? "background:#fff7ed" : "")">
+                            <td>@g.Key</td>
+                            <td>@st.Name</td>
+                            <td>
+                                <input type="hidden" name="id" value="@st.Id" />
+                                <input name="time" type="time" value="@st.Time" dir="ltr" style="max-width:120px" />
+                            </td>
+                            <td>
+                                @if (string.IsNullOrWhiteSpace(st.Time)) { <span class="tag">بلا موعد</span> }
+                                else { <span class="tag ok">@Fmt.Time12Of(st.Time!)</span> }
+                                <form method="post" asp-controller="Routes" asp-action="StationDelete" style="display:inline;margin-inline-start:6px"
+                                      onsubmit="return confirm('حذف المحطة «@st.Name» من القوائم؟ لن تتأثر الرحلات القديمة.');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@st.Id" />
+                                    <button type="submit" class="btn btn-ghost btn-sm" title="حذف المحطة من القوائم مع حفظ التاريخ">🗑️</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="row" style="justify-content:flex-end;margin-top:10px">
+            <button type="submit" class="btn btn-primary">حفظ مواعيد كل المحطات</button>
+        </div>
+    </form>
+</div>
+
+<script>
+    var STATIONS = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(stations.Select(s => new { id = s.Id, name = s.Name, gov = s.Governorate, time = s.Time, map = s.MapUrl })));
+    function stClose() { document.getElementById('stModal').classList.remove('show'); }
+    function stForm(id, gov) {
+        var s = id ? STATIONS.find(function (x) { return x.id === id; }) : null;
+        var f = document.getElementById('stFormEl');
+        f.action = s ? '/Routes/StationEdit' : '/Routes/StationAdd';
+        document.getElementById('st_id').value = s ? s.id : 0;
+        document.getElementById('st_n').value = s ? s.name : '';
+        document.getElementById('st_g').value = s && s.gov ? s.gov : (gov || '');
+        document.getElementById('st_t').value = s && s.time ? s.time : '';
+        document.getElementById('st_m').value = s && s.map ? s.map : '';
+        document.getElementById('stModal').classList.add('show');
+        setTimeout(function () { document.getElementById('st_n').focus(); }, 100);
+    }
+    function rtForm() { document.getElementById('rtModal').classList.add('show'); }
+    function fmOpen() { document.getElementById('fmModal').classList.add('show'); fmRender(); }
+    function fmRender() {
+        var from = parseInt(document.getElementById('fm_from').value, 10);
+        var box = document.getElementById('fm_list');
+        box.innerHTML = '';
+        STATIONS.filter(function (s) { return s.id !== from; }).forEach(function (s) {
+            var row = document.createElement('div');
+            row.className = 'row';
+            row.style.cssText = 'align-items:center;gap:8px;padding:4px 0';
+            var label = document.createElement('b');
+            label.style.flex = '1';
+            label.textContent = s.name;
+            var input = document.createElement('input');
+            input.type = 'number'; input.step = '0.5'; input.min = '0'; input.placeholder = 'السعر';
+            input.name = 'fare[' + s.id + ']';
+            input.style.maxWidth = '140px';
+            row.appendChild(label); row.appendChild(input);
+            box.appendChild(row);
+        });
+    }
+    function setDir(d) { document.getElementById('moveDir').value = String(d); }
+    function selCount() {
+        var n = document.querySelectorAll('#bulkForm input[name=ids]:checked').length;
+        var b = document.getElementById('bulkBtn');
+        if (b) { b.disabled = n === 0; b.textContent = '🗑 حذف المحددة (' + n + ')'; }
+    }
+    function selUnused() {
+        var used = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.StationUsage.Keys));
+        document.querySelectorAll('#bulkForm input[name=ids]').forEach(function (c) {
+            c.checked = used.indexOf(parseInt(c.value, 10)) < 0;
+        });
+        selCount();
+    }
+    function rtFilter(q) {
+        q = (q || '').trim();
+        document.querySelectorAll('#rtTable tbody tr').forEach(function (tr) {
+            tr.style.display = !q || tr.innerText.indexOf(q) >= 0 ? '' : 'none';
+        });
+    }
+    ['stModal', 'rtModal', 'fmModal'].forEach(function (id) {
+        var m = document.getElementById(id);
+        if (m) m.addEventListener('click', function (ev) { if (ev.target === m) m.classList.remove('show'); });
+    });
+</script>

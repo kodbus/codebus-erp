@@ -1,0 +1,113 @@
+@model PartWarrantyViewModel
+@{
+    ViewData["Title"] = "ضمان قطع الغيار";
+    var offices = ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Domain.Office> ?? Array.Empty<CodeBus.Core.Domain.Office>();
+    var officeId = ViewData["OfficeId"] as int?;
+    var canChoose = ViewData["CanChooseOffice"] is true;
+    var canManage = ViewData["CanManage"] is true;
+    var parts = ViewData["Parts"] as IReadOnlyList<CodeBus.Core.Domain.Part> ?? Array.Empty<CodeBus.Core.Domain.Part>();
+}
+@{ ViewData["MaintTab"] = "warranty"; }
+<partial name="_MaintTabs" />
+
+<div class="ptop">
+    <div>
+        <h1>🛡️ ضمان قطع الغيار</h1>
+        <div class="sub">كل قطعة لها مدة ضمان بالأشهر؛ تُحسب من تاريخ صرفها على تذكرة صيانة. والشاشة تُنبّه إن تكرر العطل — نفس القطعة على نفس المركبة — قبل انتهاء ضمان الصرف الأول.</div>
+    </div>
+    <a class="btn ghost" href="/Parts">المخزون وقطع الغيار</a>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="card">
+    <h2 style="margin:0 0 8px">⏳ ما زال تحت الضمان (@Model.UnderWarranty.Count)</h2>
+    @if (Model.UnderWarranty.Count == 0)
+    {
+        <p class="muted">لا قطع مصروفة ما زال ضمانها ساريًا.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>الحافلة</th><th>القطعة</th><th>الكمية</th><th>تاريخ الصرف</th><th>ينتهي الضمان</th><th>الباقي</th><th>تذكرة الصيانة</th><th>الفني</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.UnderWarranty)
+                {
+                    <tr>
+                        <td class="small">@r.BusNumber</td>
+                        <td class="small">@r.PartName</td>
+                        <td class="num">@Fmt.Int(r.Quantity)</td>
+                        <td class="num">@Fmt.Date(r.FromUtc)</td>
+                        <td class="num">@Fmt.Date(r.UntilUtc)</td>
+                        <td class="num">@r.DaysLeft يومًا</td>
+                        <td class="small">@r.TicketNumber</td>
+                        <td class="small">@(r.TechnicianName ?? "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">⚠️ أعطال متكررة داخل الضمان (@Model.Repeats.Count)</h2>
+    @if (Model.Repeats.Count == 0)
+    {
+        <p class="muted">لا تكرار: لم تُصرف قطعة مرتين على المركبة نفسها داخل مدة ضمانها.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>الحافلة</th><th>القطعة</th><th>أول صرف</th><th>الصرف المتكرر</th><th>ينتهي ضمان الأول</th><th>تذكرة أول صرف</th><th>تذكرة التكرار</th><th>نوع العطل</th><th>ما صُرف على القطعة</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model.Repeats)
+                {
+                    <tr>
+                        <td class="small">@r.BusNumber</td>
+                        <td class="small">@r.PartName</td>
+                        <td class="num">@Fmt.Date(r.FirstUtc)</td>
+                        <td class="num"><b>@Fmt.Date(r.RepeatUtc)</b></td>
+                        <td class="num">@Fmt.Date(r.UntilUtc)</td>
+                        <td class="small">@r.FirstTicket</td>
+                        <td class="small">@r.RepeatTicket</td>
+                        <td class="small">@(string.IsNullOrWhiteSpace(r.FaultType) ? "—" : r.FaultType)</td>
+                        <td class="num" style="font-weight:700">@Fmt.Money(r.Spent)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (canManage && parts.Count > 0)
+{
+    <div class="card">
+        <h2 style="margin:0 0 8px">ضبط مدة الضمان لصنف</h2>
+        <form method="post" asp-controller="Parts" asp-action="WarrantyMonths" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="back" value="/Fleet/Warranty" />
+            <div class="field"><label>الصنف</label>
+                <select name="partId">
+                    @foreach (var p in parts)
+                    {
+                        <option value="@p.Id">@p.Name @(p.WarrantyMonths > 0 ? $"({p.WarrantyMonths} شهرًا)" : "(بلا ضمان)")</option>
+                    }
+                </select>
+            </div>
+            <div class="field"><label>مدة الضمان (شهر)</label><input name="months" type="number" min="0" max="120" value="0" /></div>
+            <button type="submit" class="btn or">احفظ المدة</button>
+        </form>
+        <p class="sub small" style="margin-top:6px">المدة تُطبَّق على الصرف الجديد فقط، ولا تُصحَّح بأثر رجعي.</p>
+    </div>
+}

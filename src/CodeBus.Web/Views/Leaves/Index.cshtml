@@ -1,0 +1,128 @@
+@model IReadOnlyList<CodeBus.Core.Domain.LeaveRequest>
+@{
+    ViewData["Title"] = "الإجازات والطلبات";
+    var employees = ViewData["Employees"] as IReadOnlyList<CodeBus.Core.Domain.Employee> ?? Array.Empty<CodeBus.Core.Domain.Employee>();
+    var status = ViewData["Status"] as string;
+    var canDecide = ViewData["CanDecide"] is true;
+    var isOwner = ViewData["IsOwner"] is true;
+    var pending = Model.Count(l => l.Status == CodeBus.Core.Domain.LeaveStatus.Pending);
+    var waitingOwner = Model.Count(l => l.Status == CodeBus.Core.Domain.LeaveStatus.ManagerApproved);
+}
+<div class="ptop">
+    <div>
+        <h1>الإجازات والطلبات</h1>
+        <div class="sub">طلب برقم مستند وسلسلة موافقات: <b>مدير المكتب ثم المالك</b>. طلب المدير أو المالك يتخطى خطوة المدير. لا حذف — رفض أو اعتماد بحالة وسطر تدقيق.</div>
+    </div>
+    <a class="btn ghost" href="/Employees">الموظفون</a>
+</div>
+
+@if (TempData["Success"] is string ok)
+{
+    <div class="card" style="border:1px solid #86efac;background:#f0fdf4"><b style="color:#166534">@ok</b></div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="card" style="border:1px solid #fca5a5;background:#fef2f2"><b style="color:#b91c1c">@err</b></div>
+}
+
+<div class="card">
+    <div class="row" style="gap:18px;flex-wrap:wrap">
+        <div><div class="sub small">معلَّق عند المدير</div><b style="font-size:20px">@Fmt.Int(pending)</b></div>
+        <div><div class="sub small">بانتظار المالك</div><b style="font-size:20px">@Fmt.Int(waitingOwner)</b></div>
+        <div><div class="sub small">معتمد</div><b style="font-size:20px">@Fmt.Int(Model.Count(l => l.Status == CodeBus.Core.Domain.LeaveStatus.Approved))</b></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2 style="margin:0 0 8px">طلب إجازة جديد</h2>
+    <form method="post" asp-action="Create" class="filters" style="flex-wrap:wrap;gap:8px;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <div class="field"><label>الموظف</label>
+            <select name="employeeId" required>
+                @foreach (var e in employees)
+                {
+                    <option value="@e.Id">@e.FullName</option>
+                }
+            </select>
+        </div>
+        <div class="field"><label>النوع</label>
+            <select name="kind">
+                <option value="annual">سنوية</option>
+                <option value="sick">مرضية</option>
+                <option value="unpaid">بدون أجر</option>
+                <option value="other">أخرى</option>
+            </select>
+        </div>
+        <div class="field"><label>من</label><input name="from" type="date" lang="en-GB" required /></div>
+        <div class="field"><label>إلى</label><input name="to" type="date" lang="en-GB" required /></div>
+        <div class="field"><label>السبب</label><input name="reason" /></div>
+        <button type="submit" class="btn or">سجّل الطلب</button>
+    </form>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Index" class="filters" style="gap:8px;align-items:flex-end">
+        <div class="field"><label>الحالة</label>
+            <select name="status">
+                <option value="">الكل</option>
+                <option value="Pending" selected="@(status == "Pending")">معلَّق</option>
+                <option value="ManagerApproved" selected="@(status == "ManagerApproved")">بانتظار المالك</option>
+                <option value="Approved" selected="@(status == "Approved")">معتمد</option>
+                <option value="Rejected" selected="@(status == "Rejected")">مرفوض</option>
+            </select>
+        </div>
+        <button type="submit" class="btn or">اعرض</button>
+    </form>
+    <h2 style="margin:8px 0">الطلبات (@Model.Count)</h2>
+    @if (Model.Count == 0)
+    {
+        <p class="muted">لا طلبات في هذه الحالة.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>المستند</th><th>الموظف</th><th>النوع</th><th>من</th><th>إلى</th><th>الأيام</th><th>الحالة</th><th>ملاحظة</th>@if (canDecide) { <th>إجراء</th> }</tr></thead>
+                <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td class="small">@r.Number</td>
+                        <td class="small">@r.EmployeeName</td>
+                        <td class="small">@CodeBus.Core.Domain.LeaveRequest.KindName(r.Kind)</td>
+                        <td class="num">@Fmt.Date(r.FromUtc)</td>
+                        <td class="num">@Fmt.Date(r.ToUtc)</td>
+                        <td class="num">@Fmt.Int(r.Days)</td>
+                        <td class="small">@CodeBus.Core.Domain.LeaveStatusNames.Of(r.Status)</td>
+                        <td class="small">@(r.DecisionNote ?? r.Reason ?? "—")</td>
+                        @if (canDecide)
+                        {
+                            <td>
+                                @if (r.Status == CodeBus.Core.Domain.LeaveStatus.Pending || r.Status == CodeBus.Core.Domain.LeaveStatus.ManagerApproved)
+                                {
+                                    <form method="post" asp-action="Decide" style="display:inline-flex;gap:4px;align-items:center">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@r.Id" />
+                                        <input type="hidden" name="approve" value="true" />
+                                        <button type="submit" class="btn or" style="padding:2px 8px">@(isOwner ? "اعتماد" : "موافقة المدير")</button>
+                                    </form>
+                                    <form method="post" asp-action="Decide" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@r.Id" />
+                                        <input type="hidden" name="approve" value="false" />
+                                        <button type="submit" class="btn ghost" style="padding:2px 8px">رفض</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="small muted">—</span>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

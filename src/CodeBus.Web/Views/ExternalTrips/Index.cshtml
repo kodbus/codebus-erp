@@ -1,0 +1,155 @@
+@model ExternalTripsViewModel
+@using CodeBus.Core.Domain
+@using CodeBus.Core.Services
+@{
+    ViewData["Title"] = "الرحلات الخارجية";
+}
+<div class="ptop">
+    <div>
+        <h1>🧭 الرحلات الخارجية</h1>
+        <div class="sub">شاشة مستقلة للرحلات الخارجية: سعر الرحلة كاملة، التكلفة الفعلية، والصافي. لا تظهر داخل شاشة الرحلات العادية.</div>
+    </div>
+    <div class="row">
+        @if (Model.CanCreate)
+        {
+            <a class="btn btn-primary" asp-controller="ExternalTrips" asp-action="Create">＋ رحلة خارجية جديدة</a>
+        }
+        <a class="btn btn-ghost" asp-controller="Reports" asp-action="ExtProfit">تقرير الربحية</a>
+    </div>
+</div>
+
+<div class="row" style="gap:10px;margin-bottom:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#0f2a4a">@Model.Trips.Count</div>
+        <div class="sub">رحلة خارجية</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#15803d">@Fmt.Money(Model.TotalRevenue)</div>
+        <div class="sub">إجمالي سعر البيع</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:#b45309">@Fmt.Money(Model.TotalCost)</div>
+        <div class="sub">التكلفة الفعلية</div>
+    </div>
+    <div class="card" style="flex:1;min-width:150px;text-align:center;margin:0">
+        <div style="font-size:22px;font-weight:800;color:@(Model.TotalNet >= 0 ? "#15803d" : "#b91c1c")">@Fmt.Money(Model.TotalNet)</div>
+        <div class="sub">الصافي</div>
+    </div>
+</div>
+
+<form method="get" class="card" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
+    <div>
+        <label>بحث</label>
+        <input name="q" value="@Model.Search" placeholder="كود الرحلة أو الجهة" />
+    </div>
+    @if (Model.CanChooseOffice)
+    {
+        <div>
+            <label>المكتب</label>
+            <select name="officeId">
+                <option value="">— كل المكاتب —</option>
+                @foreach (var o in Model.Offices)
+                {
+                    <option value="@o.Id" selected="@(Model.OfficeId == o.Id)">@o.Name</option>
+                }
+            </select>
+        </div>
+    }
+    <div>
+        <label>الحالة</label>
+        <select name="status">
+            <option value="">— الكل —</option>
+            @foreach (var st in Enum.GetValues<TripStatus>())
+            {
+                <option value="@((int)st)" selected="@(Model.Status == st)">@st.Ar()</option>
+            }
+        </select>
+    </div>
+    <button type="submit" class="btn btn-ghost">عرض</button>
+</form>
+
+@{
+    // تنبيه قبل موعد الرحلة إن لم يكتمل السداد (أمر المالك ٢٧ ديسمبر).
+    var unpaid = new List<string>();
+    @if (TempData["PayLinkUrl"] is string payUrl3 && !string.IsNullOrWhiteSpace(payUrl3))
+    {
+        var cName3 = (TempData["PayLinkClient"] as string ?? "").Trim();
+        var cCall3 = cName3.Length == 0 ? "أستاذ" : (cName3.StartsWith("أستاذ") ? cName3 : "أستاذ " + cName3);
+        var waText3 = $"{cCall3} — كود باص: رابط دفع الرحلة {payUrl3}";
+        var payOfficeId3 = TempData["PayLinkOfficeId"] as int?;
+        var waPhone3 = TempData["PayLinkPhone"] as string ?? "";
+        var waDigits3 = (CodeBus.Core.Services.WhatsAppNumber.Normalize(waPhone3 ?? "") ?? "");
+        var waHref3 = waDigits3.Length >= 8 ? $"https://wa.me/{waDigits3}?text={Uri.EscapeDataString(waText3)}" : $"https://wa.me/?text={Uri.EscapeDataString(waText3)}";
+        <div class="card no-print" style="border-color:#bfe3c9;background:#f2fbf5;margin:10px 0">
+            <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+                <b>🔗 رابط الدفع:</b>
+                <a href="@payUrl3" target="_blank" dir="ltr" style="word-break:break-all">@payUrl3</a>
+                <button type="button" class="btn btn-sm" id="extPayCopy" data-url="@payUrl3">📋 نسخ الرابط</button>
+                <a class="btn btn-sm wa" href="@waHref3" target="_blank" rel="noopener">📲 إرسال على واتساب</a>
+            </div>
+            @await Html.PartialAsync("_PaySend", new CodeBus.Web.Models.PaySendModel(payUrl3, "الرحلة",
+                new[] {
+                    $"رقم الرحلة: {TempData["PayLinkCode"] as string ?? "—"}",
+                    $"العميل: {cName3}",
+                    $"التاريخ: {TempData["PayLinkDate"] as string ?? "—"}",
+                    $"المبلغ: {TempData["PayLinkAmountText"] as string ?? "—"}"
+                }, cName3, waPhone3, payOfficeId3))
+        </div>
+        <script>
+        (function(){var b=document.getElementById('extPayCopy');if(!b)return;b.addEventListener('click',function(){var u=b.getAttribute('data-url')||'';
+        var done=function(){b.textContent='تم النسخ ✓';setTimeout(function(){b.textContent='📋 نسخ الرابط';},1600);};
+        if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(done).catch(function(){prompt('انسخ الرابط:',u);});}else{prompt('انسخ الرابط:',u);}});})();
+        </script>
+    }
+    foreach (var t in Model.Trips)
+    {
+        if (t.DepartureAtUtc < DateTime.UtcNow || t.DepartureAtUtc > DateTime.UtcNow.AddHours(48)) continue;
+        if (!Model.Costs.TryGetValue(t.Id, out var c)) continue;
+        var due = c.Revenue - (t.ExtDeposit ?? 0m);
+        if (due > 0) unpaid.Add($"{t.Code}: باقٍ {Fmt.Money(due)}");
+    }
+}
+@if (unpaid.Count > 0)
+{
+    <div class="alert alert-warn">⏰ رحلات خارجية خلال ٤٨ ساعة لم يكتمل سدادها — @string.Join(" · ", unpaid)</div>
+}
+
+<div class="card">
+    @if (Model.Trips.Count == 0)
+    {
+        <div class="sub">لا توجد رحلات خارجية بهذه التصفية.</div>
+    }
+    else
+    {
+        <div style="overflow:auto">
+        <table class="tbl">
+            <thead>
+                <tr><th>الكود</th><th>الجهة</th><th>المسار</th><th>الانطلاق</th><th>الحالة</th><th>سعر البيع</th><th>التكلفة</th><th>الصافي</th><th></th></tr>
+            </thead>
+            <tbody>
+            @foreach (var t in Model.Trips)
+            {
+                var cost = Model.Costs.TryGetValue(t.Id, out var c) ? c : null;
+                <tr>
+                    <td style="font-weight:700">@t.Code</td>
+                    <td>@(string.IsNullOrWhiteSpace(t.ExtClientName) ? "—" : t.ExtClientName)@(string.IsNullOrWhiteSpace(t.ExtContractNo) ? "" : " · " + t.ExtContractNo)</td>
+                    <td>@t.OriginCity إلى @t.DestinationCity@(t.ExtRoundTrip ? " · ذهاب وعودة" : "")</td>
+                    <td>@Fmt.DateTime12(t.DepartureAtUtc)</td>
+                    <td>@t.Status.Ar()</td>
+                    <td>@(cost is null ? "—" : Fmt.Money(cost.Revenue))</td>
+                    <td>@(cost is null ? "—" : Fmt.Money(cost.TotalCost))</td>
+                    <td style="font-weight:700;color:@((cost?.Net ?? 0) >= 0 ? "#15803d" : "#b91c1c")">@(cost is null ? "—" : Fmt.Money(cost.Net))</td>
+                    <td>
+                        <a class="btn btn-ghost" style="padding:2px 8px" asp-controller="Trips" asp-action="Details" asp-route-id="@t.Id">فتح</a>
+                        <form method="post" asp-controller="ExternalTrips" asp-action="PayLink" asp-route-id="@t.Id" style="display:inline">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-ghost" style="padding:2px 8px" title="رابط دفع بسعر بيع الرحلة">🔗 رابط دفع</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>

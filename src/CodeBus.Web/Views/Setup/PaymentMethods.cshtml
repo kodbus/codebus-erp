@@ -1,0 +1,76 @@
+@model IReadOnlyList<CodeBus.Core.Domain.PaymentMethodSetting>
+@{
+    ViewData["Title"] = "طرق الدفع";
+    var kinds = (ViewData["BaseKinds"] as (string Code, string Name)[]) ?? Array.Empty<(string, string)>();
+    var canManage = ViewData["CanManage"] is true;
+    string KindName(string code) => kinds.FirstOrDefault(k => k.Code == code).Name ?? code;
+}
+<div class="ptop">
+    <div>
+        <h1>💳 طرق الدفع</h1>
+        <div class="sub">كل طريقة بأصلها المحاسبي: الأصل هو ما يحدد الحساب الذي تُقيَّد عليه (نقدي · محفظة · إنستاباي · بطاقة · اشتراك).</div>
+    </div>
+</div>
+@if (canManage)
+{
+    <div class="card">
+        <div class="card-head"><div><h3 class="card-title">طريقة جديدة</h3><div class="card-sub">الاسم حر، والأصل ثابت لأنه هو ما يُرحَّل محاسبيًا.</div></div></div>
+        <form method="post" asp-controller="Setup" asp-action="SavePaymentMethod" class="form-grid">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <div class="field"><label for="name">اسم الطريقة</label><input id="name" name="name" required placeholder="فودافون كاش" /></div>
+            <div class="field">
+                <label for="baseKind">الأصل المحاسبي</label>
+                <select id="baseKind" name="baseKind">
+                    @foreach (var k in kinds)
+                    {
+                        <option value="@k.Code">@k.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-primary">حفظ الطريقة</button></div>
+        </form>
+    </div>
+}
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">الطرق (@Fmt.Int(Model.Count))</h3><div class="card-sub">لا حذف — تعطيل فقط.</div></div></div>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>الطريقة</th><th>الأصل</th><th>الترتيب</th><th>الحالة</th><th>إدارة</th></tr></thead>
+            <tbody>
+            @foreach (var m in Model)
+            {
+                <tr>
+                    <td><strong>@m.Name</strong></td>
+                    <td><span class="badge badge-info">@KindName(m.BaseKind)</span></td>
+                    <td class="num">@Fmt.Int(m.Sort)</td>
+                    <td><span class="@(m.IsActive ? "badge badge-ok" : "badge badge-muted")">@(m.IsActive ? "نشطة" : "معطّلة")</span></td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <div class="row">
+                                <form method="post" asp-controller="Setup" asp-action="SavePaymentMethod" class="row">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@m.Id" />
+                                    <input type="hidden" name="baseKind" value="@m.BaseKind" />
+                                    <input name="name" value="@m.Name" style="max-width:170px" />
+                                    <button type="submit" class="btn btn-ghost btn-sm">حفظ الاسم</button>
+                                </form>
+                                <form method="post" asp-controller="Setup" asp-action="TogglePaymentMethod">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@m.Id" />
+                                    <button type="submit" class="btn btn-sm @(m.IsActive ? "btn-danger" : "btn-ghost")">@(m.IsActive ? "تعطيل" : "تنشيط")</button>
+                                </form>
+                            </div>
+                        }
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="5" class="small">لا طرق بعد.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,78 @@
+@model string
+@{
+    var p = Model; // بادئة المعرّفات: petro أو petro2
+}
+<script>
+// استيراد التعبئات بأي طريق (أمر main ٢٩ ديسمبر): اختيار ملف، أو سحب وإفلات، أو لصق نص JSON.
+// أي طريق منها يضع الملف في الحقل ويُفعّل زر الاستيراد. لا استيراد تلقائي.
+(function () {
+    var p = '@p';
+    var file = document.getElementById(p + 'File');
+    if (!file) return;
+    var pick = document.getElementById(p + 'Pick');
+    var name = document.getElementById(p + 'FileName');
+    var btn  = document.getElementById(p + 'ImportBtn');
+    var drop = document.getElementById(p + 'Drop');
+    var paste = document.getElementById(p + 'Paste');
+    var msg  = document.getElementById(p + 'Msg');
+
+    function say(t, ok) {
+        if (!msg) return;
+        msg.textContent = t || '';
+        msg.style.color = ok === false ? '#b91c1c' : (ok ? '#15803d' : '#6b7280');
+    }
+    function accept(f, from) {
+        if (!f) return;
+        if (name) name.textContent = f.name + ' · ' + Math.round(f.size / 1024) + ' ك.ب' + (from ? ' (' + from + ')' : '');
+        if (btn) { btn.disabled = false; btn.removeAttribute('aria-disabled'); }
+    }
+    function put(f) {
+        try {
+            var dt = new DataTransfer();
+            dt.items.add(f);
+            file.files = dt.files;
+            return true;
+        } catch (e) { return false; }
+    }
+    if (pick) pick.addEventListener('click', function () { file.click(); });
+    file.addEventListener('change', function () {
+        var f = file.files && file.files[0];
+        if (f) { accept(f, ''); say(''); } else { if (name) name.textContent = 'لم يُختر ملف بعد'; if (btn) btn.disabled = true; }
+    });
+
+    if (drop) {
+        ['dragenter', 'dragover'].forEach(function (ev) {
+            drop.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); drop.style.background = '#fff7ed'; drop.style.borderColor = '#f59e0b'; });
+        });
+        ['dragleave', 'drop'].forEach(function (ev) {
+            drop.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); drop.style.background = '#fafafa'; drop.style.borderColor = '#cbd5e1'; });
+        });
+        drop.addEventListener('drop', function (e) {
+            var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (!f) { say('الملف المسحوب غير مقروء — جرّب اللصق.', false); return; }
+            if (!put(f)) { say('المتصفح منع الإفلات — استخدم زر الاختيار.', false); return; }
+            accept(f, 'إفلات');
+            say('تم استلام الملف بالإفلات. راجع الاسم ثم اضغط الاستيراد.', true);
+        });
+    }
+
+    if (paste) {
+        var check = function () {
+            var txt = (paste.value || '').trim();
+            if (!txt) { say(''); return; }
+            var data;
+            try { data = JSON.parse(txt); } catch (e) { say('النص ليس JSON صالحًا بعد.', false); return; }
+            var bills = data && (data.bills || (Array.isArray(data) ? data : null));
+            if (!bills || !bills.length) { say('لا يوجد حقل bills فيه فواتير.', false); return; }
+            var total = 0;
+            for (var i = 0; i < bills.length; i++) { total += Number(bills[i].cost || 0); }
+            var f = new File([txt], 'لصق-' + Date.now() + '.json', { type: 'application/json' });
+            if (!put(f)) { say('تعذّر تجهيز الملف الملصوق في هذا المتصفح — استخدم زر الاختيار.', false); return; }
+            accept(f, 'لصق');
+            say('نص صالح: ' + bills.length + ' فاتورة · إجمالي ' + total.toFixed(3) + ' — الزر مفعّل الآن.', true);
+        };
+        paste.addEventListener('input', check);
+        paste.addEventListener('paste', function () { setTimeout(check, 30); });
+    }
+})();
+</script>

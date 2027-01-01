@@ -1,0 +1,26 @@
+# مخرجات البناء
+bin/
+obj/
+*.user
+.vs/
+
+# قواعد البيانات المحلية والنسخ
+*.db
+*.db-shm
+*.db-wal
+*.bak
+*.sqlite
+App_Data/deposits/
+App_Data/backups/
+
+# إعدادات الإنتاج والأسرار
+appsettings.Production.json
+*.pfx
+*.p12
+*.pem
+*.key
+.vault/
+secrets/
+
+# أدوات
+node_modules/

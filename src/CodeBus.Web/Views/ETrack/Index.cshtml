@@ -1,0 +1,177 @@
+@using CodeBus.Core.Domain
+@using CodeBus.Core.Services
+@{
+    ViewData["Title"] = "تتبّع الحافلات";
+    var cfg = (ETrackConfig)ViewBag.Config;
+    var devices = (List<TrackingDevice>)ViewBag.Devices;
+    string Cairo(DateTime? utc) => utc is null ? "—" : Fmt.DateTime12(utc.Value);
+    string Status(TrackingDevice d) => !string.IsNullOrWhiteSpace(d.LiveStatus) ? d.LiveStatus! : d.DataStatus switch
+    {
+        1 => "لم يتصل بعد", 2 => "متصل", 3 => "منتهي", 4 => "غير متصل", 5 => "محجوب", _ => "—"
+    };
+}
+<div class="card">
+    <div class="card-head">
+        <div>
+            <h3 class="card-title">🛰️ تتبّع الحافلات — eTrack</h3>
+            <div class="card-sub">
+                قراءة فقط من eTrack. <strong>المسافة من جهاز الـGPS لا من عدّاد السيارة</strong>، وقد تختلف عن العدّاد.
+                كلمة المرور تُحفظ مشفّرة على الخادم ولا تظهر في أي شاشة.
+                <br /><strong>قراءة من واجهة موقع المزوّد الداخلية عند رفض الـAPI الرسمي — قد تتغيّر بلا إشعار، وليست الـAPI الرسمية.</strong>
+            </div>
+        </div>
+        <div class="card-sub">
+            @{ var ls = ViewData["LinkStatus"] as string; }
+            @if (!string.IsNullOrWhiteSpace(ls)) { <div>حالة الربط: <b>@ls</b></div> }
+            @if (cfg.LastSyncUtc is not null) { <span>آخر مزامنة: @Cairo(cfg.LastSyncUtc)</span> }
+        </div>
+    </div>
+
+    @if (!cfg.Enabled || !cfg.HasPassword)
+    {
+        <div class="alert alert-warning" style="margin:8px 0">
+            <strong>الربط متوقف حتى تكتب كلمة مرور eTrack.</strong>
+            لا محاولة اتصال ولا مزامنة قبل ذلك، ولا خطأ يُسجَّل. اكتب كلمة المرور في الخانة واضغط «حفظ الإعدادات».
+        </div>
+    }
+
+    <div class="card-sub" style="margin-top:6px">العدّاد الكلي غير متاح من المزوّد — العمود «المسافة منذ بدء التتبع» مجموع ما عدّه المزوّد من أول يوم، مضافًا إليه عدّاد البداية إن كتبته.</div>
+
+    @if (!string.IsNullOrWhiteSpace(cfg.LastDiag))
+    {
+        // أمر المالك ٣٠ ديسمبر: لا يُحذف التشخيص، لكنه يُغلَّف بعنوان عربي ويُطوى افتراضيًا،
+        // وتُترجم أسماء حقوله إلى عربية مقروءة بجوار القيمة الخام.
+        <details class="card-sub" style="margin:8px 0;padding:8px;background:#f5f7fa;border-radius:8px">
+            <summary style="cursor:pointer;font-weight:700">بيانات الجهاز الخام (للتشخيص)</summary>
+            <div class="small" style="margin:6px 0;color:#475569">
+                <b>أسماء الحقول:</b>
+                runstat = حالة التشغيل ·
+                records = سجلات الأجهزة ·
+                device_name = اسم الجهاز ·
+                device_id = رقم الجهاز ·
+                overspeed = تجاوز السرعة (كم/س) ·
+                mileage = المسافة (كم) ·
+                stay = زمن الوقوف (دقيقة)
+            </div>
+            <div dir="ltr" style="font-size:12px;word-break:break-all;background:#fff;border-radius:6px;padding:6px">@cfg.LastDiag</div>
+        </details>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(cfg.LastError))
+    {
+        <div class="alert alert-danger" style="margin:8px 0">
+            آخر خطأ من eTrack: <span dir="ltr">@cfg.LastError</span>
+            @if (cfg.LastError.Contains("10007")) { <strong> — خطأ صلاحية: يُطلب من شركة البطل تفعيل الـAPI.</strong> }
+        </div>
+    }
+
+    <form method="post" asp-action="Save" class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px">
+        @Html.AntiForgeryToken()
+        <div class="field" style="max-width:150px">
+            <label for="enabled">الربط</label>
+            <select id="enabled" name="enabled">
+                <option value="true" selected="@cfg.Enabled">مفعّل</option>
+                <option value="false" selected="@(!cfg.Enabled)">معطّل</option>
+            </select>
+        </div>
+        <div class="field" style="max-width:170px">
+            <label for="account">حساب eTrack</label>
+            <input id="account" name="account" value="@cfg.Account" />
+        </div>
+        <div class="field" style="max-width:140px">
+            <label for="customerId">رقم العميل</label>
+            <input id="customerId" name="customerId" value="@cfg.CustomerId" />
+        </div>
+        <div class="field" style="max-width:170px">
+            <label for="password">كلمة المرور @(cfg.HasPassword ? "(محفوظة — اكتب لتغييرها)" : "(غير محفوظة)")</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" placeholder="@(cfg.HasPassword ? "••••••••" : "")" />
+        </div>
+        <div class="field" style="max-width:220px">
+            <label for="manualToken">مفتاح الجلسة (token) @(cfg.HasManualToken ? "— محفوظ" : "")</label>
+            <input id="manualToken" name="manualToken" type="password" autocomplete="off" placeholder="@(cfg.HasManualToken ? "••••••" : "من متصفح eTrack")" />
+            <div class="muted small">اختياري: يُستخدم فقط إن لم تُحفظ كلمة مرور. وجود كلمة المرور يجعل البرنامج يدخل ويجدّد نفسه تلقائيًّا (كل ٢٥ يومًا) بلا حاجة إلى هذا المفتاح. ويُخزَّن مشفّرًا ولا يُعرض بعد الحفظ.</div>
+        </div>
+        <div class="field" style="max-width:120px">
+            <label for="pollMinutes">كل كم دقيقة</label>
+            <input id="pollMinutes" name="pollMinutes" type="number" min="1" max="60" value="@cfg.PollMinutes" />
+        </div>
+        <div class="field" style="max-width:150px">
+            <label for="oilThresholdKm">عتبة الزيت (كم)</label>
+            <input id="oilThresholdKm" name="oilThresholdKm" type="number" min="500" max="100000" value="@cfg.OilThresholdKm" />
+        </div>
+        <button type="submit" class="btn or">حفظ الإعدادات</button>
+    </form>
+    <form method="post" asp-action="SyncNow" style="margin-top:8px">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="btn btn-ghost">مزامنة الآن</button>
+        <span class="muted small">تُقرأ المواقع فورًا من eTrack بلا انتظار الدورة.</span>
+    </form>
+</div>
+
+<div class="card" style="margin-top:14px">
+    <div class="card-head"><div><h3 class="card-title">ربط جهاز بحافلة</h3>
+        <div class="card-sub">بيد المالك وحده: رقم IMEI من eTrack + اسم الجهاز + رقم اللوحة كما في البرنامج.</div></div></div>
+    <form method="post" asp-action="Link" class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+        @Html.AntiForgeryToken()
+        <div class="field" style="max-width:200px"><label for="imei">IMEI</label><input id="imei" name="imei" dir="ltr" placeholder="358899123456789" /></div>
+        <div class="field" style="max-width:200px"><label for="label">اسم الجهاز</label><input id="label" name="label" placeholder="باص 2729" /></div>
+        <div class="field" style="max-width:180px"><label for="busNumber">رقم اللوحة</label><input id="busNumber" name="busNumber" placeholder="2729" /></div>
+        <div class="field" style="max-width:180px"><label for="portalDeviceId">deviceid من موقع eTrack</label><input id="portalDeviceId" name="portalDeviceId" dir="ltr" placeholder="160347" /></div>
+        <div class="field" style="max-width:170px"><label for="startOdometerKm">عدّاد البداية (كم) — اختياري</label><input id="startOdometerKm" name="startOdometerKm" type="number" step="0.1" min="0" dir="ltr" placeholder="مثال: 154200" /></div>
+        <button type="submit" class="btn or">ربط</button>
+    </form>
+</div>
+
+<div class="card" style="margin-top:14px">
+    <div class="card-head"><div><h3 class="card-title">الأجهزة المربوطة</h3>
+        <div class="card-sub">@devices.Count(d => d.IsActive) جهازًا مفعّلًا من @devices.Count</div></div></div>
+    @if (devices.Count == 0)
+    {
+        <div class="muted" style="padding:10px">لا أجهزة مربوطة بعد.</div>
+    }
+    else
+    {
+        <div class="tw">
+            <table class="tbl">
+                <thead><tr>
+                    <th>الجهاز</th><th>IMEI</th><th>اللوحة</th><th>الحالة</th><th>السرعة</th>
+                    <th>المسافة منذ بدء التتبع</th><th>اليوم</th><th>البطارية</th><th>آخر إشارة</th><th>آخر مزامنة</th><th></th>
+                </tr></thead>
+                <tbody>
+                @foreach (var d in devices)
+                {
+                    <tr>
+                        <td>@d.Label @(d.IsActive ? "" : "(ملغى)")</td>
+                        <td dir="ltr">@d.Imei</td>
+                        <td>@(d.BusNumber ?? "—")</td>
+                        <td>@Status(d)</td>
+                        <td>@(d.SpeedKmh is null ? "—" : d.SpeedKmh + " كم/س")</td>
+                        <td>@(d.MileageKm is null ? "—" : d.MileageKm + " كم")</td>
+                        <td>@(d.TodayMileageM is > 0 ? Math.Round(d.TodayMileageM.Value / 1000.0, 1) + " كم" : "—")</td>
+                        <td>@(d.Battery is null or < 0 ? "—" : d.Battery + "%")</td>
+                        <td>@Cairo(d.GpsTimeUtc)</td>
+                        <td>@Cairo(d.LastSyncUtc)</td>
+                        <td>
+                            @if (!string.IsNullOrWhiteSpace(d.PortalDeviceId) && !string.IsNullOrWhiteSpace(cfg.CustomerId))
+                            {
+                                var baseUrl = $"https://etrack.vip/V2/index.jsp?customerid={cfg.CustomerId}&source=V2/";
+                                <a class="btn btn-sm btn-ghost" href="@(baseUrl + "#/tracking?deviceid=" + d.PortalDeviceId)" target="_blank" rel="noopener">افتح المسار</a>
+                                <a class="btn btn-sm btn-ghost" href="@(baseUrl + "#/playback?deviceid=" + d.PortalDeviceId)" target="_blank" rel="noopener">المسار السابق</a>
+                            }
+                            <a class="btn btn-sm btn-ghost" href="https://etrack.vip/V2/index.jsp#/" target="_blank" rel="noopener">فتح موقع eTrack</a>
+                            @if (d.IsActive)
+                            {
+                                <form method="post" asp-action="Unlink" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@d.Id" />
+                                    <button class="btn btn-sm btn-ghost" type="submit" onclick="return confirm('إلغاء ربط الجهاز؟ يبقى في السجل.');">إلغاء الربط</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

@@ -1,0 +1,91 @@
+@model CodeBus.Core.Domain.OnlineBooking
+@{
+    ViewData["Title"] = "حجزك";
+    var trip = ViewData["Trip"] as CodeBus.Core.Domain.Trip;
+    var company = ViewData["CompanyWallet"] as string ?? ViewData["CompanyPhone"] as string ?? "";
+    var paid = Model.Status == "paid_pending";
+    var confirmed = Model.Status == "confirmed";
+    var board = ViewData["BoardStation"] as string;
+    var alight = ViewData["AlightStation"] as string;
+}
+<div class="card" style="max-width:760px;margin:0 auto">
+    @if (TempData["Success"] is string ok) { <div class="alert alert-success" style="margin-bottom:10px">@ok</div> }
+    @if (TempData["Error"] is string er) { <div class="alert alert-warning" style="margin-bottom:10px">@er</div> }
+
+    <div class="row" style="justify-content:space-between;align-items:center">
+        <h1 style="margin:0">@(confirmed ? "✅ تذكرتك صادرة" : paid ? "⏳ حجزك بانتظار التأكيد" : "🎫 أكمل الدفع")</h1>
+        <b dir="ltr" style="font-size:20px">@Model.Code</b>
+    </div>
+
+    <div class="row" style="gap:18px;flex-wrap:wrap;margin-top:12px">
+        <div><div class="sub small">الرحلة</div><b>@(trip?.LineName ?? "—")</b></div>
+        <div><div class="sub small">التحرك</div><b>@(trip is null ? "—" : Fmt.DateTime12(trip.DepartureAtUtc))</b></div>
+        <div><div class="sub small">المقعد</div><b>@Model.SeatNumber</b></div>
+        <div><div class="sub small">محطة الصعود</div><b>@(string.IsNullOrWhiteSpace(board) ? "—" : board)</b></div>
+        <div><div class="sub small">محطة النزول</div><b>@(string.IsNullOrWhiteSpace(alight) ? "—" : alight)</b></div>
+        <div><div class="sub small">الاسم</div><b>@Model.PassengerName</b></div>
+        <div><div class="sub small">المبلغ</div><b>@Fmt.Money(Model.Amount)</b></div>
+    </div>
+
+    @{
+        var payUrl = ViewData["PayUrl"] as string ?? "";
+    }
+    @if (!string.IsNullOrWhiteSpace(payUrl))
+    {
+        <div class="card" style="margin-top:12px;border:1px solid #bfe3c9;background:#f2fbf5">
+            <b>🔗 رابط دفع حجزك</b>
+            <div style="margin:8px 0;word-break:break-all" dir="ltr"><a href="@payUrl" target="_blank">@payUrl</a></div>
+            <ul style="margin:6px 0;padding-inline-start:18px;line-height:1.9">
+                <li>الرحلة: @(trip?.LineName ?? "—") — @(trip is null ? "" : Fmt.DateTime12(trip.DepartureAtUtc))</li>
+                <li>المقعد: @Model.SeatNumber</li>
+                <li>الاسم: @Model.PassengerName</li>
+                <li>المبلغ: @Fmt.Money(Model.Amount)</li>
+            </ul>
+            @{
+                var call = string.IsNullOrWhiteSpace(Model.PassengerName) ? "أستاذ" : (Model.PassengerName.StartsWith("أستاذ") ? Model.PassengerName : "أستاذ " + Model.PassengerName);
+                var digits = (CodeBus.Core.Services.WhatsAppNumber.Normalize(Model.Phone ?? "") ?? "");
+                var waText = $"{call} — كود باص: رابط دفع حجزك {payUrl}";
+                var waHref = digits.Length >= 8 ? $"https://wa.me/{digits}?text={Uri.EscapeDataString(waText)}" : $"https://wa.me/?text={Uri.EscapeDataString(waText)}";
+            }
+            <a class="btn btn-primary" href="@waHref" target="_blank" rel="noopener">📲 إرسال الرابط على واتساب</a>
+            <div class="sub small" style="margin-top:6px">الرابط صالح ٤٨ ساعة. الحجز لا يصدر تذكرة حتى يؤكّده المكتب.</div>
+        </div>
+    }
+
+    @if (Model.Status == "awaiting_payment")
+    {
+        <div class="card" style="margin-top:12px;background:#fffbeb;border:1px solid #fcd34d">
+            <b>حوّل @Fmt.Money(Model.Amount) على محفظة الشركة:</b>
+            <div class="sub" dir="ltr" style="font-size:18px;margin:6px 0">@company</div>
+            <div class="sub small">حوّل على هذا الرقم ثم اكتب رقم العملية أدناه (فودافون كاش أو إنستا باي).</div>
+            <form method="post" action="/book/@Model.Code/pay" class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+                @Html.AntiForgeryToken()
+                <input name="paymentRef" placeholder="رقم العملية" required dir="ltr" style="flex:1 1 200px" />
+                <input name="payerLast4" placeholder="آخر ٤ أرقام من الرقم الذي حوّلت منه" required dir="ltr"
+                       inputmode="numeric" maxlength="4" pattern="[0-9]{4}" title="أربعة أرقام فقط"
+                       style="flex:1 1 220px" />
+                <button class="btn btn-primary" type="submit">أرسل رقم العملية</button>
+            </form>
+        </div>
+    }
+    else if (paid)
+    {
+        <div class="card" style="margin-top:12px;background:#ecfdf5;border:1px solid #6ee7b7">
+            <b>مقعدك محفوظ باسمك، بانتظار تأكيد الشركة.</b>
+            <div class="sub small">رقم العملية: <span dir="ltr">@Model.PaymentRef</span>@(string.IsNullOrWhiteSpace(Model.PayerLast4) ? "" : " · آخر ٤ أرقام: " + Model.PayerLast4) — احتفظ بالكود <b dir="ltr">@Model.Code</b>.</div>
+        </div>
+    }
+    else if (confirmed)
+    {
+        <div class="card" style="margin-top:12px;background:#ecfdf5;border:1px solid #6ee7b7">
+            <b>أُصدرت تذكرتك.</b> <a class="btn btn-sm btn-primary" href="/Tickets/View/@Model.TicketId">عرض التذكرة</a>
+        </div>
+    }
+    else
+    {
+        <div class="card" style="margin-top:12px;background:#fee4e2;border:1px solid #fda29b">
+            <b>@CodeBus.Core.Domain.OnlineBooking.StatusAr(Model.Status)</b>
+            <div class="sub small">@(string.IsNullOrWhiteSpace(Model.RejectReason) ? "اختر رحلة ومقعدًا آخر." : Model.RejectReason)</div>
+        </div>
+    }
+</div>

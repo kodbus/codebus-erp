@@ -1,0 +1,67 @@
+@{
+    ViewData["Title"] = "تصفير الحركات";
+    var counts = ViewData["Counts"] as List<(string Label, long Count)> ?? new();
+    var includeTrips = ViewData["IncludeTrips"] as bool? ?? false;
+    var kept = ViewData["Kept"] as string[] ?? Array.Empty<string>();
+    var msg = ViewData["Msg"] as string;
+    var err = ViewData["Err"] as string;
+}
+<div class="ptop">
+    <div>
+        <h1>تصفير الحركات</h1>
+        <div class="sub">يمحو الحركات وحدها (تذاكر، مدفوعات، خزينة، قيود، تحصيلات، روابط دفع) ويُبقي المكاتب والمستخدمين والحافلات والسائقين والخطوط والمحطات والعملاء والأصناف والإعدادات وبيانات الدفع والصلاحيات. <b>سجل التدقيق لا يُمسح</b> — يُكتب فيه سطر بالنسخة والأعداد.</div>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(msg)) { <div class="card" style="border-right:6px solid #16a34a;background:#f0fdf4;margin-bottom:10px">@msg</div> }
+@if (!string.IsNullOrWhiteSpace(err)) { <div class="card" style="border-right:6px solid #dc2626;background:#fef2f2;margin-bottom:10px">@err</div> }
+
+<div class="card">
+    <b>١ · معاينة ما سيُحذف (لا يحذف شيئًا)</b>
+    <div class="tw" style="margin-top:8px">
+        <table>
+            <thead><tr><th>النوع</th><th>العدد</th></tr></thead>
+            <tbody>
+                @if (counts.Count == 0)
+                {
+                    <tr><td colspan="2" class="muted">لا توجد حركات لحذفها.</td></tr>
+                }
+                else
+                {
+                    foreach (var c in counts)
+                    {
+                        <tr><td>@c.Label</td><td><b>@c.Count</b></td></tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    <form method="get" action="/Reset" style="margin-top:8px">
+        <label class="small" style="display:flex;gap:6px;align-items:center">
+            <input type="checkbox" name="includeTrips" value="true" checked="@includeTrips" onchange="this.form.submit()" />
+            مسح الرحلات المجدولة أيضًا (غير مفعّل افتراضيًا)
+        </label>
+    </form>
+</div>
+
+<div class="card" style="border-right:6px solid #16a34a">
+    <b>سيُبقى كما هو (لا يُمسّ)</b>
+    <ul class="small" style="margin:8px 0 0;line-height:1.9;padding-inline-start:18px">
+        @foreach (var k in kept) { <li>@k</li> }
+    </ul>
+    <div class="small muted" style="margin-top:6px">التصفير لا يمرّ على جداول التتبع ولا على إعدادات بتروآب: لا يحذف أجهزة ولا مواقع ولا ربطًا.</div>
+</div>
+
+<div class="card" style="border-right:6px solid #dc2626">
+    <b>٢ · التنفيذ</b>
+    <div class="small muted" style="margin:6px 0">تُؤخذ نسخة احتياطية كاملة تلقائيًا قبل الحذف، ويُكتب سطر في سجل التدقيق باسمك ووقت التنفيذ واسم النسخة والأعداد المحذوفة.</div>
+    <form method="post" action="/Reset/Execute" onsubmit="return confirm('تنفيذ التصفير الآن؟ لا يمكن التراجع إلا باستعادة النسخة الاحتياطية.')">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="includeTrips" value="@(includeTrips ? "true" : "false")" />
+        <div class="field" style="max-width:240px">
+            <label>اكتب كلمة «تصفير» للتأكيد</label>
+            <input name="word" placeholder="تصفير" autocomplete="off" required />
+        </div>
+        <button type="submit" class="btn" style="background:#dc2626;color:#fff">تنفيذ التصفير</button>
+    </form>
+</div>

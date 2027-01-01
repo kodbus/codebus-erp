@@ -1,0 +1,159 @@
+@model List<CodeBus.Core.Domain.Camera>
+@{
+    ViewData["Title"] = "الكاميرات";
+    var streamToken = ViewData["StreamToken"] as string ?? "";
+    // الرمز يُضاف إلى رابط البث: النفق لا يقدّم بثًّا بلا رمز اليوم.
+    string LiveUrl(string? url) => string.IsNullOrWhiteSpace(url) ? ""
+        : url + (url.Contains('?') ? "&" : "?") + "k=" + streamToken;
+}
+<div class="ptop">
+    <div>
+        <h1>📹 الكاميرات</h1>
+        <div class="sub">لكل مدخل اسم ورابط. الرابط يفتح الكاميرا أو صفحة جهاز التسجيل — ولا بث داخل البرنامج في هذه المرحلة. ولكل مدخل صورة رمز UniEase وعدد كاميرات اختياري.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok) { <div class="alert alert-success" style="margin-bottom:10px">@ok</div> }
+@if (TempData["Error"] is string er) { <div class="alert alert-warning" style="margin-bottom:10px">@er</div> }
+
+<div class="card">
+    <div class="tw">
+        <table>
+            <thead><tr><th>#</th><th>الاسم والرابط</th></tr></thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td>@c.Sort</td>
+                        <td style="white-space:normal">
+                            <form method="post" asp-action="Save" enctype="multipart/form-data" class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@c.Id" />
+                                <input name="name" value="@c.Name" style="flex:1 1 200px;min-width:140px" />
+                                <input name="url" value="@c.Url" placeholder="https://… أو رابط UniEase" style="flex:2 1 260px;min-width:170px;direction:ltr" />
+                                <label class="sub small" style="display:flex;align-items:center;gap:4px;margin:0">
+                                    عدد الكاميرات
+                                    <input name="cameraCount" type="number" min="0" max="999" value="@(c.CameraCount?.ToString() ?? "")" placeholder="—" style="width:76px" />
+                                </label>
+                                <input name="streamUrl" value="@c.StreamUrl" placeholder="رابط البث المباشر (HLS) — يضعه الوكيل" style="flex:2 1 240px;min-width:160px;direction:ltr" />
+                                <label class="sub small" style="display:flex;align-items:center;gap:4px;margin:0">
+                                    صورة الرمز
+                                    <input name="qr" type="file" accept="image/png,image/jpeg" style="max-width:170px" />
+                                </label>
+                                <button type="submit" class="btn btn-sm">حفظ</button>
+                                @if (!string.IsNullOrWhiteSpace(c.Url))
+                                {
+                                    <a class="btn btn-sm btn-primary" href="@c.Url" target="_blank" rel="noopener">📹 فتح الكاميرا</a>
+                                }
+                                else
+                                {
+                                    <span class="badge" style="background:#f1f5f9;color:#475569">لم يُضف رابط هذه الكاميرا بعد</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(c.QrImage))
+                                {
+                                    <img src="/Cameras/Qr/@c.Id" alt="رمز UniEase" width="38" height="38" style="border:1px solid #e2e8f0;border-radius:6px;background:#fff" />
+                                    <a class="btn btn-sm btn-ghost" href="/Cameras/Qr/@c.Id" target="_blank" rel="noopener">إظهار الرمز</a>
+                                }
+                                else
+                                {
+                                    <span class="badge" style="background:#fff7ed;color:#9a3412">لا رمز مرفوع بعد</span>
+                                }
+                                @if (c.CameraCount is int cc)
+                                {
+                                    <span class="badge" style="background:#eef2ff;color:#3730a3">@cc كاميرا</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(c.StreamUrl))
+                                {
+                                    <button type="button" class="btn btn-sm btn-primary" onclick="cbPlay(@c.Id, '@LiveUrl(c.StreamUrl)', '@c.Name')">▶ البث المباشر</button>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(c.LiveImage))
+                                {
+                                    <img src="/Cameras/Snap/@c.Id?t=@(c.LiveAtUtc?.Ticks ?? 0)" alt="آخر صورة" width="54" height="38" style="border:1px solid #e2e8f0;border-radius:6px;object-fit:cover;background:#000" />
+                                    <a class="btn btn-sm btn-ghost" href="/Cameras/Snap/@c.Id" target="_blank" rel="noopener">إظهار الصورة</a>
+                                    <span class="badge" style="background:#ecfdf5;color:#065f46">آخر صورة: @Fmt.DateTime12(c.LiveAtUtc!.Value)</span>
+                                }
+                                else
+                                {
+                                    <span class="badge" style="background:#f8fafc;color:#64748b">لا صورة من الجهاز بعد</span>
+                                }
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head"><h3 class="card-title">إضافة مدخل جديد</h3></div>
+    <form method="post" asp-action="Add" class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin:0">
+        @Html.AntiForgeryToken()
+        <input name="name" placeholder="اسم الكاميرا" style="flex:1 1 200px;min-width:150px" required />
+        <input name="url" placeholder="الرابط (اتركه فارغًا الآن)" style="flex:2 1 260px;min-width:170px;direction:ltr" />
+        <button type="submit" class="btn btn-primary">➕ إضافة</button>
+    </form>
+</div>
+
+@if (ViewData["PushToken"] is string pushToken)
+{
+    <div class="card">
+        <div class="card-head"><h3 class="card-title">وكيل المكتب — الصورة داخل البرنامج</h3></div>
+        <p class="sub small">برنامج صغير يعمل على كمبيوتر داخل المكتب، يأخذ صورة من جهاز التسجيل كل فترة ويرفعها إلى البرنامج، فتظهر بجانب المدخل. لا يحتاج فتح منفذ في الراوتر ولا خدمة مدفوعة.</p>
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin:0">
+            <div class="field" style="flex:2 1 320px"><label>عنوان الرفع</label>
+                <input value="@(ViewData["PushHost"])/Cameras/Push" readonly dir="ltr" onclick="this.select()" /></div>
+            <div class="field" style="flex:2 1 320px"><label>مفتاح الوكيل</label>
+                <input value="@pushToken" readonly dir="ltr" onclick="this.select()" /></div>
+            <div class="field" style="flex:1 1 200px"><label>معرّف المدخل (id)</label>
+                <input value="@string.Join(",", Model.Select(c => c.Id + "=" + c.Name))" readonly dir="ltr" onclick="this.select()" /></div>
+        </div>
+        @if (ViewData["StreamSecretForAgent"] is string streamSecret)
+        {
+            <div class="field" style="margin-top:8px"><label>سرّ رمز البث (للوكيل — لا يُشارك)</label>
+                <input value="@streamSecret" readonly dir="ltr" onclick="this.select()" /></div>
+        }
+        <p class="sub small" style="margin-top:8px">يُرسل الوكيل الصورة بطلب POST إلى العنوان أعلاه، ومعها الحقل <code dir="ltr">id</code> والملف <code dir="ltr">image</code>، وبترويسة <code dir="ltr">X-Camera-Token</code> = المفتاح. المفتاح سرّ: لا يُكتب في أي رسالة، ويُنسخ من هنا إلى برنامج المكتب فقط.</p>
+    </div>
+}
+
+<div id="cbPlayer" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.85);z-index:9999;align-items:center;justify-content:center">
+    <div style="background:#0f172a;border-radius:12px;padding:12px;max-width:min(96vw,980px);width:100%">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <b id="cbPlayerTitle" style="color:#fff;font-size:15px"></b>
+            <span style="display:flex;gap:8px">
+                <a id="cbPlayerOpen" class="btn btn-sm btn-ghost" href="#" target="_blank" rel="noopener">فتح في تبويب</a>
+                <button type="button" class="btn btn-sm" onclick="cbClose()">إغلاق</button>
+            </span>
+        </div>
+        <video id="cbVideo" controls autoplay muted playsinline style="width:100%;max-height:70vh;background:#000;border-radius:8px"></video>
+        <p class="sub small" style="color:#cbd5e1;margin-top:8px">إن لم يبدأ البث: تأكد أن كمبيوتر المكتب يعمل وأن النفق مفتوح. عند التوقف تظهر آخر صورة محفوظة.</p>
+    </div>
+</div>
+<script src="~/js/hls.min.js" asp-append-version="true"></script>
+<script>
+    var cbHls = null;
+    function cbPlay(id, url, name) {
+        var box = document.getElementById('cbPlayer');
+        var v = document.getElementById('cbVideo');
+        document.getElementById('cbPlayerTitle').textContent = name || ('كاميرا ' + id);
+        document.getElementById('cbPlayerOpen').href = url;
+        box.style.display = 'flex';
+        cbStop();
+        if (window.Hls && Hls.isSupported()) {
+            cbHls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 2 });
+            cbHls.loadSource(url);
+            cbHls.attachMedia(v);
+            cbHls.on(Hls.Events.ERROR, function () { });
+        } else {
+            v.src = url;
+        }
+        var p = v.play(); if (p && p.catch) p.catch(function () { });
+    }
+    function cbStop() {
+        var v = document.getElementById('cbVideo');
+        if (cbHls) { try { cbHls.destroy(); } catch (e) { } cbHls = null; }
+        try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { }
+    }
+    function cbClose() { cbStop(); document.getElementById('cbPlayer').style.display = 'none'; }
+</script>

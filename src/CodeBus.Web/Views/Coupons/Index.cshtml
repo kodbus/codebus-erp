@@ -1,0 +1,83 @@
+@model IReadOnlyList<CodeBus.Core.Services.CouponService.Row>
+@{
+    ViewData["Title"] = "كوبونات الخصم";
+    var canManage = ViewData["CanManage"] is true;
+}
+<div class="page-head">
+    <div>
+        <h1>🎟️ كوبونات الخصم</h1>
+        <div class="sub">كود خصم بنسبة أو مبلغ ثابت، بفترة وحد استخدام. الكوبون يخضع لسقف الخصم القائم، ولا يُجمع مع خصم آخر — الأعلى يُطبَّق. الإيقاف بدل الحذف.</div>
+    </div>
+</div>
+
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok)) { <div class="alert alert-ok">@ok</div> }
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err)) { <div class="alert alert-err">@err</div> }
+
+<div class="row" style="gap:12px;flex-wrap:wrap;margin-bottom:12px">
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">كوبونات فعّالة</div><div style="font-size:24px;font-weight:700">@Model.Count(c => c.IsActive)</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">مرات الاستخدام</div><div style="font-size:24px;font-weight:700">@Model.Sum(c => c.Uses)</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">إجمالي الخصم الممنوح</div><div style="font-size:24px;font-weight:700">@Fmt.Money(Model.Sum(c => c.TotalDiscount))</div></div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0">الكوبونات</h3>
+    @if (Model.Count == 0)
+    {
+        <div class="sub">لا كوبونات بعد.</div>
+    }
+    else
+    {
+        <table class="tbl">
+            <thead><tr><th>الكود</th><th>النوع</th><th>القيمة</th><th>من</th><th>إلى</th><th>حد الاستخدام</th><th>استُخدم</th><th>إجمالي الخصم</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var c in Model)
+            {
+                <tr>
+                    <td style="font-weight:700" dir="ltr">@c.Code</td>
+                    <td>@CodeBus.Core.Domain.Coupon.KindName(c.Kind)</td>
+                    <td class="num">@(c.Kind == "amount" ? Fmt.Money(c.Value) : Fmt.Int((int)c.Value) + "٪")</td>
+                    <td class="small">@(c.FromDate ?? "—")</td>
+                    <td class="small">@(c.ToDate ?? "—")</td>
+                    <td class="num">@(c.MaxUses == 0 ? "بلا حد" : c.MaxUses.ToString())</td>
+                    <td class="num">@c.Uses</td>
+                    <td class="num">@Fmt.Money(c.TotalDiscount)</td>
+                    <td style="color:@(c.IsActive ? "#15803d" : "#6b7280");font-weight:700">@(c.IsActive ? "فعّال" : "موقوف")</td>
+                    <td>
+                        @if (canManage)
+                        {
+                            <form method="post" asp-action="Toggle" style="display:inline;margin:0">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@c.Id" />
+                                <button type="submit" class="btn btn-sm btn-ghost">@(c.IsActive ? "إيقاف" : "تفعيل")</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+@if (canManage)
+{
+    <div class="card" style="margin-top:14px">
+        <h3 style="margin-top:0">كوبون جديد</h3>
+        <form method="post" asp-action="Save">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <div class="row" style="gap:10px;flex-wrap:wrap">
+                <div class="field"><label>الكود</label><input name="code" required dir="ltr" placeholder="SUMMER25" /></div>
+                <div class="field"><label>النوع</label>
+                    <select name="kind"><option value="percent">نسبة ٪</option><option value="amount">مبلغ ثابت</option></select>
+                </div>
+                <div class="field"><label>القيمة</label><input name="value" type="number" step="0.5" min="0.5" required /></div>
+                <div class="field"><label>من تاريخ (اختياري)</label><input name="fromDate" type="date" lang="en-GB" /></div>
+                <div class="field"><label>إلى تاريخ (اختياري)</label><input name="toDate" type="date" lang="en-GB" /></div>
+                <div class="field"><label>أقصى استخدامات (0 = بلا حد)</label><input name="maxUses" type="number" min="0" value="0" /></div>
+                <div class="field"><label>ملاحظة (اختياري)</label><input name="note" /></div>
+            </div>
+            <div style="margin-top:10px"><button type="submit" class="btn btn-primary">إضافة الكوبون</button></div>
+        </form>
+    </div>
+}

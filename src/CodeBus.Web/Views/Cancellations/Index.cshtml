@@ -1,0 +1,112 @@
+@model CancellationsViewModel
+@{
+    ViewData["Title"] = "إلغاء الحجوزات المدفوعة";
+    var tabs = new (string Key, string Label, int Count)[]
+    {
+        ("approval", "بانتظار الموافقة", Model.Counters.AwaitingApproval),
+        ("payout", "بانتظار الصرف", Model.Counters.AwaitingPayout),
+        ("other", "طلبات فروع أخرى على حجوزاتنا", Model.Counters.OtherOffices),
+        ("mine", "طلباتي", Model.Counters.Mine),
+        ("finished", "المنتهية", Model.Counters.Finished)
+    };
+}
+<div class="ptop">
+    <div>
+        <h1>↩️ إلغاء الحجوزات المدفوعة</h1>
+        <div class="sub">طلب إلغاء ← موافقة أو رفض ← صرف منفصل (نقدية من الخزينة أو تحويل لموظف). التذكرة تبقى سارية حتى الصرف.</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">مفتاح الإلغاء المدفوع</h3>
+        <div class="card-sub">@(Model.NeedsApproval ? "مشغّل: كل إلغاء لمدفوع يمر بطلب وموافقة ثم صرف." : "مطفأ: الإلغاء المدفوع يعمل مباشرة كما هو الآن في المكاتب.")</div></div></div>
+    @if (Model.CanManage)
+    {
+        <form method="post" asp-action="ToggleFlag">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="value" value="@(Model.NeedsApproval ? "0" : "1")" />
+            <button class="btn @(Model.NeedsApproval ? "btn-ghost" : "btn-primary")" type="submit">
+                @(Model.NeedsApproval ? "إطفاء المفتاح (إلغاء مباشر)" : "تشغيل المفتاح (طلب وموافقة)")
+            </button>
+        </form>
+    }
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="row" style="gap:6px;flex-wrap:wrap">
+        @foreach (var t in tabs)
+        {
+            <a class="btn @(Model.Tab == t.Key ? "btn-primary" : "btn-ghost")" asp-action="Index" asp-route-tab="@t.Key">
+                @t.Label <span class="badge @(Model.Tab == t.Key ? "" : "badge-ok")">@t.Count</span>
+            </a>
+        }
+    </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>المرجع</th><th>التذكرة</th><th>المرتجع</th><th>طريقة الصرف</th><th>مقدم الطلب</th><th>الحالة</th><th>الإجراءات</th></tr></thead>
+            <tbody>
+            @if (Model.Rows.Count == 0)
+            {
+                <tr><td colspan="7" class="muted">لا طلبات في هذا التبويب.</td></tr>
+            }
+            @foreach (var r in Model.Rows)
+            {
+                <tr>
+                    <td class="mono small">@r.Reference</td>
+                    <td class="mono small">@r.TicketNumber</td>
+                    <td class="num money-out">@Fmt.Money(r.Amount)
+                        <div class="small muted">المدفوع @Fmt.Money(r.PaidAmount) · رسم @r.FeePercent% = @Fmt.Money(r.FeeAmount)</div></td>
+                    <td class="small">@CancellationService.PayoutName(r.PayoutMethod)@(r.PayoutToEmployeeId is int empId ? " — " + (Model.Employees.FirstOrDefault(e => e.Id == empId)?.FullName ?? ("#" + empId)) : "")</td>
+                    <td class="small">@r.RequestedByName</td>
+                    <td><span class="badge @(r.Status == "paid" ? "badge-ok" : r.Status == "rejected" ? "badge-danger" : "")">@CancellationService.StatusName(r.Status)</span></td>
+                    <td>
+                        @if (r.Status == "pending_approval")
+                        {
+                            <form method="post" asp-action="Decide" class="row" style="gap:4px;align-items:center">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@r.Id" />
+                                <input name="note" placeholder="ملاحظة" style="max-width:100px" />
+                                <button type="submit" name="decision" value="approve" class="btn btn-sm btn-primary">موافقة</button>
+                                <button type="submit" name="decision" value="reject" class="btn btn-sm btn-danger" onclick="return confirm('رفض طلب الإلغاء؟ التذكرة تبقى كما هي.');">رفض</button>
+                            </form>
+                            <form method="post" asp-action="UpdateRoute" class="row" style="gap:4px;align-items:center;margin-top:4px">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@r.Id" />
+                                <input type="hidden" name="amount" value="@r.Amount" />
+                                <span class="small muted" title="يُحسب من شرائح السياسة بالساعات قبل التحرك">@Fmt.Money(r.Amount) — @r.FeePercent%</span>
+                                <select name="method" style="max-width:120px">
+                                    <option value="cash" selected="@(r.PayoutMethod == "cash")">نقدية من الخزينة</option>
+                                    <option value="transfer" selected="@(r.PayoutMethod == "transfer")">تحويل لموظف</option>
+                                </select>
+                                <select name="employeeId" style="max-width:120px">
+                                    <option value="">— بلا موظف —</option>
+                                    @foreach (var e in Model.Employees)
+                                    {
+                                        <option value="@e.Id" selected="@(r.PayoutToEmployeeId == e.Id)">@e.FullName</option>
+                                    }
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-ghost">تعديل المسار</button>
+                            </form>
+                        }
+                        else if (r.Status == "awaiting_payout")
+                        {
+                            <form method="post" asp-action="Pay">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@r.Id" />
+                                <button type="submit" class="btn btn-sm btn-navy" onclick="return confirm('صرف المرتجع وإلغاء التذكرة الآن؟');">صرف المرتجع</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="muted small">@(string.IsNullOrWhiteSpace(r.DecisionNote) ? "—" : r.DecisionNote)</span>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

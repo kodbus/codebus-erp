@@ -1,0 +1,121 @@
+@model IReadOnlyList<CodeBus.Core.Domain.Cheque>
+@{
+    ViewData["Title"] = "الشيكات";
+    var banks = (ViewData["Banks"] as IReadOnlyList<CodeBus.Core.Domain.BankAccount>) ?? new List<CodeBus.Core.Domain.BankAccount>();
+    var canManage = ViewData["CanManage"] is true;
+    var boxes = (ViewData["Boxes"] as IReadOnlyList<CodeBus.Core.Domain.CashBox>) ?? new List<CodeBus.Core.Domain.CashBox>();
+    var today = Fmt.ToCairo(DateTime.UtcNow).Date;
+    var incoming = Model.Where(c => c.Direction == CodeBus.Core.Domain.ChequeDirection.Incoming).ToList();
+    var outgoing = Model.Where(c => c.Direction == CodeBus.Core.Domain.ChequeDirection.Outgoing).ToList();
+    var open = Model.Count(c => c.Status != CodeBus.Core.Domain.ChequeStatus.Collected && c.Status != CodeBus.Core.Domain.ChequeStatus.Cancelled);
+    var dueSoon = Model.Count(c => c.Status != CodeBus.Core.Domain.ChequeStatus.Collected && c.Status != CodeBus.Core.Domain.ChequeStatus.Cancelled && c.DueDate.Date <= today.AddDays(7));
+}
+<div class="ptop">
+    <div>
+        <h1>🧾 الشيكات الواردة والصادرة</h1>
+        <div class="sub">سجل كل شيك ببنكه ورقمه وطرفه ومبلغه واستحقاقه، ودورة حالته: مسجَّل ← تحت التحصيل ← محصَّل أو مرتجع أو ملغى.</div>
+    </div>
+</div>
+
+<div class="row" style="gap:12px;flex-wrap:wrap">
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">شيكات مفتوحة</div><div style="font-size:26px;font-weight:700">@Fmt.Int(open)</div></div>
+    <div class="card" style="flex:1;min-width:150px"><div class="card-sub">تستحق خلال ٧ أيام</div><div style="font-size:26px;font-weight:700;color:#b54708">@Fmt.Int(dueSoon)</div></div>
+    <div class="card" style="flex:1;min-width:170px"><div class="card-sub">وارد (غير ملغى)</div><div style="font-size:26px;font-weight:700;color:#067647">@Fmt.Money(incoming.Where(c => c.Status != CodeBus.Core.Domain.ChequeStatus.Cancelled).Sum(c => c.Amount))</div></div>
+    <div class="card" style="flex:1;min-width:170px"><div class="card-sub">صادر (غير ملغى)</div><div style="font-size:26px;font-weight:700;color:#b42318">@Fmt.Money(outgoing.Where(c => c.Status != CodeBus.Core.Domain.ChequeStatus.Cancelled).Sum(c => c.Amount))</div></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">الشيكات</h3>
+        <div class="card-sub">الترتيب بالأقرب استحقاقًا؛ المحصَّل والملغى في الآخر.</div></div></div>
+    @if (Model.Count == 0)
+    {
+        <p class="sub">لا شيكات مسجّلة بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الاتجاه</th><th>البنك</th><th>الرقم</th><th>الطرف</th><th>المبلغ</th><th>الاستحقاق</th><th>الحالة</th><th>إجراءات</th></tr></thead>
+                <tbody>
+                @foreach (var c in Model)
+                {
+                    var late = c.DueDate.Date < today && c.Status != CodeBus.Core.Domain.ChequeStatus.Collected && c.Status != CodeBus.Core.Domain.ChequeStatus.Cancelled;
+                    <tr>
+                        <td data-l="الاتجاه" class="small">@CodeBus.Core.Domain.Cheque.DirectionName(c.Direction)</td>
+                        <td data-l="البنك" class="small">@c.BankName</td>
+                        <td data-l="الرقم" class="small" dir="ltr">@c.Number</td>
+                        <td data-l="الطرف" class="small">@c.Party</td>
+                        <td data-l="المبلغ" class="num">@Fmt.Money(c.Amount)</td>
+                        <td data-l="الاستحقاق" class="small" style="color:@(late ? "#b42318" : "")">@Fmt.Date(c.DueDate)@(late ? " ⏰" : "")</td>
+                        <td data-l="الحالة" class="small">@CodeBus.Core.Domain.Cheque.StatusName(c.Status)</td>
+                        <td>
+                            @if (canManage && c.Status != CodeBus.Core.Domain.ChequeStatus.Collected && c.Status != CodeBus.Core.Domain.ChequeStatus.Cancelled)
+                            {
+                                <div class="row" style="gap:4px;flex-wrap:wrap">
+                                    <form method="post" asp-action="ChequeStatus" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@c.Id" />
+                                        <input type="hidden" name="status" value="2" />
+                                        <button class="btn sm gray">تحت التحصيل</button>
+                                    </form>
+                                    <form method="post" asp-action="ChequeStatus" class="row" style="gap:4px;display:inline-flex;align-items:center">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@c.Id" />
+                                        <input type="hidden" name="status" value="3" />
+                                        <select name="cashBoxId" required title="الخزنة التي يُحصَّل فيها" style="max-width:150px">
+                                            <option value="">— الخزنة —</option>
+                                            @foreach (var bx in boxes) { <option value="@bx.Id">@bx.Name</option> }
+                                        </select>
+                                        <button class="btn sm or" onclick="return confirm('تحصيل الشيك على الخزنة المختارة؟ سيُنشأ قيد متوازن على حساب خزينتها.');">محصَّل</button>
+                                    </form>
+                                    @if (c.Direction == CodeBus.Core.Domain.ChequeDirection.Incoming)
+                                    {
+                                        <form method="post" asp-action="ChequeCollectBank" style="display:inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@c.Id" />
+                                            <button class="btn sm gray" onclick="return confirm('تحصيل الشيك بنكيًا؟ سيُنشأ قيد: مدين 1020 بنك / دائن 1100.');">تحصيل بنكي</button>
+                                        </form>
+                                    }
+                                    <form method="post" asp-action="ChequeStatus" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@c.Id" />
+                                        <input type="hidden" name="status" value="4" />
+                                        <button class="btn sm gray" onclick="return confirm('تسجيل ارتجاع الشيك؟');">مرتجع</button>
+                                    </form>
+                                    <form method="post" asp-action="ChequeStatus" style="display:inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@c.Id" />
+                                        <input type="hidden" name="status" value="5" />
+                                        <button class="btn sm gray" onclick="return confirm('إلغاء الشيك؟');">إلغاء</button>
+                                    </form>
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (canManage)
+    {
+        <form method="post" asp-action="SaveCheque" class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">
+            @Html.AntiForgeryToken()
+            <select name="Direction" style="max-width:120px">
+                <option value="1">وارد</option>
+                <option value="2">صادر</option>
+            </select>
+            <select name="BankId" style="max-width:190px">
+                <option value="">— اختر البنك —</option>
+                @foreach (var b in banks) { <option value="@b.Id">@b.Name</option> }
+            </select>
+            <input name="BankName" placeholder="أو اكتب اسم البنك" style="max-width:190px" />
+            <input name="Number" placeholder="رقم الشيك" dir="ltr" required style="max-width:150px" />
+            <input name="Party" placeholder="الطرف (عميل/مورد)" required style="max-width:200px" />
+            <input name="Amount" type="number" step="0.5" min="0.5" placeholder="المبلغ" required style="max-width:130px" />
+            <input name="DueDate" type="date" lang="en-GB" title="تاريخ الاستحقاق" required style="max-width:150px" />
+            <input name="Note" placeholder="ملاحظة" style="max-width:200px" />
+            <button class="btn or">＋ تسجيل شيك</button>
+        </form>
+    }
+</div>

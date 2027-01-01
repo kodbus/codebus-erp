@@ -1,0 +1,196 @@
+@model IReadOnlyList<CodeBus.Core.Domain.Tire>
+@{
+    ViewData["Title"] = "الإطارات";
+    var buses = (ViewData["Buses"] as IReadOnlyList<CodeBus.Core.Domain.Bus>) ?? new List<CodeBus.Core.Domain.Bus>();
+    var positions = (ViewData["Positions"] as string[]) ?? Array.Empty<string>();
+    var due = (ViewData["Due"] as IReadOnlyList<CodeBus.Core.Services.TireService.Due>) ?? new List<CodeBus.Core.Services.TireService.Due>();
+    var consumption = (ViewData["Consumption"] as IReadOnlyList<(int BusId, string BusNumber, int Active, int Removed, int AvgKm)>) ?? new List<(int, string, int, int, int)>();
+    var canManage = ViewData["CanManage"] is true;
+    var lifeKm = ViewData["LifeKm"] as int? ?? 60000;
+    var treadWarn = ViewData["TreadWarn"] as decimal? ?? 3.0m;
+    string BusNo(int id) => buses.FirstOrDefault(b => b.Id == id)?.Number ?? id.ToString();
+    var active = Model.Where(t => t.IsActive).ToList();
+    var removed = Model.Where(t => !t.IsActive).ToList();
+}
+@{ ViewData["MaintTab"] = "tires"; }
+<partial name="_MaintTabs" />
+
+<div class="ptop">
+    <div>
+        <h1>🛞 الإطارات</h1>
+        <div class="sub">سجل إطار بإطار: الرقم · الموضع · تاريخ التركيب · الكيلومتر · عمق النقشة · تنبيه العمر @lifeKm كم أو نقشة @treadWarn.ToString("0.#") مم</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head"><div><h3 class="card-title">إطارات تستحق تغييرًا</h3>
+        <div class="card-sub">عمر الإطار بالكيلومتر الفعلي أو نقشة أقل من الحد — عددها @due.Count</div></div></div>
+    @if (due.Count == 0)
+    {
+        <p class="sub">لا إطار تجاوز عمره أو نقشته الآن.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>الإطار</th><th>الموضع</th><th>السبب</th><th>قطعه (كم)</th><th>النقشة</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var d in due)
+                {
+                    <tr>
+                        <td data-l="الحافلة">@d.BusNumber</td>
+                        <td data-l="الإطار" class="small" dir="ltr">@d.SerialNumber</td>
+                        <td data-l="الموضع">@d.Position</td>
+                        <td data-l="السبب" class="small">@d.Reason</td>
+                        <td data-l="قطعه" class="num">@d.KmRun</td>
+                        <td data-l="النقشة" class="num">@(d.TreadMm is decimal m ? m.ToString("0.#") : "—")</td>
+                        <td>
+                            @if (canManage)
+                            {
+                                <form method="post" asp-action="RemoveTire" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@d.TireId" />
+                                    <input name="reason" placeholder="سبب الإزالة" style="max-width:170px" required />
+                                    <button class="btn btn-sm">إزالة من الخدمة</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (canManage)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">تركيب إطار</h3>
+            <div class="card-sub">الموضع لا يُشغل بإطارين في الحافلة نفسها.</div></div></div>
+        <form method="post" asp-action="InstallTire" class="row" style="gap:6px;flex-wrap:wrap">
+            @Html.AntiForgeryToken()
+            <select name="busId" style="max-width:200px" required>
+                @foreach (var b in buses) { <option value="@b.Id">@b.Number</option> }
+            </select>
+            <input name="serialNumber" placeholder="رقم الإطار" required style="max-width:180px" />
+            <select name="position" style="max-width:180px" required>
+                @foreach (var p in positions) { <option value="@p">@p</option> }
+            </select>
+            <input name="brand" placeholder="الماركة" style="max-width:140px" />
+            <input name="size" placeholder="المقاس" style="max-width:120px" />
+            <input name="installedKm" type="number" min="0" placeholder="العداد عند التركيب" style="max-width:170px" />
+            <input name="treadDepthMm" type="number" step="0.1" min="0" placeholder="عمق النقشة (مم)" style="max-width:150px" />
+            <button class="btn btn-primary">تركيب</button>
+        </form>
+    </div>
+}
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">الإطارات العاملة (@active.Count)</h3>
+        <div class="card-sub">التدوير ينقل الإطار إلى موضع آخر ويُسجَّل في التدقيق؛ والقياس يُحدِّث النقشة.</div></div></div>
+    @if (active.Count == 0)
+    {
+        <p class="sub">لا إطارات مسجَّلة بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>الرقم</th><th>الموضع</th><th>الماركة/المقاس</th><th>تاريخ التركيب</th><th>عداد التركيب</th><th>النقشة</th><th>تدوير</th><th>قياس</th></tr></thead>
+                <tbody>
+                @foreach (var t in active)
+                {
+                    <tr>
+                        <td data-l="الحافلة">@BusNo(t.BusId)</td>
+                        <td data-l="الرقم" class="small" dir="ltr">@t.SerialNumber</td>
+                        <td data-l="الموضع">@t.Position</td>
+                        <td data-l="الماركة" class="small">@(t.Brand ?? "—") @(string.IsNullOrWhiteSpace(t.Size) ? "" : " · " + t.Size)</td>
+                        <td data-l="تاريخ التركيب" class="small">@Fmt.Date(t.InstalledAtUtc)</td>
+                        <td data-l="عداد التركيب" class="num">@t.InstalledKm</td>
+                        <td data-l="النقشة" class="num">@(t.TreadDepthMm is decimal m ? m.ToString("0.#") + " مم" : "—")</td>
+                        <td>
+                            @if (canManage)
+                            {
+                                <form method="post" asp-action="RotateTire" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@t.Id" />
+                                    <select name="position" style="max-width:150px">
+                                        @foreach (var p in positions) { <option value="@p" selected="@(p == t.Position)">@p</option> }
+                                    </select>
+                                    <button class="btn btn-sm btn-ghost">تدوير</button>
+                                </form>
+                            }
+                        </td>
+                        <td>
+                            @if (canManage)
+                            {
+                                <form method="post" asp-action="TreadTire" style="display:inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@t.Id" />
+                                    <input name="treadDepthMm" type="number" step="0.1" min="0" placeholder="مم" style="max-width:90px" />
+                                    <button class="btn btn-sm btn-ghost">قياس</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card" style="margin-top:16px">
+    <div class="card-head"><div><h3 class="card-title">استهلاك الإطارات لكل حافلة</h3>
+        <div class="card-sub">متوسط ما قطعه الإطار = (الكيلومتر عند الإزالة أو الحالي − عداد التركيب).</div></div></div>
+    @if (consumption.Count == 0)
+    {
+        <p class="sub">لا بيانات استهلاك بعد.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>إطارات عاملة</th><th>إطارات مُزالة</th><th>متوسط عمر الإطار (كم)</th></tr></thead>
+                <tbody>
+                @foreach (var c in consumption)
+                {
+                    <tr>
+                        <td data-l="الحافلة">@c.BusNumber</td>
+                        <td data-l="عاملة" class="num">@c.Active</td>
+                        <td data-l="مُزالة" class="num">@c.Removed</td>
+                        <td data-l="متوسط العمر" class="num">@c.AvgKm</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (removed.Count > 0)
+{
+    <div class="card" style="margin-top:16px">
+        <div class="card-head"><div><h3 class="card-title">إطارات أُزيلت (@removed.Count)</h3>
+            <div class="card-sub">لا يُحذف سجل إطار: الإزالة تُسجَّل بسببها وتاريخها وكيلومترها.</div></div></div>
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحافلة</th><th>الرقم</th><th>الموضع الأخير</th><th>أُزيل</th><th>العداد</th><th>السبب</th></tr></thead>
+                <tbody>
+                @foreach (var t in removed)
+                {
+                    <tr>
+                        <td data-l="الحافلة">@BusNo(t.BusId)</td>
+                        <td data-l="الرقم" class="small" dir="ltr">@t.SerialNumber</td>
+                        <td data-l="الموضع">@t.Position</td>
+                        <td data-l="أُزيل" class="small">@(t.RemovedAtUtc is null ? "—" : Fmt.Date(t.RemovedAtUtc.Value))</td>
+                        <td data-l="العداد" class="num">@(t.RemovedKm?.ToString() ?? "—")</td>
+                        <td data-l="السبب" class="small">@(t.RemovedReason ?? "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

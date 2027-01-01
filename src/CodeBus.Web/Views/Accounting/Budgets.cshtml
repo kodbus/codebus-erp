@@ -1,0 +1,72 @@
+@model IReadOnlyList<CodeBus.Core.Services.BudgetService.Line>
+@{
+    ViewData["Title"] = "الموازنات التقديرية";
+    var month = (string)ViewData["Month"]!;
+    var accounts = (List<CodeBus.Core.Domain.Account>)ViewData["Accounts"]!;
+    var rows = (List<CodeBus.Core.Domain.Budget>)ViewData["Rows"]!;
+}
+<div class="ptop">
+    <div>
+        <h1>🎯 الموازنات التقديرية</h1>
+        <div class="sub">مبلغ مخطط لكل حساب مصروف في شهر، ويُقارَن بالمصروف الفعلي من اليومية. تبدأ فارغة وتُملأ من هنا.</div>
+    </div>
+    <div class="row">
+        <a class="btn btn-ghost" asp-controller="Accounting" asp-action="Statements">القوائم المالية</a>
+        <a class="btn btn-ghost" asp-controller="Accounting" asp-action="Index">المحاسبة</a>
+    </div>
+</div>
+
+<div class="card">
+    <form method="get" asp-action="Budgets" class="row" style="gap:10px;align-items:end;flex-wrap:wrap">
+        <div class="field"><label>الشهر</label><input type="month" name="month" value="@month" style="width:180px" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-primary">عرض</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <h3 class="card-title">إضافة أو تعديل موازنة</h3>
+    <form method="post" asp-action="SaveBudget" class="row" style="gap:10px;align-items:end;flex-wrap:wrap">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="month" value="@month" />
+        <div class="field"><label>الحساب</label>
+            <select name="accountCode" style="width:280px">
+                @foreach (var a in accounts)
+                {
+                    <option value="@a.Code">@a.Code @a.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field"><label>المبلغ المخطط (ج.م)</label><input name="planned" type="number" min="0" step="0.01" required style="width:170px" /></div>
+        <div class="field"><label>ملاحظة</label><input name="note" style="width:220px" /></div>
+        <div class="field"><label>&nbsp;</label><button type="submit" class="btn btn-primary">حفظ</button></div>
+    </form>
+</div>
+
+<div class="card">
+    <h3 class="card-title">المخطط مقابل الفعلي — @month</h3>
+    @if (Model.Count == 0)
+    {
+        <div class="empty">لا موازنات لهذا الشهر بعد. أضف أول موازنة من الأعلى.</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>الحساب</th><th>المخطط</th><th>الفعلي</th><th>الفرق</th><th>نسبة الاستخدام</th></tr></thead>
+                <tbody>
+                @foreach (var r in Model)
+                {
+                    <tr>
+                        <td>@r.AccountName</td>
+                        <td class="num">@Fmt.Money(r.Planned)</td>
+                        <td class="num">@Fmt.Money(r.Actual)</td>
+                        <td class="num" style="color:@(r.Variance < 0 ? "#b42318" : "#0f7a3d")">@Fmt.Money(r.Variance)</td>
+                        <td class="num">@r.UsedPercent٪</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="sub" style="margin-top:8px">الفرق = المخطط − الفعلي. القيمة الحمراء تعني تجاوز الموازنة.</div>
+    }
+</div>

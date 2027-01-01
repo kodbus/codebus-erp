@@ -1,0 +1,212 @@
+@model CodeBus.Core.Domain.Shipment
+@{
+    ViewData["Title"] = "متابعة شحنة";
+    var trip = ViewData["Trip"] as CodeBus.Core.Domain.Trip;
+    var log = (ViewData["Log"] as IReadOnlyList<CodeBus.Core.Domain.AuditLog>) ?? Array.Empty<CodeBus.Core.Domain.AuditLog>();
+}
+<div class="page-head">
+    <div>
+        <h1 class="page-title">متابعة الشحنة @Model.Code</h1>
+        @if (TempData["PayLinkUrl"] is string payUrl2 && !string.IsNullOrWhiteSpace(payUrl2))
+        {
+            var sName = (Model.ReceiverName ?? "").Trim();
+            var sCall = sName.Length == 0 ? "أستاذ" : (sName.StartsWith("أستاذ") ? sName : "أستاذ " + sName);
+            var waText2 = $"{sCall} — كود باص: رابط دفع الشحنة {Model.Code} {payUrl2}";
+            var waDigits2 = (CodeBus.Core.Services.WhatsAppNumber.Normalize(Model.ReceiverPhone ?? "") ?? "");
+            var waHref2 = waDigits2.Length >= 8 ? $"https://wa.me/{waDigits2}?text={Uri.EscapeDataString(waText2)}" : $"https://wa.me/?text={Uri.EscapeDataString(waText2)}";
+            <div class="card no-print" style="border-color:#bfe3c9;background:#f2fbf5;margin:10px 0">
+                <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+                    <b>🔗 رابط الدفع:</b>
+                    <a href="@payUrl2" target="_blank" dir="ltr" style="word-break:break-all">@payUrl2</a>
+                    <button type="button" class="btn btn-sm" id="shipPayCopy" data-url="@payUrl2">📋 نسخ الرابط</button>
+                    <a class="btn btn-sm wa" href="@waHref2" target="_blank" rel="noopener">📲 إرسال على واتساب</a>
+                </div>
+                <div class="small muted" style="margin-top:6px">العميل يفتح الرابط ويرى مبلغ الشحن وبيانات دفع المكتب، ويرفع صورة التحويل.</div>
+                @await Html.PartialAsync("_PaySend", new CodeBus.Web.Models.PaySendModel(payUrl2, "الشحنة",
+                    new[] {
+                        $"رقم البوليصة: {Model.Code}",
+                        $"المرسل: {Model.SenderName}",
+                        $"المستلم: {Model.ReceiverName}",
+                        $"المبلغ: {CodeBus.Core.Services.Fmt.Money(Model.Amount)}"
+                    }, Model.ReceiverName, Model.ReceiverPhone, Model.OfficeId))
+            </div>
+            <script>
+            (function(){var b=document.getElementById('shipPayCopy');if(!b)return;b.addEventListener('click',function(){var u=b.getAttribute('data-url')||'';
+            var done=function(){b.textContent='تم النسخ ✓';setTimeout(function(){b.textContent='📋 نسخ الرابط';},1600);};
+            if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(done).catch(function(){prompt('انسخ الرابط:',u);});}else{prompt('انسخ الرابط:',u);}});})();
+            </script>
+        }
+        @if (!Model.IsPaid)
+        {
+            <form method="post" asp-controller="Shipments" asp-action="PayLink" asp-route-id="@Model.Id" style="margin:8px 0">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-primary btn-sm">🔗 إنشاء رابط دفع لهذه البوليصة</button>
+                <span class="small muted">بمبلغ الشحن @CodeBus.Core.Services.Fmt.Money(Model.Amount) — صالح ٤٨ ساعة.</span>
+            </form>
+        }
+        <div class="sub">@CodeBus.Core.Domain.Shipment.StatusName(Model.Status) · @Model.Pieces طردًا · من @Model.SenderName إلى @Model.ReceiverName</div>
+    </div>
+    <div class="row" style="gap:8px">
+        <a class="btn btn-ghost" asp-action="Index">رجوع</a>
+        @if (Model.VoidedAtUtc is null)
+        {
+            <a class="btn btn-ghost" asp-action="Edit" asp-route-id="@Model.Id" title="تعديل بيانات البوليصة">✏️ تعديل</a>
+        }
+        <a class="btn btn-ghost" asp-action="Pdf" asp-route-id="@Model.Id">البوليصة PDF</a>
+        <a class="btn btn-ghost" asp-action="TrackWhatsApp" asp-route-id="@Model.Id" target="_blank"
+           title="يفتح واتساب برسالة جاهزة: رقم البوليصة واسم المستلم ورابط التتبع — على رقمه إن كان مسجّلًا">📲 إرسال رابط التتبع واتساب</a>
+        <a class="btn btn-primary" asp-action="Label" asp-route-id="@Model.Id" target="_blank" title="ملصق ٥٠×٧٠ مم يُلصق على الشحنة">🏷️ ملصق الشحنة</a>
+        <a class="btn btn-ghost" asp-action="Label" asp-route-id="@Model.Id" asp-route-format="a4" target="_blank" title="نفس الملصق على ورقة A4">ملصق A4</a>
+        <a class="btn btn-ghost" asp-action="DeliverReceipt" asp-route-id="@Model.Id" target="_blank"
+           title="@(Model.DeliveredAtUtc is null ? "يُطبع بعد تسجيل التسليم" : "إيصال التسليم PDF للتوقيع")">إيصال التسليم (طباعة)</a>
+    </div>
+</div>
+
+@if (Model.VoidedAtUtc is DateTime voidedAt)
+{
+    <div class="card" style="margin-bottom:12px;border-right:4px solid #dc2626">
+        <b style="color:#dc2626">هذه البوليصة مبطلَة</b>
+        <div class="sub">السبب: @Model.VoidReason · في @CodeBus.Core.Services.Fmt.DateTime12(voidedAt) · البوليصة باقية كأثر ولا تُحذف، وخرجت من القوائم والعدّاد.</div>
+    </div>
+}
+else
+{
+    <div class="card" style="margin-bottom:12px">
+        <div class="card-head"><div><h3 class="card-title">إبطال البوليصة</h3>
+            <div class="card-sub">الإبطال لا يحذف: البوليصة تبقى أثرًا بسبب وفاعل ووقت، وتخرج من القوائم والعدّاد، وتُقيَّد في الخزينة قيدًا عكسيًا إن كانت مدفوعة.</div></div></div>
+        <form method="post" asp-action="Void" asp-route-id="@Model.Id" class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="flex:1;min-width:240px">سبب الإبطال
+                <input name="reason" placeholder="مثال: بوليصة فحص تجريبية" required />
+            </label>
+            <button type="submit" class="btn btn-ghost" onclick="return confirm('إبطال البوليصة؟ تبقى أثرًا وتخرج من القوائم.')">إبطال البوليصة</button>
+        </form>
+    </div>
+}
+
+@if (User.IsInRole("Owner"))
+{
+    <div class="card" style="margin-bottom:12px;border-right:4px solid #7f1d1d">
+        <div class="card-head"><div><h3 class="card-title">حذف البوليصة</h3>
+            <div class="card-sub">
+                للمالك وحده. الحذف <b>بلا أثر</b> مسموح <b>لبوليصة بلا حركة خزينة وبلا قيد يومية فقط</b>.
+                <b style="color:#b91c1c">بوليصة عليها مال لا تُمحى</b> — استخدم «إبطال البوليصة»: يُنشئ حركة معاكسة بنفس المبلغ ومرجعها، وقيدًا معاكسًا متوازنًا في اليومية، ويحفظ الأصل، ويبقى سطر تدقيق واحد (من ألغى ومتى وبكم).
+                العميل لا يرى أثرًا في صفحة التتبع: الأثر للمالك والمحاسب وحدهما.
+            </div></div></div>
+        <form method="post" asp-action="Delete" asp-route-id="@Model.Id" class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+            <label style="flex:1;min-width:240px">سبب الحذف (مكتوب)
+                <input name="reason" placeholder="مثال: بوليصة مسجَّلة بالخطأ" required minlength="3" />
+            </label>
+            <button type="submit" class="btn btn-ghost" style="color:#7f1d1d" onclick="return confirm('الحذف مسموح فقط لبوليصة بلا حركة مالية ولا قيد. إن كان عليها مال سيُمنع الحذف ويُطلب منك «إبطال البوليصة». هل تريد المتابعة؟')">🗑️ حذف البوليصة</button>
+        </form>
+    </div>
+}
+
+<div class="card" style="margin-bottom:12px">
+    <div class="card-head"><h3 class="card-title">الخط الزمني</h3></div>
+    <table>
+        <thead><tr><th>الخطوة</th><th>الوقت</th><th>من نفّذها</th><th>تفصيل</th></tr></thead>
+        <tbody>
+            <tr>
+                <td><b>سُجّلت</b></td>
+                <td>@Fmt.DateTime12(Model.AtUtc)</td>
+                <td>موظف المكتب</td>
+                <td>المرسل @Model.SenderName (@Model.SenderPhone) · الأجرة @Fmt.Money(Model.Amount) · @(Model.IsPaid ? "مدفوعة" : "غير مدفوعة")</td>
+            </tr>
+            @if (Model.LoadedAtUtc is not null)
+            {
+                <tr>
+                    <td><b>حُمّلت</b></td>
+                    <td>@Fmt.DateTime12(Model.LoadedAtUtc.Value)</td>
+                    <td>@Model.LoadedBy</td>
+                    <td>@(trip is null ? "بلا رحلة مسجَّلة" : $"الرحلة {trip.Code} · {trip.LineName} · {Fmt.DateTime12(trip.DepartureAtUtc)}")</td>
+                </tr>
+            }
+            @if (Model.DeliveredAtUtc is not null)
+            {
+                <tr>
+                    <td><b>سُلّمت</b></td>
+                    <td>@Fmt.DateTime12(Model.DeliveredAtUtc.Value)</td>
+                    <td>@Model.DeliveredBy</td>
+                    <td>استلمها @(Model.ReceivedByName ?? Model.ReceiverName)@(Model.ReceivedByPhone is null ? "" : $" ({Model.ReceivedByPhone})")</td>
+                </tr>
+            }
+            @if (Model.StatusUndoneAtUtc is not null)
+            {
+                <tr>
+                    <td><b>رجوع عن خطوة</b></td>
+                    <td>@Fmt.DateTime12(Model.StatusUndoneAtUtc.Value)</td>
+                    <td>—</td>
+                    <td>@Model.StatusUndoneReason</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <div class="card-head"><h3 class="card-title">سجل التغيير</h3></div>
+    @if (log.Count == 0)
+    {
+        <p class="sub">لا سطور بعد.</p>
+    }
+    else
+    {
+        <table>
+            <thead><tr><th>الوقت</th><th>العملية</th><th>بواسطة</th><th>التفصيل</th></tr></thead>
+            <tbody>
+            @foreach (var a in log)
+            {
+                <tr>
+                    <td>@Fmt.DateTime12(a.OccurredAtUtc)</td>
+                    <td>@a.Action</td>
+                    <td>@a.UserName</td>
+                    <td class="small">@a.Details</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</div>
+
+<div class="card">
+    <div class="card-head"><div>
+        <h3 class="card-title">🕒 تاريخ الحالات</h3>
+        <div class="card-sub">كل تغيير حالة صفّ: الحالة · وقتها · من غيّرها · سببها. لا يُعدَّل صفّ ولا يُحذف.</div>
+    </div></div>
+    @{ var hist = ViewData["StatusHistory"] as IReadOnlyList<CodeBus.Core.Domain.ShipmentStatusLog> ?? new List<CodeBus.Core.Domain.ShipmentStatusLog>(); }
+    @if (hist.Count == 0)
+    {
+        <div class="sub">لا تغييرات حالة مسجّلة بعد — الحالة الحالية: @CodeBus.Core.Domain.Shipment.StatusName(Model.Status).</div>
+    }
+    else
+    {
+        <table class="table">
+            <thead><tr><th style="width:70px">#</th><th>الحالة</th><th>الوقت</th><th>غيّرها</th><th>ملاحظة</th></tr></thead>
+            <tbody>
+            @{ var n = 0; }
+            @foreach (var h in hist)
+            {
+                n++;
+                <tr><td>@n</td><td>@CodeBus.Core.Domain.Shipment.StatusName(h.Status)</td>
+                    <td dir="ltr">@CodeBus.Core.Services.Fmt.DateTime12(h.AtUtc)</td><td>@h.ByUser</td><td>@(h.Note ?? "—")</td></tr>
+            }
+            </tbody>
+        </table>
+    }
+    @if (Model.VoidedAtUtc is null)
+    {
+        <form method="post" asp-action="AdvanceStatus" asp-route-id="@Model.Id" class="filters" style="margin-top:8px">
+            @Html.AntiForgeryToken()
+            <div class="field"><label>الحالة التالية</label>
+                <select name="status">
+                    <option value="loaded">محمّلة</option>
+                    <option value="arrived">وصلت</option>
+                    <option value="delivered">مسلَّمة</option>
+                    <option value="problem">مشكلة (سبب مكتوب)</option>
+                </select>
+            </div>
+            <div class="field" style="flex:1"><label>سبب/ملاحظة</label><input name="note" maxlength="200" placeholder="إلزامي مع «مشكلة»" /></div>
+            <div class="field"><label>&nbsp;</label><button type="submit" class="btn">تسجيل الحالة</button></div>
+        </form>
+    }
+</div>

@@ -1,0 +1,46 @@
+@{
+    ViewData["Title"] = "من قرأ الإعلان";
+    var readers = ViewData["Readers"] as IReadOnlyList<CodeBus.Core.Services.AnnouncementService.ReadRow> ?? new List<CodeBus.Core.Services.AnnouncementService.ReadRow>();
+    var offices = ViewData["Offices"] as IReadOnlyList<CodeBus.Core.Services.AnnouncementService.OfficeRow> ?? new List<CodeBus.Core.Services.AnnouncementService.OfficeRow>();
+    var readCount = offices.Count(o => o.Read);
+}
+<div class="card" style="border:2px solid #f5a623">
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <b>عدّاد القراءة</b>
+        <span class="sub">قرأه @readCount من @offices.Count مكتبًا · لم يقرأ @(offices.Count - readCount)</span>
+    </div>
+</div>
+<div class="card" style="margin-top:12px">
+    <b>حسب المكتب</b>
+    <div style="overflow-x:auto;margin-top:8px">
+        <table>
+            <thead><tr><th>المكتب</th><th>الحالة</th><th>من قرأ</th><th>الوقت</th></tr></thead>
+            <tbody>
+                @foreach (var o in offices)
+                {
+                    <tr>
+                        <td>@o.OfficeName</td>
+                        <td style="color:@(o.Read ? "#16a34a" : "#dc2626");font-weight:800">@(o.Read ? "قرأ" : "لم يقرأ")</td>
+                        <td>@(o.ReaderName ?? "—")</td>
+                        <td>@(o.ReadAtUtc is null ? "—" : Fmt.DateTime12(o.ReadAtUtc.Value))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+<div class="card" style="margin-top:12px">
+    <b>سجل القراءة الكامل (@readers.Count)</b>
+    <div style="overflow-x:auto;margin-top:8px">
+        <table>
+            <thead><tr><th>المستخدم</th><th>المكتب</th><th>الوقت</th></tr></thead>
+            <tbody>
+                @foreach (var r in readers)
+                {
+                    <tr><td>@r.UserName</td><td>@(r.OfficeName ?? "—")</td><td>@Fmt.DateTime12(r.ReadAtUtc)</td></tr>
+                }
+                @if (readers.Count == 0) { <tr><td colspan="3" class="sub">لا قراءات بعد.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>
